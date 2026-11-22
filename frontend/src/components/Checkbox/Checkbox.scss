@@ -1,0 +1,50 @@
+.custom-checkbox-wrapper {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  user-select: none;
+
+  .checkbox-native {
+    position: absolute;
+    opacity: 0;
+    cursor: pointer;
+    height: 0;
+    width: 0;
+  }
+
+  .checkbox-custom {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    border: 1px solid var(--TBlue);
+    border-radius: 2px;
+    flex-shrink: 0;
+
+    .checkbox-icon {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+    }
+  }
+
+  .checkbox-label {
+    font-weight: 400;
+  }
+
+  .checkbox-native:checked + .checkbox-custom {
+    background-color: var(--TBlue);
+
+    .checkbox-icon {
+      opacity: 1;
+    }
+  }
+
+  &.is-error {
+    .checkbox-custom {
+      border-color: var(--TRed);
+    }
+  }
+}

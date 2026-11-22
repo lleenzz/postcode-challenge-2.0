@@ -1,0 +1,96 @@
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: 32px;
+  font-weight: 400;
+  border: none;
+  background: none;
+  font-family: inherit;
+  font-size: inherit;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+  letter-spacing: 0;
+  cursor: pointer;
+
+
+  &:disabled {
+    opacity: 0.4;
+    pointer-events: none;
+  }
+}
+
+.btn-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+
+  img,
+  svg {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+  }
+}
+
+.btn.lg {
+  height: 40px;
+
+}
+
+.btn.sm {
+  height: 34px;
+
+  font-size: 14px;
+
+  .btn-icon {
+    width: 14px;
+    height: 14px;
+  }
+}
+
+.btn-blue {
+  background-color: var(--TBlue);
+  color: var(--TWhite);
+
+  &:hover {
+    box-shadow: 0 0 0 4px var(--TBlue);
+  }
+}
+
+.btn-outline {
+  background-color: transparent;
+  color: var(--TBlack);
+  border: 1px solid var(--TBlack);
+
+  &:hover {
+    background-color: var(--TBlack);
+    color: var(--TWhite);
+    box-shadow: 0 0 0 4px var(--TBlack);
+  }
+}
+
+.btn-black {
+  background-color: var(--TBlack);
+  color: var(--TWhite);
+
+  &:hover {
+    box-shadow: 0 0 0 4px var(--TBlack);
+  }
+}
+@media (max-width: 600px) {
+  .btn.lg {
+    height: 34px;
+  }
+  .btn-icon {
+    width: 14px;
+    height: 14px;
+  }
+}
+

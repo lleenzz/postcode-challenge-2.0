@@ -1,0 +1,166 @@
+.datepicker-container {
+  position: relative;
+  display: block;
+  width: 100%;
+  user-select: none;
+
+  .datepicker-input-wrapper {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    width: 100%;
+    height: 40px;
+    padding: 4px 16px;
+    border: 1px solid #161d26;
+    border-radius: 32px;
+    box-shadow: 2px 2px 4px rgba(22, 29, 38, 0.32);
+    transition: all 0.2s ease;
+
+    &:hover {
+      border-color: var(--TBlue);
+    }
+
+    .datepicker-input {
+      width: 100%;
+      height: 100%;
+      border: none;
+      outline: none;
+      background: transparent;
+    }
+
+    .calendar-toggle-btn {
+      background: transparent;
+      border: none;
+
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      outline: none;
+
+      .calendar-icon {
+        flex-shrink: 0;
+        width: 20px;
+        height: 20px;
+      }
+    }
+  }
+
+  &.is-open {
+    .datepicker-input-wrapper {
+      border-color: var(--TBlue);
+      border-radius: 4px;
+    }
+  }
+
+  .datepicker-dropdown {
+    margin-top: 4px;
+    position: absolute;
+    right: 0;
+    width: 192px;
+    background: var(--TWhite);
+    border: 1px solid #161D26;
+    border-radius: 4px;
+    padding: 12px;
+    box-shadow: 2px 4px 8px rgba(22, 29, 38, 0.32);
+    z-index: 100;
+
+    .calendar-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px 2px 12px;
+      margin-bottom: 2px;
+      border-bottom: 1px solid rgba(22, 29, 38, 0.32);
+
+      .nav-btn {
+        background: transparent;
+        border: none;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+    }
+
+    .calendar-weekdays {
+      display: grid;
+      grid-template-columns: repeat(7, 24px);
+      justify-content: center;
+      text-align: center;
+      margin-bottom: 4px;
+
+      .weekday-item {
+        width: 24px;
+        height: 24px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #161d26;
+      }
+    }
+
+    .calendar-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 24px);
+      grid-auto-rows: 24px;
+      justify-content: center;
+
+      .day-empty {
+        width: 24px;
+        height: 24px;
+      }
+
+      .day-btn {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
+
+        background: transparent;
+        border: none;
+
+        cursor: pointer;
+
+        transition: all 0.15s ease;
+
+        &.is-today {
+          background-color: rgba(255, 85, 0, 0.6);
+        }
+
+        &.is-selected:not(.is-today) {
+          background-color: rgba(39, 114, 252, 0.4);
+        }
+
+        &.is-disabled {
+          opacity: 0.35;
+          cursor: not-allowed;
+          background: transparent;
+        }
+      }
+    }
+  }
+
+
+
+  @media (max-width: 600px) {
+    .datepicker-input-wrapper {
+      height: 26px;
+    }
+  }
+
+  @media (max-width: 412px) {
+    .datepicker-input-wrapper {
+      padding: 4px 8px;
+
+      .calendar-toggle-btn {
+        .calendar-icon {
+          width: 16px;
+          height: 16px;
+        }
+      }
+    }
+  }
+}

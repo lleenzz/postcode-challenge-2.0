@@ -1,0 +1,150 @@
+import React, { useState } from "react";
+import { IMaskInput } from "react-imask";
+import { EyeIcon } from "../../assets/icons/EyeIcon";
+import { EyeOffIcon } from "../../assets/icons/EyeOffIcon";
+import "./Input.scss";
+
+export interface InputProps
+    extends React.InputHTMLAttributes<HTMLInputElement> {
+    label?: string;
+    leftIcon?: React.ReactNode;
+    rightIcon?: React.ReactNode;
+    error?: string | boolean;
+    variant?: "outline" | "line" | "filled";
+    inputSize?: "lg" | "md" | "sm";
+    className?: string;
+}
+
+const Input: React.FC<InputProps> = ({
+                                         label,
+                                         leftIcon,
+                                         rightIcon,
+                                         error,
+                                         variant = "outline",
+                                         inputSize = "lg",
+                                         className = "",
+                                         type,
+                                         value,
+                                         onChange,
+                                         onFocus,
+                                         onBlur,
+                                         disabled,
+                                         ...props
+                                     }) => {
+    const [isFocused, setIsFocused] = useState(false);
+    const [showPassword, setShowPassword] = useState(false);
+
+    const handleFocus = (e: React.FocusEvent<HTMLInputElement>) => {
+        if (disabled) return;
+        setIsFocused(true);
+        onFocus?.(e);
+    };
+
+    const handleBlur = (e: React.FocusEvent<HTMLInputElement>) => {
+        setIsFocused(false);
+        onBlur?.(e);
+    };
+
+    const isPasswordType = type === "password";
+
+    const currentInputType = isPasswordType
+        ? showPassword
+            ? "text"
+            : "password"
+        : type;
+
+    const commonClassName = "text-input";
+
+    return (
+        <div className={`input-container ${className}`}>
+            {label && (
+                <label className="input-label">
+                    {label}
+                </label>
+            )}
+
+            <div
+                className={`custom-input-wrapper variant-${variant} size-${inputSize} ${
+                    error ? "is-error" : ""
+                } ${isFocused && !disabled ? "is-focused" : ""}`}
+            >
+                {leftIcon && (
+                    <div className="input-icon">
+                        {leftIcon}
+                    </div>
+                )}
+
+                {type === "tel" ? (
+                    <IMaskInput
+                        {...props}
+                        disabled={disabled}
+                        className={commonClassName}
+                        mask="+{7} (000) 000-00-00"
+                        value={value ? String(value) : ""}
+                        unmask={false}
+                        lazy={false}
+                        placeholderChar="_"
+                        style={{
+                            color: isFocused || String(value || "").replace(/\D/g, "").length > 1
+                                ? "var(--TBlack)"
+                                : "rgba(22, 29, 38, 0.4)",
+                            fontStyle: isFocused || String(value || "").replace(/\D/g, "").length > 1
+                                ? "normal"
+                                : "italic",
+                        }}
+                        type="tel"
+                        onAccept={(maskedValue) => {
+                            if (disabled) return;
+                            const syntheticEvent = {
+                                target: {
+                                    value: maskedValue,
+                                },
+                            } as React.ChangeEvent<HTMLInputElement>;
+
+                            onChange?.(syntheticEvent);
+                        }}
+                        onFocus={handleFocus}
+                        onBlur={handleBlur}
+                    />
+                ) : (
+                    <input
+                        {...props}
+                        disabled={disabled}
+                        className={commonClassName}
+                        type={currentInputType}
+                        value={value}
+                        onFocus={handleFocus}
+                        onBlur={handleBlur}
+                        onChange={onChange}
+                        autoComplete={isPasswordType ? "new-password" : "off"}
+                    />
+                )}
+
+                {isPasswordType ? (
+                    <button
+                        type="button"
+                        disabled={disabled}
+                        className="input-icon password-toggle-btn"
+                        onClick={() => setShowPassword(!showPassword)}
+                    >
+                        {showPassword ? <EyeIcon /> : <EyeOffIcon />}
+                    </button>
+                ) : (
+                    rightIcon && (
+                        <div className="input-icon">
+                            {rightIcon}
+                        </div>
+                    )
+                )}
+            </div>
+
+            {typeof error === "string" && (
+                <span className="input-error-text">
+                    {error}
+                </span>
+            )}
+        </div>
+    );
+};
+
+export default Input;

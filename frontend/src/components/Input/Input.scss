@@ -1,0 +1,245 @@
+$base-shadow: 0 2px 2px rgba(22, 29, 38, 0.2);
+
+.input-container {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.input-label {
+  display: block;
+  margin-bottom: 8px;
+  font-weight: 500;
+  font-size: 24px;
+  line-height: 32px;
+
+  @media (max-width: 600px) {
+    font-size: 16px;
+    line-height: 24px;
+    font-weight: 600;
+    letter-spacing: -0.0075em;
+  }
+}
+
+.custom-input-wrapper {
+  position: relative;
+
+  display: flex;
+  align-items: center;
+
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+
+  box-sizing: border-box;
+
+  padding: 0 8px;
+ // gap: 8px;
+
+  &.variant-outline,
+  &.variant-filled {
+    box-shadow: $base-shadow;
+    border-radius: 32px;
+    border: 1px solid var(--TBlack);
+
+    &:not(:has(input:disabled)):not(:has(.text-input:disabled)) {
+      &:hover:not(.is-error),
+      &.is-focused:not(.is-error),
+      &:active:not(.is-error) {
+        border-color: var(--TBlue);
+        box-shadow: $base-shadow, inset 0 0 0 1px var(--TBlue);
+      }
+    }
+
+    &.is-error {
+      border-color: var(--TRed);
+
+      &:hover,
+      &:active {
+        border-color: var(--TRed);
+        box-shadow: $base-shadow;
+      }
+    }
+  }
+
+  &.variant-outline {
+    background-color: var(--TWhite);
+  }
+
+  &.variant-filled {
+    background-color: rgba(22, 29, 38, 0.04);
+
+    &.is-focused,
+    &:active,
+    &.is-error {
+      background-color: var(--TWhite);
+    }
+  }
+
+  &.variant-line {
+    position: relative;
+    background-color: transparent;
+    border-bottom: 1px solid var(--TBlack);
+    border-radius: 0;
+
+    &::after {
+      content: '';
+      position: absolute;
+      bottom: -1px;
+      left: 0;
+      right: 0;
+      height: 2px;
+      box-shadow: $base-shadow;
+      pointer-events: none;
+    }
+
+    &:not(:has(input:disabled)):not(:has(.text-input:disabled)) {
+      &:hover:not(.is-error),
+      &.is-focused:not(.is-error),
+      &:active:not(.is-error) {
+        border-bottom-color: var(--TBlue);
+        box-shadow: inset 0 -1px 0 var(--TBlue);
+      }
+    }
+
+    &.is-error {
+      border-bottom-color: var(--TRed);
+
+      &:hover,
+      &:active {
+        border-bottom-color: var(--TRed);
+      }
+    }
+  }
+
+  &.size-lg {
+    height: 40px;
+  }
+
+  &.size-md {
+    height: 32px;
+  }
+
+  &.size-sm {
+    height: 26px;
+
+    .text-input {
+      font-size: 14px;
+      line-height: 18px;
+    }
+  }
+
+  @media (max-width: 600px) {
+    &.size-lg,
+    &.size-md {
+      height: 26px;
+    }
+  }
+}
+
+.input-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  flex-shrink: 0;
+
+  color: var(--TBlack);
+
+  &.password-toggle-btn {
+    position: absolute;
+    top: 50%;
+    right: 8px;
+
+    transform: translateY(-50%);
+
+    width: 16px;
+    height: 16px;
+
+    min-width: 16px;
+    min-height: 16px;
+
+    box-sizing: border-box;
+
+    padding: 0;
+    margin: 0;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    background: none;
+    border: none;
+    outline: none;
+
+    cursor: pointer;
+    color: var(--TBlack);
+
+    svg {
+      display: block;
+
+      width: 16px;
+      height: 16px;
+
+      min-width: 16px;
+      min-height: 16px;
+    }
+  }
+}
+
+.text-input {
+  box-sizing: border-box;
+
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+
+
+  padding-left: 8px;
+  padding-right: 8px;
+
+  flex: 1 1 auto;
+
+  border: none;
+  outline: none;
+
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+
+  background: transparent;
+  color: var(--TBlack);
+
+  border-radius: inherit;
+
+  &::placeholder {
+    color: rgba(22, 29, 38, 0.4);
+    font-style: italic;
+    transition: opacity 0.2s ease;
+  }
+
+  &:focus::placeholder {
+    opacity: 0;
+  }
+
+  &:-webkit-autofill,
+  &:-webkit-autofill:hover,
+  &:-webkit-autofill:focus,
+  &:-webkit-autofill:active {
+    -webkit-text-fill-color: var(--TBlack) !important;
+    -webkit-box-shadow: 0 0 0 1000px transparent inset !important;
+    transition: background-color 5000s ease-in-out 0s;
+  }
+}
+
+.input-error-text {
+  color: var(--TRed);
+}
+
+@media (max-width: 600px) {
+  .custom-input-wrapper{
+    padding: 0 4px;
+  }
+
+}

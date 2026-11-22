@@ -1,0 +1,229 @@
+.custom-dropdown-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 320px;
+  border-radius: 32px;
+  box-shadow: 2px 2px 4px 0 rgba(22, 29, 38, 0.32);
+
+  &.lg {
+    height: 40px;
+    padding: 8px 16px;
+  }
+
+  &.md {
+    height: 32px;
+    padding: 4px 16px;
+  }
+
+  &.outline {
+    border: 1px solid var(--TBlack);
+    background-color: var(--TWhite);
+
+    &.is-open {
+      border-color: var(--TBlue);
+    }
+  }
+
+  &.blue-outline {
+    border: 1px solid var(--TBlue);
+    background-color: var(--TWhite);
+  }
+
+  &.black {
+    background-color: rgba(22, 29, 38, 0.8);
+    border: 1px solid transparent;
+    color: var(--TWhite);
+
+    &.is-open {
+      background-color: var(--TWhite);
+      border-color: var(--TBlue);
+      color: var(--TBlack);
+    }
+  }
+
+  &.is-open {
+    border-radius: 4px;
+  }
+
+  &.is-error {
+    border-color: var(--TRed);
+
+    &:hover,
+    &.is-open {
+      border-color: var(--TRed);
+    }
+  }
+
+  > .dropdown-arrow {
+    position: absolute;
+    right: 16px;
+    pointer-events: none;
+    svg {
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+    }
+  }
+}
+
+.base-dropdown {
+  width: 100%;
+  height: 100%;
+  padding-right: 42px;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+  display: flex;
+  align-items: center;
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+}
+
+.dropdown-trigger {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  height: 100%;
+}
+
+.dropdown-selected {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dropdown-selected-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.dropdown-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  width: 100%;
+  background-color: var(--TWhite);
+  border: 1px solid var(--TBlack);
+  border-radius: 4px;
+  box-shadow: 2px 2px 4px 0 rgba(22, 29, 38, 0.32);
+  z-index: 100;
+  overflow: hidden;
+}
+
+.dropdown-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 40px;
+  padding: 0 16px;
+  color: var(--TBlack, #161D26);
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+
+  .dropdown-item-content {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .dropdown-item-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .item-dot {
+    flex-shrink: 0;
+    width: 6px;
+    height: 6px;
+    background-color: rgba(22, 29, 38, 0.4);
+    border-radius: 50%;
+    transition: transform 0.15s ease, background-color 0.15s ease;
+  }
+
+  &:hover {
+    background-color: rgba(39, 114, 252, 0.4);
+
+    .item-dot {
+      background-color: var(--TBlue);
+    }
+  }
+
+  &.active {
+    background-color: rgba(255, 85, 0, 0.4);
+
+    &::before {
+      content: '';
+      position: absolute;
+      top: -2px;
+      left: 16px;
+      right: 16px;
+      height: 1px;
+      background-color: rgba(22, 29, 38, 0.2);
+    }
+
+    .item-dot {
+      background-color: rgb(255, 85, 0);
+      transform: scale(1.33);
+    }
+  }
+}
+.header-profile-dropdown {
+  width: auto;
+  height: 32px;
+  padding: 0;
+  border: none !important;
+  border-radius: 0;
+  box-shadow: none;
+  background-color: transparent;
+
+
+  &.is-open {
+    border: none !important;
+    border-radius: 0;
+    background-color: transparent;
+  }
+
+  .base-dropdown {
+    width: auto;
+    height: 32px;
+    padding: 0;
+  }
+
+  .dropdown-trigger {
+    width: 100%;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+  }
+}
+
+@media (max-width: 600px) {
+  .custom-dropdown-wrapper {
+    &.lg {
+      height: 26px;
+      padding: 4px 8px;
+
+    }
+    > .dropdown-arrow {
+      position: absolute;
+      right: 8px;
+  }}
+
+  .dropdown-item {
+    height: 26px;
+
+  }
+}

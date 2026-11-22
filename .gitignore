@@ -22,3 +22,7 @@ __pycache__/
 
 # Logs
 *.log
+
+# Temporary UI showcase
+frontend/src/UIShowcase.tsx
+frontend/src/UIShowcase.scss

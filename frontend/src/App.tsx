@@ -1,7 +1,8 @@
 import './App.scss'
+import UIShowcase from './pages/UIShowcase/UIShowcase'
 
 function App() {
-  return <h1>Почта России</h1>
+  return <UIShowcase />
 }
 
 export default App

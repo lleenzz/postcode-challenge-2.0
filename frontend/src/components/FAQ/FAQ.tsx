@@ -4,29 +4,29 @@ import "./FAQ.scss";
 
 const questions = [
     {
-        title: "Нужен ли Интернет во время прохождения маршрута?",
+        title: "Как изменить настройки приложения?",
         description:
-            "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Nam hendrerit pulvinar dapibus. Praesent nec mauris rutrum, aliquam sem in, sodales nunc.",
+            "Откройте раздел настроек, выберите необходимые параметры и сохраните изменения.",
     },
     {
-        title: "Как начисляются бонусы и как их использовать?",
+        title: "Как найти нужную информацию?",
         description:
-            "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Nam hendrerit pulvinar dapibus. Praesent nec mauris rutrum, aliquam sem in, sodales nunc.",
+            "Воспользуйтесь поиском или перейдите в соответствующий раздел приложения.",
     },
     {
-        title: "Можно ли использовать бонусы вместе со скидками в заведениях?",
+        title: "Можно ли изменить сохранённые данные?",
         description:
-            "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Nam hendrerit pulvinar dapibus. Praesent nec mauris rutrum, aliquam sem in, sodales nunc.",
+            "Да, откройте нужную запись, внесите изменения и сохраните результат.",
     },
     {
-        title: "Как стать партнером Тур.Крафт?",
+        title: "Что делать, если возникла ошибка?",
         description:
-            "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Nam hendrerit pulvinar dapibus. Praesent nec mauris rutrum, aliquam sem in, sodales nunc.",
+            "Попробуйте обновить страницу. Если проблема сохраняется, повторите действие позже.",
     },
     {
-        title: "Есть ли у приложения программа лояльности для постоянных пользователей?",
+        title: "Как получить дополнительную информацию?",
         description:
-            "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Nam hendrerit pulvinar dapibus. Praesent nec mauris rutrum, aliquam sem in, sodales nunc.",
+            "Ознакомьтесь с доступными разделами приложения или обратитесь к справочным материалам.",
     },
 ];
 

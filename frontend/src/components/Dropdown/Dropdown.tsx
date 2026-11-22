@@ -73,6 +73,13 @@ const Dropdown: React.FC<DropdownProps> = ({
         }
     };
 
+    const handleTriggerKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+        if (disabled || (event.key !== 'Enter' && event.key !== ' ')) return;
+
+        event.preventDefault();
+        toggleDropdown();
+    };
+
     const handleOptionClick = (val: string) => {
         if (value === undefined) {
             setSelectedValue(val);
@@ -106,6 +113,11 @@ const Dropdown: React.FC<DropdownProps> = ({
             <div
                 className="base-dropdown"
                 onClick={toggleDropdown}
+                onKeyDown={handleTriggerKeyDown}
+                role="button"
+                tabIndex={disabled ? -1 : 0}
+                aria-expanded={isOpen}
+                aria-disabled={disabled}
             >
                 {trigger ? (
                     <div className="dropdown-trigger">

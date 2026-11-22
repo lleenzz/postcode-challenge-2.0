@@ -175,7 +175,7 @@ function UIShowcase() {
         <Section title="Checkbox и Toggle" description="Контролируемые интерактивные состояния">
           <div className="showcase-row">
             <Checkbox label="Выбрано" checked={checked} onChange={(event) => setChecked(event.target.checked)} />
-            <Checkbox label="Ошибка" error />
+            <Checkbox label="Ошибка" error defaultChecked />
             <Checkbox label="Недоступно" disabled />
             <Toggle checked={toggleValue} onChange={setToggleValue} id="showcase-toggle" />
           </div>
@@ -199,7 +199,10 @@ function UIShowcase() {
         </Section>
 
         <Section title="TextArea" description="Поле для комментария оператора">
-          <TextArea placeholder="Комментарий к отправлению" aria-label="Комментарий к отправлению" />
+          <div className="showcase-form-grid">
+            <TextArea placeholder="Комментарий к отправлению" aria-label="Комментарий к отправлению" />
+            <TextArea value="Недоступное поле" disabled aria-label="Недоступное поле" />
+          </div>
         </Section>
 
         <Section title="Tabs и Pagination" description="Навигационные компоненты">
@@ -214,6 +217,7 @@ function UIShowcase() {
               onChange={setActiveTab}
             />
             <Pagination currentPage={page} totalPages={12} onPageChange={setPage} />
+            <Pagination currentPage={1} totalPages={3} onPageChange={() => undefined} />
           </div>
         </Section>
 

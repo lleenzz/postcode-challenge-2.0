@@ -221,7 +221,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
                 <button
                     type="button"
                     className="calendar-toggle-btn"
-                    tabIndex={-1}
+                    disabled={disabled}
                     onClick={() => !disabled && setIsOpen(!isOpen)}
                 >
                     <CalendarIcon className="calendar-icon" />

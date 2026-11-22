@@ -23,7 +23,7 @@
     color: rgba(22, 29, 38, 0.4);
     font-style:italic;
   }
-  &:hover{
+  &:hover:not(:disabled) {
     border: 2px solid var(--TBlue);
     padding: 11px 15px;
   }
@@ -33,5 +33,17 @@
     &::placeholder {
       opacity: 0;
     }
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--TBlue);
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    color: rgba(22, 29, 38, 0.48);
+    border-color: rgba(22, 29, 38, 0.2);
+    background-color: var(--TGray);
+    cursor: not-allowed;
   }
 }

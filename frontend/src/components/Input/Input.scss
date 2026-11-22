@@ -37,6 +37,25 @@ $base-shadow: 0 2px 2px rgba(22, 29, 38, 0.2);
   padding: 0 8px;
  // gap: 8px;
 
+  &:has(.text-input:disabled) {
+    background-color: var(--TGray);
+    border-color: rgba(22, 29, 38, 0.2);
+    box-shadow: none;
+    cursor: not-allowed;
+
+    .text-input,
+    .input-icon {
+      color: rgba(22, 29, 38, 0.48);
+      cursor: not-allowed;
+    }
+  }
+
+  &.is-error {
+    .input-icon {
+      color: var(--TRed);
+    }
+  }
+
   &.variant-outline,
   &.variant-filled {
     box-shadow: $base-shadow;
@@ -48,7 +67,7 @@ $base-shadow: 0 2px 2px rgba(22, 29, 38, 0.2);
       &.is-focused:not(.is-error),
       &:active:not(.is-error) {
         border-color: var(--TBlue);
-        box-shadow: $base-shadow, inset 0 0 0 1px var(--TBlue);
+        box-shadow: $base-shadow;
       }
     }
 
@@ -99,7 +118,7 @@ $base-shadow: 0 2px 2px rgba(22, 29, 38, 0.2);
       &.is-focused:not(.is-error),
       &:active:not(.is-error) {
         border-bottom-color: var(--TBlue);
-        box-shadow: inset 0 -1px 0 var(--TBlue);
+        box-shadow: none;
       }
     }
 
@@ -176,6 +195,16 @@ $base-shadow: 0 2px 2px rgba(22, 29, 38, 0.2);
     cursor: pointer;
     color: var(--TBlack);
 
+    &:focus-visible {
+      outline: 2px solid var(--TBlue);
+      outline-offset: 2px;
+    }
+
+    &:disabled {
+      color: rgba(22, 29, 38, 0.48);
+      cursor: not-allowed;
+    }
+
     svg {
       display: block;
 
@@ -212,6 +241,11 @@ $base-shadow: 0 2px 2px rgba(22, 29, 38, 0.2);
   color: var(--TBlack);
 
   border-radius: inherit;
+
+  &:disabled {
+    color: rgba(22, 29, 38, 0.48);
+    cursor: not-allowed;
+  }
 
   &::placeholder {
     color: rgba(22, 29, 38, 0.4);

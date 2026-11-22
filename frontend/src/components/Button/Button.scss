@@ -16,9 +16,23 @@
   cursor: pointer;
 
 
-  &:disabled {
-    opacity: 0.4;
-    pointer-events: none;
+  &:disabled,
+  &:disabled:hover,
+  &:disabled:focus,
+  &:disabled:focus-visible,
+  &:disabled:active {
+    color: rgba(22, 29, 38, 0.48);
+    background-color: var(--TGray);
+    border: 1px solid rgba(22, 29, 38, 0.2);
+    box-shadow: none;
+    outline: none;
+    opacity: 1;
+    cursor: not-allowed;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--TBlue);
+    outline-offset: 2px;
   }
 }
 

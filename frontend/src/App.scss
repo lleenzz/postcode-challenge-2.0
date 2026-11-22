@@ -1,0 +1,171 @@
+@import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap');
+
+:root {
+    --TWhite: #FFFFFF;
+    --TBlack: #161D26;
+    --TBlue: #2772FC;
+    --TOrange: #FF5500;
+    --TGreen: #89AD4F;
+    --TPurple: #9531A1;
+    --TRed: #E21119;
+    --TGray: #F7F7F7;
+}
+
+*,
+*::before,
+*::after {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: 'Montserrat', sans-serif;
+    font-size: 16px;
+    font-weight: 400;
+    line-height: 24px;
+    color: var(--TBlack);
+    background-color: var(--TWhite);
+}
+
+a {
+    color: inherit;
+    text-decoration: none;
+}
+
+a:hover,
+a:focus {
+    text-decoration: none;
+}
+
+button,
+input,
+textarea,
+select {
+    font-family: inherit;
+    font-size: inherit;
+    font-weight: inherit;
+    line-height: inherit;
+    color: inherit;
+    border: none;
+    outline: none;
+    background: none;
+}
+
+button {
+    cursor: pointer;
+}
+
+ul,
+ol {
+    list-style: none;
+}
+
+h1 { font-size: 56px; font-weight: 800; line-height: 64px; }
+h2 { font-size: 40px; font-weight: 700; line-height: 48px; }
+h3 { font-size: 32px; font-weight: 600; line-height: 40px; }
+h4 { font-size: 24px; font-weight: 500; line-height: 32px; }
+
+@media (max-width: 600px) {
+    body {
+        font-size: 12px;
+        line-height: 14px;
+        letter-spacing: -0.0075em;
+    }
+
+    h1 {
+        font-size: 32px;
+        line-height: 40px;
+        letter-spacing: -0.0075em;
+    }
+
+    h2 {
+        font-size: 24px;
+        line-height: 32px;
+        letter-spacing: -0.0075em;
+    }
+
+    h3 {
+        font-size: 16px;
+        line-height: 24px;
+        letter-spacing: -0.0075em;
+    }
+
+    h4 {
+        font-size: 14px;
+        line-height: 18px;
+        letter-spacing: -0.0075em;
+    }
+}
+
+@media (max-width: 412px) {
+    body {
+        font-size: 12px;
+        line-height: 14px;
+        letter-spacing: -0.0075em;
+    }
+}
+
+.container {
+    width: 100%;
+    margin: 0 auto;
+    box-sizing: border-box;
+    max-width: 1080px;
+    padding: 120px 40px;
+}
+
+.container-page {
+    width: 100%;
+    margin: 0 auto;
+    box-sizing: border-box;
+    max-width: 1080px;
+    padding: 184px 40px 120px 40px;
+}
+
+@media (max-width: 1000px) {
+    .container {
+        max-width: 1000px;
+        padding: 80px 40px;
+    }
+
+    .container-page {
+        max-width: 1000px;
+        padding: 144px 40px 80px 40px;
+    }
+}
+
+@media (max-width: 800px) {
+    .container {
+        max-width: 800px;
+        padding: 64px 32px;
+    }
+
+    .container-page {
+        max-width: 800px;
+        padding: 128px 32px 64px 32px;
+    }
+}
+
+@media (max-width: 600px) {
+    .container {
+        max-width: 600px;
+        padding: 48px 24px;
+    }
+
+    .container-page {
+        max-width: 600px;
+        padding: 112px 24px 48px 24px;
+    }
+}
+
+@media (max-width: 412px) {
+    .container {
+        max-width: 412px;
+        padding: 24px;
+    }
+
+    .container-page {
+        max-width: 412px;
+        padding: 88px 24px 24px 24px;
+    }
+}

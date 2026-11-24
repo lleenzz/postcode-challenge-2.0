@@ -31,3 +31,26 @@ goose перед запуском API. Варианты локальных на�
 1.26.11 и golangci-lint v2.11.4.
 
 Контракт API описан в [OpenAPI](docs/openapi.yaml).
+
+## Выкладка через GitHub Actions
+
+Временный пайплайн GitHub проверяет pull request в `main` и запускает
+выкладку через SSH после push в `main`. Задания идут в порядке
+lint → test → security → build → deploy. Ветка этапа 0.5 также запускает
+проверки и сборку при push.
+
+На сервере `~/postpremium-stage0` содержит исходную выкладку и локальный
+`.env`. Получатель релиза запускает `deploy/deploy.sh` под блокировкой.
+Скрипт создаёт резервную копию PostgreSQL в `backups/`, загружает образы
+с тегом коммита, применяет миграции и проверяет `/readyz` по HTTPS.
+При ошибке запуска или проверки скрипт возвращается к предыдущим образам
+и конфигурации. Схема базы остаётся на применённой версии миграций,
+поэтому миграции должны сохранять обратную совместимость.
+
+Среда GitHub `production` использует переменную `DEPLOY_SSH_TARGET`
+с адресом `user@host` и два секрета: `DEPLOY_SSH_KEY` (отдельный ключ
+выкладки) и `DEPLOY_KNOWN_HOSTS` (проверенный публичный ключ сервера в
+формате known_hosts). Ограничьте среду веткой `main`. Серверный публичный
+ключ выкладки в `authorized_keys` должен иметь префикс
+`restrict,command="/home/morozzz/postpremium-stage0/receive-release.sh /home/morozzz/postpremium-stage0"`.
+Сам `receive-release.sh` устанавливается из каталога `deploy/`.

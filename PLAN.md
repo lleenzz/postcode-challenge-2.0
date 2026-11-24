@@ -129,6 +129,7 @@ MR (merge_request_event)          main (push / merge)
 Таблицы: `users`, `sessions`, `companies`, `company_members`, `plans`, `subscriptions`, `subscription_events`, `bonuses`, `bonus_activations`, `usage_history`, `payments_mock`, `invoices`, `preorders`, `consents`, `funnel_events`, `audit_log`, `api_keys`.
 
 - [ ] Регистрация/вход (email + пароль), хэш **argon2id**
+  - [x] Сервис регистрации: валидация, Argon2id, атомарная запись аккаунта и версии согласия, тест в PostgreSQL.
 - [ ] Сессии: серверные, cookie `HttpOnly; Secure; SameSite=Lax`, ротация при входе, TTL, logout на всех устройствах
 - [ ] Роли: `customer`, `company_admin`, `company_user`, `platform_admin`; middleware RBAC
 - [ ] CSRF-защита (double-submit токен) для mutating-запросов

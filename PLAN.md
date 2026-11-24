@@ -143,6 +143,7 @@ MR (merge_request_event)          main (push / merge)
 
 - [x] Локальная проверка: сборка и запуск Compose, браузерный сценарий auth, тесты PostgreSQL, отказ в доступе к чужой компании.
 - [x] Проверки GitHub Actions в PR №4 (`lint → test → security → build`) прошли.
+- [x] PR №4 слит в `main` коммитом `43e0188`.
 - [ ] Подтвердить автоматический деплой после merge в `main` и ответ `/readyz`.
 
 ## Этап 2 — Домен подписки и бонусов (26–27.11) · P0

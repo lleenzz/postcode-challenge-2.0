@@ -1,0 +1,137 @@
+name: CI and SSH deployment
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, 'stage-0.5-github-actions']
+
+permissions:
+  contents: read
+
+env:
+  GOTOOLCHAIN: go1.26.11
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-go@0a12ed9d6a96ab950c8f026ed9f722fe0da7ef32
+        with:
+          go-version: '1.26.11'
+          cache-dependency-path: backend/go.sum
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --prefix frontend
+      - run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.11.4
+      - run: make lint GOLANGCI_LINT="$(go env GOPATH)/bin/golangci-lint"
+
+  test:
+    needs: lint
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16.14-alpine3.23
+        env:
+          POSTGRES_USER: postpremium
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: postpremium
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postpremium -d postpremium"
+          --health-interval 2s --health-timeout 2s --health-retries 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-go@0a12ed9d6a96ab950c8f026ed9f722fe0da7ef32
+        with:
+          go-version: '1.26.11'
+          cache-dependency-path: backend/go.sum
+      - run: make test
+      - name: Test migrations and seed against PostgreSQL
+        working-directory: backend
+        env:
+          DATABASE_URL: postgres://postpremium:ci-only@localhost:5432/postpremium?sslmode=disable
+        run: |
+          go run ./cmd/api migrate
+          go run ./cmd/api migrate-down
+          go run ./cmd/api migrate
+          go run ./cmd/api seed
+
+  security:
+    needs: test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-go@0a12ed9d6a96ab950c8f026ed9f722fe0da7ef32
+        with:
+          go-version: '1.26.11'
+          cache-dependency-path: backend/go.sum
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: npm audit --prefix frontend
+      - working-directory: backend
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+
+  build:
+    needs: security
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Build release images
+        run: deploy/build-release.sh "$GITHUB_SHA" "$RUNNER_TEMP/release.tar"
+      - name: Smoke test prebuilt images
+        run: |
+          mkdir "$RUNNER_TEMP/smoke"
+          tar -xf "$RUNNER_TEMP/release.tar" -C "$RUNNER_TEMP/smoke"
+          cd "$RUNNER_TEMP/smoke"
+          compose() { docker compose -f docker-compose.yml -f compose.release.yml "$@"; }
+          trap 'compose down --volumes' EXIT
+          compose up --no-build -d --wait --wait-timeout 120
+          compose exec -T caddy cat /state/data/caddy/pki/authorities/local/root.crt > ca.crt
+          for route in / /healthz /readyz; do
+            curl --cacert ca.crt --fail --silent --show-error "https://localhost:8443$route" > /dev/null
+          done
+      - name: Save release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: postpremium-release
+          path: ${{ runner.temp }}/release.tar
+          compression-level: 0
+          retention-days: 3
+
+  deploy:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: production
+    concurrency:
+      group: postpremium-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: postpremium-release
+          path: ${{ runner.temp }}
+      - name: Deploy via SSH
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          SSH_HOST_KEYS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          SSH_TARGET: ${{ vars.DEPLOY_SSH_TARGET }}
+        run: |
+          set -eu
+          test -n "$SSH_KEY" && test -n "$SSH_HOST_KEYS" && test -n "$SSH_TARGET"
+          umask 077
+          key=$(mktemp)
+          known=$(mktemp)
+          trap 'rm -f "$key" "$known"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$key"
+          printf '%s\n' "$SSH_HOST_KEYS" > "$known"
+          ssh -i "$key" -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known" \
+            -- "$SSH_TARGET" < "$RUNNER_TEMP/release.tar"

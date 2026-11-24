@@ -1,0 +1,96 @@
+x-hardening: &hardening
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+
+x-db-env: &db-env
+  PGHOST: postgres
+  PGDATABASE: ${POSTGRES_DB:-postpremium}
+  PGUSER: ${POSTGRES_USER:-postpremium}
+  PGPASSWORD: ${POSTGRES_PASSWORD:-local-demo-only}
+  PGSSLMODE: disable
+
+services:
+  postgres:
+    <<: *hardening
+    image: postgres:16.14-alpine3.23
+    user: "70:70"
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-postpremium}
+      POSTGRES_USER: ${POSTGRES_USER:-postpremium}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-demo-only}
+    command: ["postgres", "-c", "timezone=UTC"]
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks: [database]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\" -h 127.0.0.1"]
+      interval: 3s
+      timeout: 2s
+      retries: 15
+
+  migrate:
+    <<: *hardening
+    image: postpremium-backend:local
+    build: ./backend
+    command: ["migrate"]
+    environment: *db-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [database]
+    read_only: true
+
+  backend:
+    <<: *hardening
+    image: postpremium-backend:local
+    build: ./backend
+    environment: *db-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks: [database, web]
+    read_only: true
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/readyz"]
+      interval: 5s
+      timeout: 2s
+      retries: 10
+
+  frontend:
+    <<: *hardening
+    build: ./frontend
+    networks: [web]
+    read_only: true
+
+  caddy:
+    <<: *hardening
+    build: ./deploy
+    user: "10003:10003"
+    environment:
+      XDG_DATA_HOME: /state/data
+      XDG_CONFIG_HOME: /state/config
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_started
+    ports:
+      - "127.0.0.1:${HTTPS_PORT:-8443}:8443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+    tmpfs:
+      - /state:uid=10003,gid=10003,mode=0700
+    networks: [web, edge]
+    read_only: true
+
+networks:
+  database:
+    internal: true
+  web:
+    internal: true
+  edge:
+
+volumes:
+  postgres-data:

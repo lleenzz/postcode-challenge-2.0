@@ -78,20 +78,12 @@ const Input: React.FC<InputProps> = ({
                     <IMaskInput
                         {...props}
                         disabled={disabled}
-                        className={commonClassName}
+                        className={`${commonClassName}${!isFocused && String(value || "").replace(/\D/g, "").length <= 1 ? " phone-placeholder" : ""}`}
                         mask="+{7} (000) 000-00-00"
                         value={value ? String(value) : ""}
                         unmask={false}
                         lazy={false}
                         placeholderChar="_"
-                        style={{
-                            color: isFocused || String(value || "").replace(/\D/g, "").length > 1
-                                ? "var(--TBlack)"
-                                : "rgba(22, 29, 38, 0.4)",
-                            fontStyle: isFocused || String(value || "").replace(/\D/g, "").length > 1
-                                ? "normal"
-                                : "italic",
-                        }}
                         type="tel"
                         onAccept={(maskedValue) => {
                             if (disabled) return;

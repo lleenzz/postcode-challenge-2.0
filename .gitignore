@@ -25,3 +25,6 @@ __pycache__/
 
 # Temporary showcase
 /frontend/src/pages/UIShowcase/
+# Local Caddy CA and test reports
+/caddy-local.crt
+/coverage/

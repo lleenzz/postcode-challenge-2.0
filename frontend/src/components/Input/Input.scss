@@ -277,3 +277,8 @@ $base-shadow: 0 2px 2px rgba(22, 29, 38, 0.2);
   }
 
 }
+
+.custom-input-wrapper input.phone-placeholder {
+    color: rgba(22, 29, 38, 0.4);
+    font-style: italic;
+}

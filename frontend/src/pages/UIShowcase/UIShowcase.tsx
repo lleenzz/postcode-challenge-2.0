@@ -49,8 +49,8 @@ import './UIShowcase.scss'
 
 const colors = [
   ['--TWhite', '#FFFFFF'],
-  ['--TBlack', '#161D26'],
-  ['--TBlue', '#2772FC'],
+  ['--TBlack', '#252630'],
+  ['--TBlue', '#1A34E8'],
   ['--TOrange', '#FF5500'],
   ['--TGreen', '#89AD4F'],
   ['--TPurple', '#9531A1'],

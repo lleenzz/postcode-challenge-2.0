@@ -1,5 +1,7 @@
 import React, { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { useMutation } from "@tanstack/react-query";
+import { authErrorMessage, register } from "../../../api/auth";
 import Input from "../../../components/Input/Input";
 import Button from "../../../components/Button/Button";
 import Checkbox from "../../../components/Checkbox/Checkbox";
@@ -9,18 +11,21 @@ import "./Register.scss";
 
 const Register: React.FC = () => {
     const [email, setEmail] = useState("");
-    const [name, setName] = useState("");
     const [password, setPassword] = useState("");
     const [confirmPassword, setConfirmPassword] = useState("");
     const [agreed, setAgreed] = useState(false);
     const [isSubmitted, setIsSubmitted] = useState(false);
     const [message, setMessage] = useState("");
 
+    const navigate = useNavigate();
+    const registration = useMutation({gcTime: 0, mutationFn: register});
+    const validPassword = [...password].length >= 12 && new TextEncoder().encode(password).length <= 256;
     const passwordsMatch = password === confirmPassword && password.length > 0;
-    const isComplete = Boolean(email.trim() && name.trim() && password && confirmPassword && agreed);
+    const isComplete = Boolean(email.trim() && validPassword && password && confirmPassword && agreed);
 
     const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault();
+        if (registration.isPending) return;
         setIsSubmitted(true);
 
         if (!isComplete || !passwordsMatch) {
@@ -28,7 +33,12 @@ const Register: React.FC = () => {
             return;
         }
 
-        setMessage("Форма готова к подключению сервиса регистрации.");
+        setMessage("");
+        registration.mutate({email: email.trim(), password, personalDataConsent: agreed}, {
+            onSuccess: () => navigate("/auth/login", {replace: true, state: {registered: true}}),
+            onSettled: () => registration.reset(),
+            onError: (error) => setMessage(authErrorMessage(error, "Не удалось создать аккаунт. Проверьте данные или попробуйте войти.")),
+        });
     };
 
     return (
@@ -45,16 +55,6 @@ const Register: React.FC = () => {
                     error={isSubmitted && !email.trim()}
                     onChange={(event) => setEmail(event.target.value)}
                 />
-                <Input
-                    label="Имя"
-                    type="text"
-                    placeholder="Введите имя"
-                    variant="filled"
-                    inputSize="lg"
-                    value={name}
-                    error={isSubmitted && !name.trim()}
-                    onChange={(event) => setName(event.target.value)}
-                />
                 <div className="authorization-form-password-group">
                     <Input
                         label="Пароль"
@@ -63,10 +63,11 @@ const Register: React.FC = () => {
                         variant="filled"
                         inputSize="lg"
                         value={password}
-                        error={isSubmitted && !password}
+                        autoComplete="new-password"
+                        error={isSubmitted && !validPassword}
                         onChange={(event) => setPassword(event.target.value)}
                     />
-                    <span className="authorization-form-hint">Используйте не менее 8 символов.</span>
+                    <span className="authorization-form-hint">Используйте от 12 символов. Максимум 256 байт.</span>
                 </div>
                 <Input
                     label="Подтвердите пароль"
@@ -83,14 +84,14 @@ const Register: React.FC = () => {
                         checked={agreed}
                         error={isSubmitted && !agreed}
                         onChange={(event) => setAgreed(event.target.checked)}
-                        label="Я соглашаюсь на обработку персональных данных и принимаю условия подписки"
+                        label="Я даю согласие на обработку моего email для создания аккаунта и входа в Почта Премиум."
                     />
                 </div>
                 <div className="authorization-form-actions">
-                    <Button text="Создать аккаунт" variant="btn-black" type="submit" />
+                    <Button text={registration.isPending ? "Создаём аккаунт…" : "Создать аккаунт"} variant="btn-black" type="submit" disabled={registration.isPending} />
                 </div>
                 {message && (
-                    <div className="register-form-error">
+                    <div className="register-form-error" role="alert">
                         <WarningIcon />
                         <span>{message}</span>
                     </div>

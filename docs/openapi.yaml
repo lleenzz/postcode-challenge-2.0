@@ -35,8 +35,175 @@ paths:
                         const: not_ready
                       message:
                         type: string
+  /api/auth/csrf:
+    get:
+      operationId: issueCsrfToken
+      summary: Токен для POST-запросов и версия согласия
+      responses:
+        '200':
+          description: CSRF-cookie установлена или уже получена
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, consentVersion]
+                properties:
+                  token: { type: string }
+                  consentVersion: { type: string }
+  /api/auth/register:
+    post:
+      operationId: registerCustomer
+      summary: Создать аккаунт клиента после отдельного согласия на обработку данных
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/Credentials'
+                - type: object
+                  required: [personalDataConsent, consentVersion]
+                  properties:
+                    personalDataConsent: { const: true }
+                    consentVersion: { type: string }
+      responses:
+        '201':
+          description: Аккаунт создан
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [created]
+                properties:
+                  created: { const: true }
+        '400': { $ref: '#/components/responses/AuthError' }
+        '403': { $ref: '#/components/responses/AuthError' }
+        '409': { $ref: '#/components/responses/AuthError' }
+        '415': { $ref: '#/components/responses/AuthError' }
+        '429': { $ref: '#/components/responses/AuthError' }
+        '500': { $ref: '#/components/responses/AuthError' }
+  /api/auth/login:
+    post:
+      operationId: login
+      summary: Проверить пароль, создать серверную сессию и установить cookie
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Credentials'
+      responses:
+        '204': { description: Сессия создана }
+        '400': { $ref: '#/components/responses/AuthError' }
+        '401': { $ref: '#/components/responses/AuthError' }
+        '403': { $ref: '#/components/responses/AuthError' }
+        '415': { $ref: '#/components/responses/AuthError' }
+        '429': { $ref: '#/components/responses/AuthError' }
+        '500': { $ref: '#/components/responses/AuthError' }
+  /api/auth/session:
+    get:
+      operationId: currentSession
+      summary: Получить текущего пользователя и его роль
+      security:
+        - SessionCookie: []
+      responses:
+        '200':
+          description: Сессия активна
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, role]
+                properties:
+                  id: { type: integer, format: int64 }
+                  role: { enum: [customer, platform_admin] }
+        '401': { $ref: '#/components/responses/AuthError' }
+        '500': { $ref: '#/components/responses/AuthError' }
+  /api/auth/logout:
+    post:
+      operationId: logoutAll
+      summary: Завершить сессии текущего пользователя на всех устройствах
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '204': { description: Сессии завершены }
+        '401': { $ref: '#/components/responses/AuthError' }
+        '403': { $ref: '#/components/responses/AuthError' }
+        '500': { $ref: '#/components/responses/AuthError' }
+
+  /api/companies/{companyID}:
+    get:
+      operationId: companyForMember
+      summary: Получить компанию и свою роль в ней
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: companyID
+          in: path
+          required: true
+          schema: { type: integer, format: int64, minimum: 1 }
+      responses:
+        '200':
+          description: Компания текущего пользователя
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, name, role]
+                properties:
+                  id: { type: integer, format: int64 }
+                  name: { type: string }
+                  role: { enum: [company_admin, company_user] }
+        '400': { $ref: '#/components/responses/AuthError' }
+        '401': { $ref: '#/components/responses/AuthError' }
+        '403': { $ref: '#/components/responses/AuthError' }
+        '404': { $ref: '#/components/responses/AuthError' }
+        '500': { $ref: '#/components/responses/AuthError' }
+
 components:
+  securitySchemes:
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-postpremium-session
+  parameters:
+    CsrfToken:
+      name: X-CSRF-Token
+      in: header
+      required: true
+      description: Значение из /api/auth/csrf, запрос также должен передать CSRF-cookie
+      schema: { type: string }
+  schemas:
+    Credentials:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        password:
+          type: string
+          minLength: 12
+          description: До 256 байтов UTF-8
   responses:
+    AuthError:
+      description: Запрос отклонён
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: object
+                required: [code, message]
+                properties:
+                  code: { type: string }
+                  message: { type: string }
     Healthy:
       description: Проверка пройдена
       content:

@@ -14,4 +14,4 @@ migrate:
 	docker compose run --rm --build migrate
 
 seed:
-	docker compose run --rm --build migrate seed
+	docker compose run --rm --build -e DEMO_PASSWORD migrate seed

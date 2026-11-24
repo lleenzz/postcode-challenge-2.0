@@ -44,7 +44,7 @@ const Login: React.FC = () => {
                         type="password"
                         placeholder="••••••••••••"
                         variant="filled"
-                        inputSize="md"
+                        inputSize="lg"
                         value={password}
                         onChange={(event) => {
                             setPassword(event.target.value);

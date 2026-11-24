@@ -31,7 +31,7 @@ const ResetPassword: React.FC = () => {
                         type="password"
                         placeholder="••••••••••••"
                         variant="filled"
-                        inputSize="md"
+                        inputSize="lg"
                         value={password}
                         error={isSubmitted && !password}
                         onChange={(event) => setPassword(event.target.value)}
@@ -44,7 +44,7 @@ const ResetPassword: React.FC = () => {
                         type="password"
                         placeholder="••••••••••••"
                         variant="filled"
-                        inputSize="md"
+                        inputSize="lg"
                         value={confirmPassword}
                         error={isSubmitted && !passwordsMatch}
                         onChange={(event) => setConfirmPassword(event.target.value)}

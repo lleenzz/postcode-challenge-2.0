@@ -1,3 +1,23 @@
+.register-container {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+
+  > .input-container + .input-container,
+  > .input-container + .authorization-form-password-group,
+  > .authorization-form-password-group + .input-container {
+    margin-top: 16px;
+  }
+
+  .authorization-form-password-group {
+    gap: 8px;
+  }
+
+  .authorization-form-checkbox-wrapper {
+    margin-top: 16px;
+  }
+}
+
 .register-field-error {
   margin-top: 8px;
   color: var(--TRed);

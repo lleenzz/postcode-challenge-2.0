@@ -33,7 +33,7 @@ const Register: React.FC = () => {
 
     return (
         <AuthLayout>
-            <form onSubmit={handleSubmit}>
+            <form onSubmit={handleSubmit} className="register-container">
                 <h2 className="authorization-form-title">Регистрация в Почта Премиум</h2>
                 <Input
                     label="E-mail"
@@ -61,7 +61,7 @@ const Register: React.FC = () => {
                         type="password"
                         placeholder="••••••••••••"
                         variant="filled"
-                        inputSize="md"
+                        inputSize="lg"
                         value={password}
                         error={isSubmitted && !password}
                         onChange={(event) => setPassword(event.target.value)}
@@ -73,7 +73,7 @@ const Register: React.FC = () => {
                     type="password"
                     placeholder="••••••••••••"
                     variant="filled"
-                    inputSize="md"
+                    inputSize="lg"
                     value={confirmPassword}
                     error={isSubmitted && !passwordsMatch}
                     onChange={(event) => setConfirmPassword(event.target.value)}

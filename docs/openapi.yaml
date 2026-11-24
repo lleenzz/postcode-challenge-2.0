@@ -137,6 +137,35 @@ paths:
         '403': { $ref: '#/components/responses/AuthError' }
         '500': { $ref: '#/components/responses/AuthError' }
 
+  /api/companies/{companyID}:
+    get:
+      operationId: companyForMember
+      summary: Получить компанию и свою роль в ней
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: companyID
+          in: path
+          required: true
+          schema: { type: integer, format: int64, minimum: 1 }
+      responses:
+        '200':
+          description: Компания текущего пользователя
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, name, role]
+                properties:
+                  id: { type: integer, format: int64 }
+                  name: { type: string }
+                  role: { enum: [company_admin, company_user] }
+        '400': { $ref: '#/components/responses/AuthError' }
+        '401': { $ref: '#/components/responses/AuthError' }
+        '403': { $ref: '#/components/responses/AuthError' }
+        '404': { $ref: '#/components/responses/AuthError' }
+        '500': { $ref: '#/components/responses/AuthError' }
+
 components:
   securitySchemes:
     SessionCookie:

@@ -41,7 +41,7 @@ func NewService(pool *pgxpool.Pool) *Service {
 
 func (s *Service) Register(ctx context.Context, input Registration) (int64, error) {
 	email := strings.ToLower(strings.TrimSpace(input.Email))
-	if len(email) > 254 || !isEmail(email) {
+	if len(email) > 254 || !isEmail(email) || strings.HasSuffix(email, "@example.invalid") {
 		return 0, ErrInvalidEmail
 	}
 	if !input.PersonalDataConsent || input.ConsentVersion != RegistrationConsentVersion {

@@ -64,6 +64,7 @@ func run(ctx context.Context, log zerolog.Logger, args []string) error {
 	}
 	router := chi.NewRouter()
 	router.Mount("/api/auth", auth.Routes(pool))
+	router.Mount("/api/companies", auth.CompanyRoutes(pool))
 	router.Mount("/", health.Router(pool.Ping))
 	server := &http.Server{
 		Addr:              addr,
@@ -111,8 +112,11 @@ func runCommand(ctx context.Context, db *sql.DB, command string) error {
 	case "migrate-down":
 		_, err = provider.Down(ctx)
 	case "seed":
-		// Seed data is introduced when the domain schema is available.
-		err = db.PingContext(ctx)
+		password := os.Getenv("DEMO_PASSWORD")
+		if password == "" {
+			return errors.New("DEMO_PASSWORD is required to seed demo accounts")
+		}
+		err = auth.SeedDemo(ctx, db, password)
 	default:
 		return errors.New("unknown command")
 	}

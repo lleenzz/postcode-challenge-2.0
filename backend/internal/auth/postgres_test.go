@@ -57,4 +57,35 @@ func TestRegisterPostgres(t *testing.T) {
 	if _, err := NewService(pool).Register(ctx, input); !errors.Is(err, ErrEmailInUse) {
 		t.Fatalf("duplicate registration returned %v", err)
 	}
+	sessions := Sessions{repository: postgresRepository{pool: pool}}
+	if _, err := sessions.Login(ctx, email, "incorrect password", ""); !errors.Is(err, ErrUnauthenticated) {
+		t.Fatalf("invalid password returned %v", err)
+	}
+	first, err := sessions.Login(ctx, email, input.Password, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := sessions.Login(ctx, email, input.Password, first)
+	if err != nil || first == second {
+		t.Fatalf("session rotation failed: %v", err)
+	}
+	if _, err := sessions.Current(ctx, first); !errors.Is(err, ErrUnauthenticated) {
+		t.Fatalf("retired session returned %v", err)
+	}
+	other, err := sessions.Login(ctx, email, input.Password, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if current, err := sessions.Current(ctx, second); err != nil || current != (User{ID: id, Role: "customer"}) {
+		t.Fatalf("current session returned %v, %v", current, err)
+	}
+	if err := sessions.LogoutAll(ctx, second); err != nil {
+		t.Fatal(err)
+	}
+	for _, token := range []string{second, other} {
+		if _, err := sessions.Current(ctx, token); !errors.Is(err, ErrUnauthenticated) {
+			t.Fatalf("logged-out session returned %v", err)
+		}
+	}
+
 }

@@ -16,7 +16,7 @@ curl --cacert ./caddy-local.crt https://localhost:8443/healthz
 curl --cacert ./caddy-local.crt https://localhost:8443/readyz
 ```
 
-Caddy направляет проверки в Go API и остальные запросы во фронтенд React.
+Caddy направляет проверки и запросы к `/api/auth/` в Go API. Страницы обслуживает фронтенд React.
 API подключается к PostgreSQL по закрытой сети. Compose применяет миграции
 goose перед запуском API. Варианты локальных настроек указаны в
 [`.env.example`](.env.example). Caddy выпускает новый локальный сертификат при
@@ -30,7 +30,10 @@ goose перед запуском API. Варианты локальных на�
 `frontend`, затем запустите `make lint test` из корня. Для lint требуются Go
 1.26.11 и golangci-lint v2.11.4.
 
-Контракт API описан в [OpenAPI](docs/openapi.yaml).
+Контракт API описан в [OpenAPI](docs/openapi.yaml). Для регистрации, входа
+и выхода сначала получите `GET /api/auth/csrf`, затем передайте полученный
+токен в `X-CSRF-Token` вместе с cookie. Сессия действует 24 часа. Запрос
+`POST /api/auth/logout` завершает все сессии текущего пользователя.
 
 ## Выкладка через GitHub Actions
 

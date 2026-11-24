@@ -1,5 +1,7 @@
 import React, { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AuthError, authErrorMessage, loadSession, login, logout } from "../../../api/auth";
 import Input from "../../../components/Input/Input";
 import Button from "../../../components/Button/Button";
 import AuthLayout from "../AuthLayout/AuthLayout";
@@ -10,24 +12,71 @@ const Login: React.FC = () => {
     const [password, setPassword] = useState("");
     const [message, setMessage] = useState("");
 
+    const location = useLocation();
+    const queryClient = useQueryClient();
+    const session = useQuery({queryKey: ["session"], queryFn: ({signal}) => loadSession(signal), retry: false});
+    const signIn = useMutation({gcTime: 0, mutationFn: login});
+    const signOut = useMutation({mutationFn: logout});
+
     const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault();
+        if (signIn.isPending) return;
 
         if (!email.trim() || !password) {
             setMessage("Заполните e-mail и пароль.");
             return;
         }
 
-        setMessage("Форма готова к подключению сервиса авторизации.");
+        setMessage("");
+        signIn.mutate({email: email.trim(), password}, {
+            onSuccess: async () => {
+                setPassword("");
+                await queryClient.invalidateQueries({queryKey: ["session"]});
+            },
+            onSettled: () => signIn.reset(),
+            onError: (error) => setMessage(error instanceof AuthError && error.status === 401
+                ? "Неверный e-mail или пароль."
+                : authErrorMessage(error, "Не удалось войти. Попробуйте ещё раз.")),
+        });
     };
+
+    if (session.isPending) {
+        return <AuthLayout><p role="status">Проверяем сессию…</p></AuthLayout>;
+    }
+    if (session.isError) {
+        return (
+            <AuthLayout>
+                <p role="alert">Не удалось проверить сессию.</p>
+                <Button text="Повторить" variant="btn-black" onClick={() => void session.refetch()} />
+            </AuthLayout>
+        );
+    }
+    if (session.data) {
+        return (
+            <AuthLayout>
+                <h2 className="authorization-form-title">Вы вошли в Почта Премиум</h2>
+                <Button
+                    text={signOut.isPending ? "Выходим…" : "Выйти на всех устройствах"}
+                    variant="btn-black"
+                    disabled={signOut.isPending}
+                    onClick={() => signOut.mutate(undefined, {
+                        onSettled: () => queryClient.invalidateQueries({queryKey: ["session"]}),
+                    })}
+                />
+                {signOut.isError && <p role="alert">Не удалось завершить сессии. Попробуйте ещё раз.</p>}
+            </AuthLayout>
+        );
+    }
 
     return (
         <AuthLayout>
             <form onSubmit={handleSubmit} className="login-container">
                 <h2 className="authorization-form-title">Вход в Почта Премиум</h2>
+                {location.state?.registered === true && <p role="status">Аккаунт создан. Теперь можно войти.</p>}
                 <Input
                     label="E-mail"
                     type="email"
+                    autoComplete="username"
                     placeholder="name@example.ru"
                     variant="filled"
                     inputSize="lg"
@@ -42,6 +91,7 @@ const Login: React.FC = () => {
                     <Input
                         label="Пароль"
                         type="password"
+                        autoComplete="current-password"
                         placeholder="••••••••••••"
                         variant="filled"
                         inputSize="lg"
@@ -56,9 +106,9 @@ const Login: React.FC = () => {
                         Забыли пароль?
                     </Link>
                 </div>
-                {message && <span className="register-field-error">{message}</span>}
+                {message && <span className="register-field-error" role="alert">{message}</span>}
                 <div className="authorization-form-actions">
-                    <Button text="Войти" variant="btn-black" type="submit" />
+                    <Button text={signIn.isPending ? "Входим…" : "Войти"} variant="btn-black" type="submit" disabled={signIn.isPending} />
                 </div>
                 <span className="authorization-form-switch">
                     Нет аккаунта?{" "}

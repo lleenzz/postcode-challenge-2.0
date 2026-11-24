@@ -1,0 +1,66 @@
+package auth
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestRegistrationProtection(t *testing.T) {
+	r := newAuthHandler(func(context.Context, Registration) (int64, error) { return 1, nil }, nil)
+	response := httptest.NewRecorder()
+	r.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/csrf", nil))
+	cookies := response.Result().Cookies()
+	if response.Code != http.StatusOK || len(cookies) != 1 {
+		t.Fatal("CSRF endpoint did not issue a cookie")
+	}
+	cookie := cookies[0]
+	if !cookie.Secure || !cookie.HttpOnly || cookie.Path != "/" || cookie.SameSite != http.SameSiteLaxMode {
+		t.Fatal("incorrect CSRF cookie attributes")
+	}
+
+	for _, tc := range []struct {
+		token, origin string
+		status        int
+	}{
+		{"", "", http.StatusForbidden},
+		{cookie.Value, "https://elsewhere.example", http.StatusForbidden},
+		{cookie.Value, "https://localhost", http.StatusCreated},
+	} {
+		request := httptest.NewRequest(http.MethodPost, "https://localhost/register", strings.NewReader(`{"email":"customer@example.com"}`))
+		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set("X-CSRF-Token", tc.token)
+		request.Header.Set("Origin", tc.origin)
+		request.AddCookie(cookie)
+		response := httptest.NewRecorder()
+		r.ServeHTTP(response, request)
+		if response.Code != tc.status {
+			t.Fatalf("got status %d, want %d", response.Code, tc.status)
+		}
+	}
+}
+
+func TestLimitAuthAttempts(t *testing.T) {
+	var l limiter
+	now := time.Now()
+	account := tokenDigest("test@example.com")
+	for i := range 5 {
+		if !l.allow("127.0.0.1", account, now) {
+			t.Fatalf("attempt %d blocked", i+1)
+		}
+	}
+	if l.allow("127.0.0.2", account, now) || !l.allow("127.0.0.2", account, now.Add(10*time.Minute)) {
+		t.Fatal("incorrect account limit or reset")
+	}
+	for i := range 19 {
+		if !l.allow("127.0.0.2", tokenDigest(string(rune('a'+i))), now.Add(10*time.Minute)) {
+			t.Fatalf("attempt %d blocked", i+2)
+		}
+	}
+	if l.allow("127.0.0.2", tokenDigest("another@example.com"), now.Add(10*time.Minute)) {
+		t.Fatal("IP limit did not block request")
+	}
+}

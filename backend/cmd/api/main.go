@@ -12,11 +12,13 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 	"github.com/rs/zerolog"
 
+	"postcode-challenge/backend/internal/auth"
 	"postcode-challenge/backend/internal/health"
 	"postcode-challenge/backend/migrations"
 )
@@ -60,9 +62,12 @@ func run(ctx context.Context, log zerolog.Logger, args []string) error {
 	if addr == "" {
 		addr = ":8080"
 	}
+	router := chi.NewRouter()
+	router.Mount("/api/auth", auth.Routes(pool))
+	router.Mount("/", health.Router(pool.Ping))
 	server := &http.Server{
 		Addr:              addr,
-		Handler:           health.Router(pool.Ping),
+		Handler:           router,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      10 * time.Second,

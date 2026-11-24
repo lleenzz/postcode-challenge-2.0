@@ -1,0 +1,118 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/pressly/goose/v3"
+	"github.com/rs/zerolog"
+
+	"postcode-challenge/backend/internal/health"
+	"postcode-challenge/backend/migrations"
+)
+
+func main() {
+	log := zerolog.New(os.Stdout).With().Timestamp().Logger()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := run(ctx, log, os.Args[1:]); err != nil {
+		// Connection errors can contain credentials or connection parameters.
+		log.Error().Msg(err.Error())
+		os.Exit(1)
+	}
+}
+
+func run(ctx context.Context, log zerolog.Logger, args []string) error {
+	config, err := pgxpool.ParseConfig(os.Getenv("DATABASE_URL"))
+	if err != nil {
+		return errors.New("invalid database configuration")
+	}
+	if len(args) != 0 {
+		if len(args) != 1 {
+			return errors.New("expected one command")
+		}
+		db := stdlib.OpenDB(*config.ConnConfig)
+		defer func() {
+			if err := db.Close(); err != nil {
+				log.Warn().Msg("could not close database connection")
+			}
+		}()
+		return runCommand(ctx, db, args[0])
+	}
+
+	pool, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		return errors.New("could not initialize database pool")
+	}
+	defer pool.Close()
+
+	addr := os.Getenv("HTTP_ADDR")
+	if addr == "" {
+		addr = ":8080"
+	}
+	server := &http.Server{
+		Addr:              addr,
+		Handler:           health.Router(pool.Ping),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      10 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+	listener, err := net.Listen("tcp", addr)
+	if err != nil {
+		return errors.New("could not bind HTTP listener")
+	}
+	log.Info().Msg("HTTP server started")
+	serverError := make(chan error, 1)
+	go func() {
+		serverError <- server.Serve(listener)
+	}()
+	select {
+	case err := <-serverError:
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			return errors.New("HTTP server stopped unexpectedly")
+		}
+	case <-ctx.Done():
+		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := server.Shutdown(shutdown); err != nil {
+			return errors.New("HTTP shutdown timed out")
+		}
+		log.Info().Msg("HTTP server stopped")
+	}
+	return nil
+}
+
+func runCommand(ctx context.Context, db *sql.DB, command string) error {
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	provider, err := goose.NewProvider(goose.DialectPostgres, db, migrations.Files)
+	if err != nil {
+		return errors.New("could not initialize migrations")
+	}
+	switch command {
+	case "migrate":
+		_, err = provider.Up(ctx)
+	case "migrate-down":
+		_, err = provider.Down(ctx)
+	case "seed":
+		// Seed data is introduced when the domain schema is available.
+		err = db.PingContext(ctx)
+	default:
+		return errors.New("unknown command")
+	}
+	if err != nil {
+		return fmt.Errorf("database command %s failed", command)
+	}
+	return nil
+}

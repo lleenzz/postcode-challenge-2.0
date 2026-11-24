@@ -1,6 +1,7 @@
 {
   "compilerOptions": {
     "target": "es2023",
+    "strict": true,
     "module": "esnext",
     "jsx": "react-jsx",
     "lib": ["ES2023", "DOM"],

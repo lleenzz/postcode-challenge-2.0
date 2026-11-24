@@ -1,0 +1,9 @@
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+@theme inline {
+  --color-post-blue: var(--TBlue);
+  --color-post-cream: var(--TCream);
+  --color-post-sand: var(--TSand);
+}

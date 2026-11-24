@@ -1,0 +1,24 @@
+stages: [lint, test]
+
+lint:backend:
+  stage: lint
+  image: golangci/golangci-lint:v2.11.4
+  script:
+    - test -z "$(gofmt -l backend)"
+    - cd backend
+    - go vet ./...
+    - golangci-lint run
+
+lint:frontend:
+  stage: lint
+  image: node:24-alpine3.23
+  script:
+    - cd frontend
+    - npm ci
+    - npm run lint
+
+test:backend-unit:
+  stage: test
+  image: golang:1.26.11
+  script:
+    - make test

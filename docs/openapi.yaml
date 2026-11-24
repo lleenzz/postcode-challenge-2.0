@@ -1,0 +1,49 @@
+openapi: 3.1.0
+info:
+  title: Почта Премиум API
+  version: 0.1.0
+paths:
+  /healthz:
+    get:
+      operationId: liveness
+      summary: Проверка процесса API
+      security: []
+      responses:
+        '200':
+          $ref: '#/components/responses/Healthy'
+  /readyz:
+    get:
+      operationId: readiness
+      summary: Проверка подключения к PostgreSQL
+      security: []
+      responses:
+        '200':
+          $ref: '#/components/responses/Healthy'
+        '503':
+          description: База данных недоступна
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: object
+                    required: [code, message]
+                    properties:
+                      code:
+                        const: not_ready
+                      message:
+                        type: string
+components:
+  responses:
+    Healthy:
+      description: Проверка пройдена
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [status]
+            properties:
+              status:
+                const: ok

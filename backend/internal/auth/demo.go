@@ -23,7 +23,7 @@ func SeedDemo(ctx context.Context, db *sql.DB, password string) error {
 
 	statements := []string{
 		`INSERT INTO plans (code, name, price_kopecks) VALUES
-			('premium', 'Премиум', 2900), ('business', 'Бизнес', 9900)
+			('premium', 'Премиум', 2900)
 			ON CONFLICT (code) DO NOTHING`,
 		`INSERT INTO bonuses (code, name, details) VALUES
 			('shipping_discount', 'Скидка на отправления', '{"percent":10,"monthly_limit":3}'),

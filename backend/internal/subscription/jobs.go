@@ -119,6 +119,9 @@ func (s *Service) chargeDue(ctx context.Context, tx pgx.Tx, user int64, sub *sub
 		sub.Status = ""
 		event = "subscribe"
 	}
+	if _, err = tx.Exec(ctx, "UPDATE subscriptions SET price_minor_snapshot=$3 WHERE id=$1 AND user_id=$2", sub.ID, user, price); err != nil {
+		return err
+	}
 	end := monthEnd(now)
 	sub.Start, sub.End = &now, &end
 	return s.transition(ctx, tx, user, sub, "active", event, "system", now)

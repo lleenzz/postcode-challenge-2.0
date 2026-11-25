@@ -27,3 +27,20 @@ func TestPagination(t *testing.T) {
 		}
 	}
 }
+
+func TestProrate(t *testing.T) {
+	for _, tc := range []struct {
+		difference, remaining, total, want int64
+	}{
+		{12000, 30, 30, 12000},
+		{12000, 10, 30, 4000},
+		{-12000, 10, 30, -4000},
+		{100, 1, 31, 3},
+		{-100, 1, 31, -3},
+		{1<<63 - 1, 30, 30, 1<<63 - 1},
+	} {
+		if got := prorate(tc.difference, tc.remaining, tc.total); got != tc.want {
+			t.Errorf("prorate(%d, %d, %d) = %d, want %d", tc.difference, tc.remaining, tc.total, got, tc.want)
+		}
+	}
+}

@@ -57,7 +57,7 @@ func TestPriceSnapshotPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() {
-		_, err := f.db.Exec(t.Context(), `UPDATE subscriptions SET plan_id=(SELECT id FROM plans WHERE code='premium') WHERE user_id=$1`, f.user)
+		_, err := f.db.Exec(t.Context(), `UPDATE subscriptions SET plan_id=(SELECT id FROM plans WHERE code='standard') WHERE user_id=$1`, f.user)
 		if err != nil {
 			t.Error(err)
 		}

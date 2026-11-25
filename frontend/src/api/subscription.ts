@@ -3,6 +3,9 @@ import { readJson } from './http'
 
 const base = '/api'
 
+type Summary = { subscription: null } | { subscription: Subscription; saved_minor: number; net_minor: number }
+export const loadSummary = (signal: AbortSignal) => request<Summary>('/subscription/summary', { signal })
+
 export interface BonusDetails { monthly_limit: number | null; percent: number | null; extra_days: number | null; monthly_cap_minor: number | null; pending_terms?: string[]; free_calls?: number; discount_after_free_calls?: number }
 export interface PlanBonus { id: number; code: string; name: string; details: BonusDetails; exclusions: string; is_assumption: boolean }
 export interface Plan { id: number; code: string; name: string; price_minor: number; terms_version: string; cancellation: string; trial_days: number; pause_max_days: number; pause_window_months: number; is_assumption: boolean; bonuses: PlanBonus[] }
@@ -17,7 +20,18 @@ async function request<T>(path: string, init: RequestInit | undefined, optional:
 async function request<T>(path: string, init?: RequestInit, optional = false): Promise<T | null> {
   const response = await fetch(`${base}${path}`, { credentials: 'same-origin', ...init })
   if (optional && response.status === 404) return null
-  if (!response.ok) throw new AuthError(response.status)
+  if (!response.ok) {
+    const payload = await readJson<{ error?: { code?: string } }>(response).catch(() => null)
+    const errors: Record<string, string> = {
+      PAYMENT_FAILED: 'Тестовый платёж отклонён. Выберите другой сценарий и повторите.',
+      TRIAL_ALREADY_USED: 'Пробный период уже использован. Подключите тариф без триала.',
+      PAUSE_LIMIT_EXCEEDED: 'Срок или число пауз превышает лимит.',
+      INVALID_TRANSITION: 'Действие недоступно в текущем состоянии подписки.',
+    }
+    const message = errors[payload?.error?.code ?? '']
+    if (message) throw new Error(message)
+    throw new AuthError(response.status)
+  }
   return readJson<T>(response)
 }
 
@@ -33,9 +47,10 @@ async function mutate<T>(path: string, body?: object, idempotencyKey?: string): 
 export const loadPlans = (signal: AbortSignal) => request<Page<Plan>>('/plans', { signal })
 export const loadSubscription = (signal: AbortSignal) => request<Subscription>('/subscription', { signal }, true)
 export const loadBenefits = (signal: AbortSignal) => request<Page<Benefit>>('/bonuses', { signal })
-export const loadUsage = (signal: AbortSignal) => request<Page<Usage>>('/usage', { signal })
-export const loadPayments = (signal: AbortSignal) => request<Page<Payment>>('/subscription/payments', { signal })
-export const createSubscription = (plan: Plan, trial: boolean, idempotencyKey: string) => mutate<Subscription>('/subscription', { plan_code: plan.code, payment_token: 'tok_success', trial, terms_accepted: true, terms_version: plan.terms_version, confirmed_price_minor: plan.price_minor }, idempotencyKey)
+export const loadUsage = (signal: AbortSignal, filters = new URLSearchParams()) => request<Page<Usage>>(`/usage?${filters}`, { signal })
+export const loadPayments = (signal: AbortSignal, filters = new URLSearchParams()) => request<Page<Payment>>(`/subscription/payments?${filters}`, { signal })
+export type PaymentScenario = 'tok_success' | 'tok_fail_card_declined' | 'tok_pending'
+export const createSubscription = (plan: Plan, trial: boolean, idempotencyKey: string, paymentToken: PaymentScenario = 'tok_success') => mutate<Subscription>('/subscription', { plan_code: plan.code, payment_token: paymentToken, trial, terms_accepted: true, terms_version: plan.terms_version, confirmed_price_minor: plan.price_minor }, idempotencyKey)
 export const changeSubscription = (action: 'pause' | 'resume' | 'cancel', days?: number) => mutate<Subscription>(`/subscription/${action}`, action === 'pause' ? { days } : undefined)
 export const activateBenefit = (id: number) => mutate<{ bonus_id: number; active: boolean; reset_at: string | null }>(`/bonuses/${id}/activate`)
 

@@ -1,10 +1,10 @@
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import Button from '../../../components/Button/Button'
 import Checkbox from '../../../components/Checkbox/Checkbox'
 import { changeSubscription, confirmPlanChange, createSubscription, loadPlanQuote, loadPlans, loadSubscription } from '../../../api/subscription'
-import type { Plan, PlanQuote } from '../../../api/subscription'
+import type { PaymentScenario, Plan, PlanQuote } from '../../../api/subscription'
 import CabinetSection from '../../shared/CabinetSection/CabinetSection'
 import './Subscription.scss'
 
@@ -39,11 +39,16 @@ export default function Subscription() {
   const [params] = useSearchParams()
   const [selectedCode, setSelectedCode] = useState(params.get('plan') ?? '')
   const [acceptedOffer, setAcceptedOffer] = useState('')
+  const [step, setStep] = useState<'plan' | 'terms' | 'payment' | 'result'>('plan')
   const [trial, setTrial] = useState(false)
+  const [scenario, setScenario] = useState<PaymentScenario>('tok_success')
+  const [action, setAction] = useState<'pause' | 'resume' | 'cancel' | null>(null)
+  const [days, setDays] = useState(1)
   const attempt = useRef<{ payload: string; key: string } | null>(null)
   const plans = useQuery({ queryKey: ['plans'], queryFn: ({ signal }) => loadPlans(signal), retry: false })
-  const current = useQuery({ queryKey: ['subscription'], queryFn: ({ signal }) => loadSubscription(signal), retry: false })
+  const current = useQuery({ queryKey: ['subscription'], queryFn: ({ signal }) => loadSubscription(signal), retry: false, refetchInterval: ({ state }) => state.data?.status === 'pending' ? 5000 : false })
   const subscription = current.data
+  const currentPlan = plans.data?.items.find(({ code }) => code === subscription?.plan_code)
   const canJoin = current.isSuccess && (!subscription || subscription.status === 'expired')
   const canSwitch = subscription?.status === 'active'
   const options = plans.data?.items.filter(({ code }) => !canSwitch || code !== subscription.plan_code) ?? []
@@ -62,16 +67,17 @@ export default function Subscription() {
     client.invalidateQueries({ queryKey: ['payments'] }),
     client.invalidateQueries({ queryKey: ['plan-quote'] }),
   ])
-  const update = useMutation({ mutationFn: ({ action, days }: { action: 'pause' | 'resume' | 'cancel'; days?: number }) => changeSubscription(action, days), onSuccess: refresh })
+  const update = useMutation({ mutationFn: ({ action, days }: { action: 'pause' | 'resume' | 'cancel'; days?: number }) => changeSubscription(action, days), onSuccess: () => { setAction(null); return refresh() } })
   const submit = useMutation({
     mutationFn: ({ selected, priceQuote, tryFirst }: { selected: Plan; priceQuote?: PlanQuote; tryFirst: boolean }) => {
-      const payload = JSON.stringify([selected.code, selected.price_minor, selected.terms_version, priceQuote?.quote, tryFirst])
+      const payload = JSON.stringify([selected.code, selected.price_minor, selected.terms_version, priceQuote?.quote, tryFirst, scenario])
       if (attempt.current?.payload !== payload) attempt.current = { payload, key: crypto.randomUUID() }
       return priceQuote
         ? confirmPlanChange(priceQuote, attempt.current.key)
-        : createSubscription(selected, tryFirst, attempt.current.key)
+        : createSubscription(selected, tryFirst, attempt.current.key, scenario)
     },
-    onSuccess: () => {
+    onSuccess: (_, variables) => {
+      if (!variables.priceQuote) setStep('result')
       attempt.current = null
       setAcceptedOffer('')
       setSelectedCode('')
@@ -90,25 +96,53 @@ export default function Subscription() {
             <h3>{plans.data?.items.find(({ code }) => code === subscription.plan_code)?.name ?? 'Подписка'} · {labels[subscription.status]}</h3>
             {subscription.access_until && <p>Доступ до {new Date(subscription.access_until).toLocaleDateString('ru-RU')}.</p>}
             <div className="cabinet-data__actions">
-              {subscription.available_actions.includes('pause') && <Button text="Поставить на паузу" variant="btn-outline" onClick={() => update.mutate({ action: 'pause', days: 1 })} disabled={update.isPending || submit.isPending} />}
-              {subscription.available_actions.includes('resume') && <Button text="Возобновить" variant="btn-outline" onClick={() => update.mutate({ action: 'resume' })} disabled={update.isPending} />}
-              {subscription.available_actions.includes('cancel') && <Button text="Отменить подписку" variant="btn-outline" onClick={() => update.mutate({ action: 'cancel' })} disabled={update.isPending || submit.isPending} />}
+              {subscription.available_actions.includes('pause') && <Button text="Поставить на паузу" variant="btn-outline" onClick={() => setAction('pause')} disabled={update.isPending || submit.isPending} />}
+              {subscription.available_actions.includes('resume') && <Button text="Возобновить" variant="btn-outline" onClick={() => setAction('resume')} disabled={update.isPending} />}
+              {subscription.available_actions.includes('cancel') && <Button text="Отменить подписку" variant="btn-outline" onClick={() => setAction('cancel')} disabled={update.isPending || submit.isPending} />}
             </div>
+            {subscription.status === 'pending' && <p role="status">Ожидаем результат тестовой оплаты. Статус обновится автоматически.</p>}
+            {subscription.pause_until && <p>Автовозобновление {new Date(subscription.pause_until).toLocaleString('ru-RU')}.</p>}
+            {action && <form onSubmit={event => { event.preventDefault(); if (!update.isPending) update.mutate({ action, days }) }}>
+              <h4>{action === 'pause' ? 'Подтвердите паузу' : action === 'cancel' ? 'Подтвердите отмену подписки' : 'Подтвердите возобновление'}</h4>
+              {action === 'pause' && <>
+                <p>На паузе списания и бонусы недоступны. Лимит — одна пауза за {currentPlan?.pause_window_months} мес.</p>
+                <label>Длительность паузы в днях <input type="number" min={1} max={currentPlan?.pause_max_days} required value={days} onChange={event => setDays(event.target.valueAsNumber || 1)} /></label>
+              </>}
+              {action === 'cancel' && <p>Новых списаний не будет. {subscription.access_until && `Текущий период заканчивается ${new Date(subscription.access_until).toLocaleDateString('ru-RU')}.`}</p>}
+              <button disabled={update.isPending} type="submit">Подтвердить</button>
+              <button disabled={update.isPending} type="button" onClick={() => setAction(null)}>Назад</button>
+            </form>}
           </article>
         )}
-        {(canJoin || canSwitch) && options.length > 0 && (
+        {step === 'result' && subscription && <p role="status">
+          {subscription.status === 'pending' ? 'Платёж принят в обработку.' : subscription.status === 'expired' ? 'Подключение не завершено.' : 'Подписка подключена.'}
+        </p>}
+        {step === 'result' && canJoin && <button type="button" onClick={() => setStep('plan')}>Начать заново</button>}
+        {(canSwitch || canJoin && step !== 'result') && options.length > 0 && (
           <article className="cabinet-data__card">
-            <label>
+            {(canSwitch || step === 'plan') && <label>
               {canSwitch ? 'Новый тариф' : 'Тариф'}
               <select value={plan?.code ?? ''} onChange={(event) => { setSelectedCode(event.target.value); setAcceptedOffer(''); setTrial(false); submit.reset() }} disabled={submit.isPending || update.isPending}>
                 <option value="">Выберите тариф</option>
                 {options.map((offer) => <option value={offer.code} key={offer.id}>{offer.name} · {money(offer.price_minor)} в месяц</option>)}
               </select>
-            </label>
-            {plan && (
+            </label>}
+            {canJoin && step === 'plan' && <button type="button" disabled={!plan} onClick={() => setStep('terms')}>Посмотреть условия</button>}
+            {plan && (canSwitch || step === 'terms' || step === 'payment') && (
               <>
                 <PlanTerms plan={plan} />
-                {canJoin && plan.trial_days > 0 && <Checkbox checked={trial} onChange={(event) => { setTrial(event.target.checked); setAcceptedOffer('') }} label={`Начать с пробного периода на ${plan.trial_days} дней`} />}
+                {canJoin && step === 'terms' && plan.trial_days > 0 && <Checkbox checked={trial} onChange={(event) => { setTrial(event.target.checked); setAcceptedOffer('') }} label={`Начать с пробного периода на ${plan.trial_days} дней`} />}
+                {canJoin && <>
+                  <p>Первое списание {trial ? `через ${plan.trial_days} дн. после подключения` : 'при подключении'}.</p>
+                  <Link to="/terms#offer">Условия демонстрационной оферты</Link>
+                  {!trial && step === 'payment' && <label>Сценарий тестовой оплаты
+                    <select value={scenario} disabled={submit.isPending} onChange={event => { setScenario(event.target.value as PaymentScenario); submit.reset() }}>
+                      <option value="tok_success">Успешная оплата</option>
+                      <option value="tok_fail_card_declined">Отказ в оплате</option>
+                      <option value="tok_pending">Ожидание подтверждения</option>
+                    </select>
+                  </label>}
+                </>}
                 {canSwitch && quote.isFetching && <p role="status">Рассчитываем смену тарифа…</p>}
                 {canSwitch && quote.isError && <p role="alert">Не удалось рассчитать смену тарифа.</p>}
                 {canSwitch && quote.data && (
@@ -118,14 +152,16 @@ export default function Subscription() {
                     <p>Использование общих бонусов учитывается до конца текущего периода.</p>
                   </>
                 )}
-                <Checkbox checked={accepted} onChange={(event) => setAcceptedOffer(event.target.checked ? offer ?? '' : '')} label="Принимаю цену, период списания и условия отмены." />
+                {(canSwitch || step === 'terms') && <Checkbox checked={accepted} onChange={(event) => setAcceptedOffer(event.target.checked ? offer ?? '' : '')} label="Принимаю цену, период списания и условия отмены." />}
                 <div className="cabinet-data__actions">
-                  <Button
+                  {canJoin && step === 'terms' && <button type="button" disabled={!accepted} onClick={() => setStep('payment')}>Перейти к оплате</button>}
+                  {canJoin && <button type="button" disabled={submit.isPending} onClick={() => setStep(step === 'payment' ? 'terms' : 'plan')}>Назад</button>}
+                  {(canSwitch || step === 'payment') && <Button
                     text={canSwitch ? 'Подтвердить смену тарифа' : 'Подключить'}
                     variant="btn-blue"
                     disabled={!accepted || submit.isPending || update.isPending || (canSwitch && (!quote.data || quote.isFetching || quote.isError))}
                     onClick={() => submit.mutate({ selected: plan, priceQuote: canSwitch ? quote.data : undefined, tryFirst: trial })}
-                  />
+                  />}
                   {canSwitch && <Button text="Обновить расчёт" variant="btn-outline" onClick={() => { setAcceptedOffer(''); submit.reset(); void quote.refetch() }} disabled={quote.isFetching || submit.isPending} />}
                 </div>
               </>

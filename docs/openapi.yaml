@@ -1050,6 +1050,227 @@ paths:
         '403': {$ref: '#/components/responses/AuthError'}
         '429': {$ref: '#/components/responses/AuthError'}
         '500': {$ref: '#/components/responses/AuthError'}
+  /api/profile:
+    get:
+      operationId: getProfile
+      summary: Current customer profile
+      security: [{SessionCookie: []}]
+      responses:
+        '200':
+          description: Success
+        '400': {description: Invalid request}
+        '401': {description: Authentication required}
+        '403': {description: Access denied}
+        '429': {description: Rate limit exceeded}
+    patch:
+      operationId: updateProfile
+      summary: Change display name
+      security: [{SessionCookie: []}]
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [display_name]
+              properties:
+                display_name: {type: string, maxLength: 80}
+      responses:
+        '204':
+          description: Success
+        '400': {description: Invalid request}
+        '401': {description: Authentication required}
+        '403': {description: Access denied}
+        '429': {description: Rate limit exceeded}
+    delete:
+      operationId: deleteProfile
+      summary: Delete account and end its sessions
+      security: [{SessionCookie: []}]
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [password, confirm]
+              properties:
+                password: {type: string, format: password}
+                confirm: {const: true}
+      responses:
+        '204':
+          description: Success
+        '400': {description: Invalid request}
+        '401': {description: Authentication required}
+        '403': {description: Access denied}
+        '429': {description: Rate limit exceeded}
+  /api/profile/password:
+    post:
+      operationId: changePassword
+      summary: Change password and revoke other sessions
+      security: [{SessionCookie: []}]
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [current_password, new_password]
+              properties:
+                current_password: {type: string, format: password}
+                new_password: {type: string, format: password}
+      responses:
+        '204':
+          description: Success
+        '400': {description: Invalid request}
+        '401': {description: Authentication required}
+        '403': {description: Access denied}
+        '429': {description: Rate limit exceeded}
+  /api/profile/consents:
+    get:
+      operationId: listProfileConsents
+      summary: List current customer consents, 20 per page
+      security: [{SessionCookie: []}]
+      parameters:
+        - name: offset
+          in: query
+          required: true
+          schema: {type: integer, minimum: 0}
+      responses:
+        '200':
+          description: Success
+        '400': {description: Invalid request}
+        '401': {description: Authentication required}
+        '403': {description: Access denied}
+        '429': {description: Rate limit exceeded}
+  /api/profile/data:
+    get:
+      operationId: exportProfile
+      summary: Export account data as JSON
+      security: [{SessionCookie: []}]
+      responses:
+        '200':
+          description: Success
+        '400': {description: Invalid request}
+        '401': {description: Authentication required}
+        '403': {description: Access denied}
+        '429': {description: Rate limit exceeded}
+  /api/subscription/summary:
+    get:
+      operationId: getSubscriptionSummary
+      summary: Read current-period savings and subscription
+      security: [{SessionCookie: []}]
+      responses:
+        '200':
+          description: Success
+        '400': {description: Invalid request}
+        '401': {description: Authentication required}
+        '403': {description: Access denied}
+        '429': {description: Rate limit exceeded}
+  /api/usage/export:
+    get:
+      operationId: exportUsageCsv
+      summary: Export own bonus usage as CSV
+      security: [{SessionCookie: []}]
+      parameters:
+        - name: from
+          in: query
+          required: false
+          schema: {type: string, format: date-time}
+        - name: to
+          in: query
+          required: false
+          schema: {type: string, format: date-time}
+        - name: bonus_code
+          in: query
+          required: false
+          schema: {type: string}
+      responses:
+        '200':
+          description: Success
+          content:
+            text/csv:
+              schema: {type: string}
+        '400': {description: Invalid request}
+        '401': {description: Authentication required}
+        '403': {description: Access denied}
+        '429': {description: Rate limit exceeded}
+        '422': {description: Export exceeds 1000 rows}
+  /api/subscription/payments/export:
+    get:
+      operationId: exportPaymentsCsv
+      summary: Export own test payments as CSV
+      security: [{SessionCookie: []}]
+      parameters:
+        - name: from
+          in: query
+          required: false
+          schema: {type: string, format: date-time}
+        - name: to
+          in: query
+          required: false
+          schema: {type: string, format: date-time}
+        - name: status
+          in: query
+          required: false
+          schema: {enum: [success, fail, pending]}
+      responses:
+        '200':
+          description: Success
+          content:
+            text/csv:
+              schema: {type: string}
+        '400': {description: Invalid request}
+        '401': {description: Authentication required}
+        '403': {description: Access denied}
+        '429': {description: Rate limit exceeded}
+        '422': {description: Export exceeds 1000 rows}
+
+  /api/profile/consents/feedback:
+    get:
+      operationId: getFeedbackConsent
+      security: [{SessionCookie: []}]
+      responses:
+        '200':
+          description: Current feedback consent state
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [state]
+                properties:
+                  state: {enum: [unset, granted, revoked]}
+        '401': {description: Authentication required}
+        '403': {description: Access denied}
+    put:
+      operationId: updateFeedbackConsent
+      security: [{SessionCookie: []}]
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [granted]
+              properties:
+                granted: {type: boolean}
+      responses:
+        '204': {description: Consent choice processed}
+        '400': {description: Invalid choice}
+        '401': {description: Authentication required}
+        '403': {description: Access denied}
+        '429': {description: Rate limit exceeded}
+
 components:
   securitySchemes:
     SessionCookie:

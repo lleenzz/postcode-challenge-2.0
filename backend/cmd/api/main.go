@@ -84,6 +84,7 @@ func run(ctx context.Context, log zerolog.Logger, args []string) error {
 	}
 	router := chi.NewRouter()
 	router.Mount("/api/auth", auth.Routes(pool))
+	router.Mount("/api/profile", auth.ProfileRoutes(pool))
 	router.Mount("/api/companies", auth.CompanyRoutes(pool))
 	domain := subscription.New(pool)
 	domain.Events = demand.RecordSubscription

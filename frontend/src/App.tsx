@@ -26,6 +26,8 @@ import Reports from './pages/Business/Reports/Reports'
 import BusinessSettings from './pages/Business/Settings/Settings'
 import NotFound from './pages/NotFound/NotFound'
 
+import SubscriptionPage from './pages/Subscription/Subscription'
+
 function App() {
   return (
     <Routes>
@@ -35,6 +37,7 @@ function App() {
       <Route path="/auth/register" element={<Register />} />
       <Route path="/auth/forgot-password" element={<ForgotPassword />} />
       <Route path="/auth/reset-password" element={<ResetPassword />} />
+      <Route path="/subscription" element={<SubscriptionPage />} />
       <Route path="/ui-showcase" element={<UIShowcase />} />
       <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>}>
         <Route index element={<ProfileOverview />} />

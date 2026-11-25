@@ -166,6 +166,471 @@ paths:
         '404': { $ref: '#/components/responses/AuthError' }
         '500': { $ref: '#/components/responses/AuthError' }
 
+  /api/plans:
+    get:
+      operationId: listPlanItems
+      security:
+      - SessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                - limit
+                - offset
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Plan'
+                  limit:
+                    type: integer
+                    format: int64
+                  offset:
+                    type: integer
+                    format: int64
+        '400':
+          $ref: '#/components/responses/AuthError'
+        '401':
+          $ref: '#/components/responses/AuthError'
+        '403':
+          $ref: '#/components/responses/AuthError'
+        '404':
+          $ref: '#/components/responses/AuthError'
+        '409':
+          $ref: '#/components/responses/AuthError'
+        '429':
+          $ref: '#/components/responses/AuthError'
+        '500':
+          $ref: '#/components/responses/AuthError'
+  /api/subscription/payments:
+    get:
+      operationId: listPaymentItems
+      security:
+      - SessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                - limit
+                - offset
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Payment'
+                  limit:
+                    type: integer
+                    format: int64
+                  offset:
+                    type: integer
+                    format: int64
+        '400':
+          $ref: '#/components/responses/AuthError'
+        '401':
+          $ref: '#/components/responses/AuthError'
+        '403':
+          $ref: '#/components/responses/AuthError'
+        '404':
+          $ref: '#/components/responses/AuthError'
+        '409':
+          $ref: '#/components/responses/AuthError'
+        '429':
+          $ref: '#/components/responses/AuthError'
+        '500':
+          $ref: '#/components/responses/AuthError'
+  /api/usage:
+    get:
+      operationId: listUsageItems
+      security:
+      - SessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Offset'
+      - in: query
+        name: from
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: to
+        schema:
+          type: string
+          format: date-time
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                - limit
+                - offset
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Usage'
+                  limit:
+                    type: integer
+                    format: int64
+                  offset:
+                    type: integer
+                    format: int64
+        '400':
+          $ref: '#/components/responses/AuthError'
+        '401':
+          $ref: '#/components/responses/AuthError'
+        '403':
+          $ref: '#/components/responses/AuthError'
+        '404':
+          $ref: '#/components/responses/AuthError'
+        '409':
+          $ref: '#/components/responses/AuthError'
+        '429':
+          $ref: '#/components/responses/AuthError'
+        '500':
+          $ref: '#/components/responses/AuthError'
+  /api/bonuses:
+    get:
+      operationId: listBenefitItems
+      security:
+      - SessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                - limit
+                - offset
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Benefit'
+                  limit:
+                    type: integer
+                    format: int64
+                  offset:
+                    type: integer
+                    format: int64
+        '400':
+          $ref: '#/components/responses/AuthError'
+        '401':
+          $ref: '#/components/responses/AuthError'
+        '403':
+          $ref: '#/components/responses/AuthError'
+        '404':
+          $ref: '#/components/responses/AuthError'
+        '409':
+          $ref: '#/components/responses/AuthError'
+        '429':
+          $ref: '#/components/responses/AuthError'
+        '500':
+          $ref: '#/components/responses/AuthError'
+  /api/subscription:
+    get:
+      operationId: getSubscription
+      security:
+      - SessionCookie: []
+      parameters: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Subscription'
+        '400':
+          $ref: '#/components/responses/AuthError'
+        '401':
+          $ref: '#/components/responses/AuthError'
+        '403':
+          $ref: '#/components/responses/AuthError'
+        '404':
+          $ref: '#/components/responses/AuthError'
+        '409':
+          $ref: '#/components/responses/AuthError'
+        '429':
+          $ref: '#/components/responses/AuthError'
+        '500':
+          $ref: '#/components/responses/AuthError'
+    post:
+      operationId: createSubscription
+      security:
+      - SessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/CsrfToken'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Subscription'
+        '202':
+          description: Awaiting mock settlement
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Subscription'
+        '400':
+          $ref: '#/components/responses/AuthError'
+        '401':
+          $ref: '#/components/responses/AuthError'
+        '402':
+          $ref: '#/components/responses/AuthError'
+        '403':
+          $ref: '#/components/responses/AuthError'
+        '404':
+          $ref: '#/components/responses/AuthError'
+        '409':
+          $ref: '#/components/responses/AuthError'
+        '415':
+          $ref: '#/components/responses/AuthError'
+        '429':
+          $ref: '#/components/responses/AuthError'
+        '500':
+          $ref: '#/components/responses/AuthError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Purchase'
+  /api/subscription/pause:
+    post:
+      operationId: pauseSubscription
+      security:
+      - SessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Subscription'
+        '400':
+          $ref: '#/components/responses/AuthError'
+        '401':
+          $ref: '#/components/responses/AuthError'
+        '403':
+          $ref: '#/components/responses/AuthError'
+        '404':
+          $ref: '#/components/responses/AuthError'
+        '409':
+          $ref: '#/components/responses/AuthError'
+        '415':
+          $ref: '#/components/responses/AuthError'
+        '429':
+          $ref: '#/components/responses/AuthError'
+        '500':
+          $ref: '#/components/responses/AuthError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - days
+              properties:
+                days:
+                  type: integer
+                  minimum: 1
+  /api/subscription/resume:
+    post:
+      operationId: resumeSubscription
+      security:
+      - SessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Subscription'
+        '400':
+          $ref: '#/components/responses/AuthError'
+        '401':
+          $ref: '#/components/responses/AuthError'
+        '403':
+          $ref: '#/components/responses/AuthError'
+        '404':
+          $ref: '#/components/responses/AuthError'
+        '409':
+          $ref: '#/components/responses/AuthError'
+        '415':
+          $ref: '#/components/responses/AuthError'
+        '429':
+          $ref: '#/components/responses/AuthError'
+        '500':
+          $ref: '#/components/responses/AuthError'
+  /api/subscription/cancel:
+    post:
+      operationId: cancelSubscription
+      security:
+      - SessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Subscription'
+        '400':
+          $ref: '#/components/responses/AuthError'
+        '401':
+          $ref: '#/components/responses/AuthError'
+        '403':
+          $ref: '#/components/responses/AuthError'
+        '404':
+          $ref: '#/components/responses/AuthError'
+        '409':
+          $ref: '#/components/responses/AuthError'
+        '415':
+          $ref: '#/components/responses/AuthError'
+        '429':
+          $ref: '#/components/responses/AuthError'
+        '500':
+          $ref: '#/components/responses/AuthError'
+  /api/bonuses/{id}/activate:
+    post:
+      operationId: activateBonus
+      security:
+      - SessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/CsrfToken'
+      - $ref: '#/components/parameters/BonusID'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - bonus_id
+                - active
+                - reset_at
+                properties:
+                  bonus_id:
+                    type: integer
+                    format: int64
+                  active:
+                    type: boolean
+                  reset_at:
+                    type:
+                    - string
+                    - 'null'
+                    format: date-time
+        '400':
+          $ref: '#/components/responses/AuthError'
+        '401':
+          $ref: '#/components/responses/AuthError'
+        '403':
+          $ref: '#/components/responses/AuthError'
+        '404':
+          $ref: '#/components/responses/AuthError'
+        '409':
+          $ref: '#/components/responses/AuthError'
+        '429':
+          $ref: '#/components/responses/AuthError'
+        '500':
+          $ref: '#/components/responses/AuthError'
+  /api/bonuses/{id}/use:
+    post:
+      operationId: useBonus
+      security:
+      - SessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/CsrfToken'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/BonusID'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - bonus_id
+                - remaining
+                - reset_at
+                properties:
+                  bonus_id:
+                    type: integer
+                    format: int64
+                  remaining:
+                    type: integer
+                    format: int64
+                  reset_at:
+                    type:
+                    - string
+                    - 'null'
+                    format: date-time
+        '400':
+          $ref: '#/components/responses/AuthError'
+        '401':
+          $ref: '#/components/responses/AuthError'
+        '403':
+          $ref: '#/components/responses/AuthError'
+        '404':
+          $ref: '#/components/responses/AuthError'
+        '409':
+          $ref: '#/components/responses/AuthError'
+        '415':
+          $ref: '#/components/responses/AuthError'
+        '429':
+          $ref: '#/components/responses/AuthError'
+        '500':
+          $ref: '#/components/responses/AuthError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - quantity
+              properties:
+                quantity:
+                  type: integer
+                  minimum: 1
+                  maximum: 2147483647
+
 components:
   securitySchemes:
     SessionCookie:
@@ -173,6 +638,36 @@ components:
       in: cookie
       name: __Host-postpremium-session
   parameters:
+    IdempotencyKey:
+      in: header
+      name: Idempotency-Key
+      required: true
+      schema:
+        type: string
+        pattern: ^[A-Za-z0-9_.-]{1,128}$
+    Limit:
+      in: query
+      name: limit
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    Offset:
+      in: query
+      name: offset
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+    BonusID:
+      in: path
+      name: id
+      required: true
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
     CsrfToken:
       name: X-CSRF-Token
       in: header
@@ -180,6 +675,308 @@ components:
       description: Значение из /api/auth/csrf, запрос также должен передать CSRF-cookie
       schema: { type: string }
   schemas:
+    Plan:
+      type: object
+      required:
+      - id
+      - code
+      - name
+      - price_minor
+      - currency
+      - period
+      - is_assumption
+      - terms_version
+      - cancellation
+      - trial_days
+      - pause_max_days
+      - pause_window_months
+      - bonuses
+      properties:
+        id:
+          type: integer
+          format: int64
+        code:
+          const: premium
+        name:
+          type: string
+        price_minor:
+          type: integer
+          format: int64
+        currency:
+          const: RUB
+        period:
+          const: month
+        is_assumption:
+          type: boolean
+        terms_version:
+          type: string
+        cancellation:
+          type: string
+        trial_days:
+          type: integer
+          format: int64
+        pause_max_days:
+          type: integer
+          format: int64
+        pause_window_months:
+          type: integer
+          format: int64
+        bonuses:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanBonus'
+    PlanBonus:
+      type: object
+      required:
+      - id
+      - code
+      - name
+      - details
+      - exclusions
+      - is_assumption
+      properties:
+        id:
+          type: integer
+          format: int64
+        code:
+          type: string
+        name:
+          type: string
+        details:
+          type: object
+          properties:
+            monthly_limit:
+              type: integer
+              format: int64
+            percent:
+              type: integer
+              format: int64
+            extra_days:
+              type: integer
+              format: int64
+          required:
+          - monthly_limit
+        exclusions:
+          type: string
+        is_assumption:
+          type: boolean
+    Subscription:
+      type: object
+      required:
+      - id
+      - status
+      - period_start
+      - current_period_end
+      - access_until
+      - pause_until
+      - auto_resume_at
+      - price_minor_snapshot
+      - auto_renew
+      - available_actions
+      properties:
+        id:
+          type: integer
+          format: int64
+        status:
+          enum:
+          - trial
+          - active
+          - paused
+          - cancelled
+          - expired
+          - pending
+        period_start:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        current_period_end:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        access_until:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        pause_until:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        auto_resume_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        price_minor_snapshot:
+          type: integer
+          format: int64
+        auto_renew:
+          type: boolean
+        available_actions:
+          type: array
+          items:
+            enum:
+            - pause
+            - resume
+            - cancel
+    Purchase:
+      type: object
+      required:
+      - plan_code
+      - payment_token
+      - terms_accepted
+      - terms_version
+      - confirmed_price_minor
+      properties:
+        plan_code:
+          const: premium
+        payment_token:
+          enum:
+          - tok_success
+          - tok_fail_insufficient_funds
+          - tok_fail_card_declined
+          - tok_pending
+          - tok_pending_then_fail
+          - tok_fail_once_then_success
+          - tok_timeout
+        terms_accepted:
+          const: true
+        terms_version:
+          type: string
+        confirmed_price_minor:
+          type: integer
+          format: int64
+        trial:
+          type: boolean
+          default: false
+    Payment:
+      type: object
+      required:
+      - id
+      - subscription_id
+      - amount_minor
+      - price_minor_snapshot
+      - currency
+      - status
+      - decline_code
+      - attempts
+      - created_at
+      properties:
+        id:
+          type: integer
+          format: int64
+        subscription_id:
+          type: integer
+          format: int64
+        amount_minor:
+          type: integer
+          format: int64
+        price_minor_snapshot:
+          type: integer
+          format: int64
+        currency:
+          const: RUB
+        status:
+          enum:
+          - success
+          - fail
+          - pending
+        decline_code:
+          type:
+          - string
+          - 'null'
+        attempts:
+          type: integer
+          format: int64
+        created_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    Usage:
+      type: object
+      required:
+      - id
+      - bonus_id
+      - quantity
+      - saved_minor
+      - occurred_at
+      properties:
+        id:
+          type: integer
+          format: int64
+        bonus_id:
+          type: integer
+          format: int64
+        quantity:
+          type: integer
+          format: int64
+        saved_minor:
+          type: integer
+          format: int64
+        occurred_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    Benefit:
+      type: object
+      required:
+      - id
+      - code
+      - name
+      - details
+      - exclusions
+      - is_assumption
+      - active
+      - available
+      - limit
+      - remaining
+      - reset_at
+      properties:
+        id:
+          type: integer
+          format: int64
+        code:
+          type: string
+        name:
+          type: string
+        details:
+          type: object
+          properties:
+            monthly_limit:
+              type: integer
+              format: int64
+            percent:
+              type: integer
+              format: int64
+            extra_days:
+              type: integer
+              format: int64
+          required:
+          - monthly_limit
+        exclusions:
+          type: string
+        is_assumption:
+          type: boolean
+        active:
+          type: boolean
+        available:
+          type: boolean
+        limit:
+          type: integer
+          format: int64
+        remaining:
+          type: integer
+          format: int64
+        reset_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
     Credentials:
       type: object
       required: [email, password]

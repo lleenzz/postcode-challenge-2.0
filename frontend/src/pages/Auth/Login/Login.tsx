@@ -52,7 +52,25 @@ const Login: React.FC = () => {
             </AuthLayout>
         );
     }
-    if (session.data) return <Navigate to="/profile" replace />;
+
+    if (session.data) {
+        return (
+            <AuthLayout>
+                <h2 className="authorization-form-title">Вы вошли в Почта Премиум</h2>
+                {session.data.role === "customer" && <Link to="/subscription">Моя подписка</Link>}
+                <Button
+                    text={signOut.isPending ? "Выходим…" : "Выйти на всех устройствах"}
+                    variant="btn-black"
+                    disabled={signOut.isPending}
+                    onClick={() => signOut.mutate(undefined, {
+                        onSettled: () => queryClient.invalidateQueries({queryKey: ["session"]}),
+                    })}
+                />
+                {signOut.isError && <p role="alert">Не удалось завершить сессии. Попробуйте ещё раз.</p>}
+            </AuthLayout>
+        );
+    }
+
 
     return (
         <AuthLayout>

@@ -9,12 +9,14 @@ import ProtectedRoute from './components/routing/ProtectedRoute'
 import Landing from './pages/Landing/Landing'
 import Calculator from './pages/Calculator/Calculator'
 import Profile from './pages/Profile/Profile'
+import ProfileOverview from './pages/Profile/Overview/Overview'
 import Subscription from './pages/Profile/Subscription/Subscription'
 import Benefits from './pages/Profile/Benefits/Benefits'
 import History from './pages/Profile/History/History'
 import Payments from './pages/Profile/Payments/Payments'
 import Settings from './pages/Profile/Settings/Settings'
 import Business from './pages/Business/Business'
+import BusinessOverview from './pages/Business/Overview/Overview'
 import BusinessSubscription from './pages/Business/Subscription/Subscription'
 import Company from './pages/Business/Company/Company'
 import Employees from './pages/Business/Employees/Employees'
@@ -34,20 +36,24 @@ function App() {
       <Route path="/auth/forgot-password" element={<ForgotPassword />} />
       <Route path="/auth/reset-password" element={<ResetPassword />} />
       <Route path="/ui-showcase" element={<UIShowcase />} />
-      <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
-      <Route path="/profile/subscription" element={<ProtectedRoute><Subscription /></ProtectedRoute>} />
-      <Route path="/profile/benefits" element={<ProtectedRoute><Benefits /></ProtectedRoute>} />
-      <Route path="/profile/history" element={<ProtectedRoute><History /></ProtectedRoute>} />
-      <Route path="/profile/payments" element={<ProtectedRoute><Payments /></ProtectedRoute>} />
-      <Route path="/profile/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
-      <Route path="/business" element={<ProtectedRoute><Business /></ProtectedRoute>} />
-      <Route path="/business/subscription" element={<ProtectedRoute><BusinessSubscription /></ProtectedRoute>} />
-      <Route path="/business/company" element={<ProtectedRoute><Company /></ProtectedRoute>} />
-      <Route path="/business/employees" element={<ProtectedRoute><Employees /></ProtectedRoute>} />
-      <Route path="/business/limits" element={<ProtectedRoute><Limits /></ProtectedRoute>} />
-      <Route path="/business/invoices" element={<ProtectedRoute><Invoices /></ProtectedRoute>} />
-      <Route path="/business/reports" element={<ProtectedRoute><Reports /></ProtectedRoute>} />
-      <Route path="/business/settings" element={<ProtectedRoute><BusinessSettings /></ProtectedRoute>} />
+      <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>}>
+        <Route index element={<ProfileOverview />} />
+        <Route path="subscription" element={<Subscription />} />
+        <Route path="benefits" element={<Benefits />} />
+        <Route path="history" element={<History />} />
+        <Route path="payments" element={<Payments />} />
+        <Route path="settings" element={<Settings />} />
+      </Route>
+      <Route path="/business" element={<ProtectedRoute><Business /></ProtectedRoute>}>
+        <Route index element={<BusinessOverview />} />
+        <Route path="subscription" element={<BusinessSubscription />} />
+        <Route path="company" element={<Company />} />
+        <Route path="employees" element={<Employees />} />
+        <Route path="limits" element={<Limits />} />
+        <Route path="invoices" element={<Invoices />} />
+        <Route path="reports" element={<Reports />} />
+        <Route path="settings" element={<BusinessSettings />} />
+      </Route>
       <Route path="*" element={<NotFound />} />
     </Routes>
   )

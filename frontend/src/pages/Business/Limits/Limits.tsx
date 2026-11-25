@@ -1,4 +1,3 @@
-import PlaceholderPage from '../../shared/PlaceholderPage/PlaceholderPage'
-import { businessLinks } from '../Business'
+import CabinetSection from '../../shared/CabinetSection/CabinetSection'
 import './Limits.scss'
-export default function Limits() { return <PlaceholderPage area="business" links={businessLinks} title="Лимиты" description="Настройка лимитов по пользователям и подразделениям появится после реализации корпоративного домена." /> }
+export default function Limits() { return <CabinetSection title="Лимиты" description="Настройка лимитов по пользователям и подразделениям появится после реализации корпоративного домена." /> }

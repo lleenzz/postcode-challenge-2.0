@@ -725,6 +725,122 @@ paths:
                   maximum: 1000000000000
                   description: Демонстрационная стоимость операции в копейках. Положительное значение обязательно для процентной льготы.
 
+  /api/calc/catalog:
+    get:
+      operationId: getCalculationCatalog
+      summary: Демонстрационные цены услуг
+      security: [{SessionCookie: []}]
+      responses:
+        '200':
+          description: Полный фиксированный каталог
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, limit, offset]
+                properties:
+                  limit: {type: integer}
+                  offset: {const: 0}
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [code, name, price_minor, is_assumption, source, as_of]
+                      properties:
+                        code: {type: string}
+                        name: {type: string}
+                        price_minor: {type: integer}
+                        is_assumption: {type: boolean}
+                        source: {type: string}
+                        as_of: {type: string, format: date}
+                        audience: {enum: [b2c, b2b]}
+        '401': {$ref: '#/components/responses/AuthError'}
+        '403': {$ref: '#/components/responses/AuthError'}
+        '429': {$ref: '#/components/responses/AuthError'}
+  /api/calc:
+    post:
+      operationId: calculateSavings
+      summary: Сравнить месячную выгоду по тарифам выбранной аудитории
+      security: [{SessionCookie: []}]
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [audience, quantities]
+              additionalProperties: false
+              properties:
+                audience: {enum: [b2c, b2b]}
+                seats:
+                  description: Число мест для Бизнеса. Для физлиц допускается только 0.
+                  type: integer
+                  minimum: 0
+                  maximum: 10000
+                quantities:
+                  type: object
+                  description: Коды услуг из каталога для выбранной аудитории.
+                  additionalProperties: {type: integer, minimum: 0, maximum: 10000}
+      responses:
+        '200':
+          description: Расчёт в копейках за оплаченный месяц
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [plans, recommended_plan, explanation]
+                properties:
+                  recommended_plan: {type: [string, 'null']}
+                  explanation: {type: string}
+                  plans:
+                    type: array
+                    items: {$ref: '#/components/schemas/CalcEstimate'}
+        '400': {$ref: '#/components/responses/AuthError'}
+        '401': {$ref: '#/components/responses/AuthError'}
+        '403': {$ref: '#/components/responses/AuthError'}
+        '415': {$ref: '#/components/responses/AuthError'}
+        '429': {$ref: '#/components/responses/AuthError'}
+        '500': {$ref: '#/components/responses/AuthError'}
+  /api/admin/economics:
+    get:
+      operationId: getEconomics
+      summary: Сценарная демонстрационная модель
+      description: Требуется роль platform_admin. Ставки в базисных пунктах, суммы в копейках.
+      security: [{SessionCookie: []}]
+      parameters:
+        - {in: query, name: format, schema: {enum: [json, csv]}}
+        - {in: query, name: activation_bps, schema: {type: integer, minimum: 0, maximum: 10000, default: 3000}}
+        - {in: query, name: average_check_minor, schema: {type: integer, minimum: 0, maximum: 10000000, default: 50000}}
+        - {in: query, name: monthly_frequency, schema: {type: integer, minimum: 0, maximum: 10000, default: 4}}
+        - {in: query, name: churn_bps, schema: {type: integer, minimum: 1, maximum: 10000, default: 500}}
+        - {in: query, name: cac_minor, schema: {type: integer, minimum: 1, maximum: 10000000, default: 20000}}
+        - {in: query, name: acquiring_bps, schema: {type: integer, minimum: 0, maximum: 10000, default: 70}}
+        - {in: query, name: partner_cpa_minor, schema: {type: integer, minimum: 0, maximum: 10000000, default: 0}}
+        - {in: query, name: partner_conversion_bps, schema: {type: integer, minimum: 0, maximum: 10000, default: 500}}
+        - {in: query, name: at_cap_bps, schema: {type: integer, minimum: 0, maximum: 10000, default: 1000}}
+      responses:
+        '200':
+          description: Модель по активным тарифам. При явном format отправляется файл.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, limit, offset]
+                properties:
+                  limit: {const: 4}
+                  offset: {const: 0}
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/EconomicsRow'}
+            text/csv:
+              schema: {type: string}
+        '400': {$ref: '#/components/responses/AuthError'}
+        '401': {$ref: '#/components/responses/AuthError'}
+        '403': {$ref: '#/components/responses/AuthError'}
+        '429': {$ref: '#/components/responses/AuthError'}
+        '500': {$ref: '#/components/responses/AuthError'}
 components:
   securitySchemes:
     SessionCookie:
@@ -769,6 +885,55 @@ components:
       description: Значение из /api/auth/csrf, запрос также должен передать CSRF-cookie
       schema: { type: string }
   schemas:
+    CalcEstimate:
+      type: object
+      required: [code, name, price_minor, net_minor, total_minor, payback_months, break_even_batches, bonuses, is_assumption]
+      properties:
+        code: {type: string}
+        name: {type: string}
+        price_minor: {type: integer}
+        net_minor: {type: integer}
+        total_minor: {type: integer}
+        payback_months:
+          type: [number, 'null']
+          description: Доля месяца при равномерном использовании. null означает, что месячные бонусы не покрывают подписку.
+        break_even_batches:
+          type: [integer, 'null']
+          description: Первое целое кратное корзины в одном месяце. null означает недостижимость в пределах 10000 единиц на услугу.
+        is_assumption: {type: boolean}
+        bonuses:
+          type: array
+          items:
+            type: object
+            required: [code, name, amount_minor, monthly_cap_minor, monthly_count_limit, is_assumption]
+            properties:
+              code: {type: string}
+              name: {type: string}
+              amount_minor: {type: integer}
+              monthly_cap_minor: {type: [integer, 'null']}
+              monthly_count_limit: {type: [integer, 'null']}
+              is_assumption: {type: boolean}
+    EconomicsRow:
+      type: object
+      properties:
+        code: {type: string}
+        is_assumption: {const: true}
+        ltv_cac: {type: number}
+        price_minor: {type: integer}
+        activation_bps: {type: integer}
+        average_check_minor: {type: integer}
+        monthly_frequency: {type: integer}
+        churn_bps: {type: integer}
+        cac_minor: {type: integer}
+        acquiring_bps: {type: integer}
+        partner_cpa_minor: {type: integer}
+        partner_conversion_bps: {type: integer}
+        at_cap_bps: {type: integer}
+        acquiring_minor: {type: integer}
+        partner_revenue_minor: {type: integer}
+        benefit_cost_minor: {type: integer}
+        margin_minor: {type: integer}
+        ltv_minor: {type: integer}
     Plan:
       type: object
       required:

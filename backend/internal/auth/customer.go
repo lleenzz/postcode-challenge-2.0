@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -17,6 +18,10 @@ func CustomerID(ctx context.Context) int64 {
 }
 
 func RequireCustomer(pool *pgxpool.Pool) func(http.Handler) http.Handler {
+	return RequireRoles(pool, "customer")
+}
+
+func RequireRoles(pool *pgxpool.Pool, roles ...string) func(http.Handler) http.Handler {
 	sessions := Sessions{repository: postgresRepository{pool: pool}}
 	var limits limiter
 	return func(next http.Handler) http.Handler {
@@ -27,8 +32,8 @@ func RequireCustomer(pool *pgxpool.Pool) func(http.Handler) http.Handler {
 			if !sessionOK(w, err) {
 				return
 			}
-			if user.Role != "customer" {
-				fail(w, 403, "forbidden", "Customer role required")
+			if !slices.Contains(roles, user.Role) {
+				fail(w, 403, "forbidden", "Access denied")
 				return
 			}
 			key := strconv.FormatInt(user.ID, 10)

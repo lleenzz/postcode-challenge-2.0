@@ -14,6 +14,7 @@ const Login: React.FC = () => {
 
     const location = useLocation();
     const navigate = useNavigate();
+    const destination = new URLSearchParams(location.search).get("return") === "calculator" ? "/calculator" : "/profile";
     const queryClient = useQueryClient();
     const session = useQuery({queryKey: ["session"], queryFn: ({signal}) => loadSession(signal), retry: false});
     const signIn = useMutation({gcTime: 0, mutationFn: login});
@@ -32,7 +33,7 @@ const Login: React.FC = () => {
             onSuccess: async () => {
                 setPassword("");
                 await queryClient.invalidateQueries({queryKey: ["session"]});
-                navigate("/profile", {replace: true});
+                navigate(destination, {replace: true});
             },
             onSettled: () => signIn.reset(),
             onError: (error) => setMessage(error instanceof AuthError && error.status === 401
@@ -53,7 +54,7 @@ const Login: React.FC = () => {
         );
     }
 
-    if (session.data) return <Navigate to="/profile" replace />;
+    if (session.data) return <Navigate to={destination} replace />;
 
 
     return (

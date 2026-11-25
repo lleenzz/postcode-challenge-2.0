@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router-dom'
 import { useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import Button from '../../../components/Button/Button'
@@ -35,7 +36,8 @@ function PlanTerms({ plan }: { plan: Plan }) {
 
 export default function Subscription() {
   const client = useQueryClient()
-  const [selectedCode, setSelectedCode] = useState('')
+  const [params] = useSearchParams()
+  const [selectedCode, setSelectedCode] = useState(params.get('plan') ?? '')
   const [acceptedOffer, setAcceptedOffer] = useState('')
   const [trial, setTrial] = useState(false)
   const attempt = useRef<{ payload: string; key: string } | null>(null)

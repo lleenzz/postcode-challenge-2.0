@@ -1,1 +1,44 @@
-/* Стили экрана будут добавлены на этапе 3. */
+.calculator {
+  display: grid;
+  gap: 16px;
+  padding-block: 32px 56px;
+
+  &__inputs,
+  &__results {
+    display: grid;
+    gap: 16px;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  }
+
+  &__inputs,
+  &__result {
+    padding: 16px;
+    border: 1px solid var(--TSand);
+    border-radius: 12px;
+  }
+
+  label {
+    display: grid;
+    align-content: end;
+    gap: 6px;
+  }
+
+  input,
+  select {
+    min-width: 0;
+    padding: 8px;
+    color: inherit;
+    border: 1px solid currentColor;
+    border-radius: 6px;
+  }
+
+  &__result {
+    display: grid;
+    align-content: start;
+    gap: 12px;
+  }
+
+  &__link {
+    text-decoration: underline;
+  }
+}

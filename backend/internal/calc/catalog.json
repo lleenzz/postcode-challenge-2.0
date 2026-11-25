@@ -1,0 +1,8 @@
+[
+  {"code":"shipping_discount","name":"Отправление","price_minor":50000,"is_assumption":true,"source":"Демонстрационная цена проекта «Почта Премиум»","as_of":"2026-11-25"},
+  {"code":"packaging_discount","name":"Малая упаковка или конверт","price_minor":6000,"is_assumption":true,"source":"Демонстрационная цена проекта «Почта Премиум»","as_of":"2026-11-25"},
+  {"code":"courier_discount","name":"Вызов курьера","price_minor":40000,"is_assumption":true,"source":"Демонстрационная цена проекта «Почта Премиум»","as_of":"2026-11-25"},
+  {"code":"free_redirect","audience":"b2c","name":"Переадресация или возврат","price_minor":30000,"is_assumption":true,"source":"Демонстрационная цена проекта «Почта Премиум»","as_of":"2026-11-25"},
+  {"code":"press_discount","audience":"b2c","name":"Подписка на прессу","price_minor":50000,"is_assumption":true,"source":"Демонстрационная цена проекта «Почта Премиум»","as_of":"2026-11-25"},
+  {"code":"po_box_or_fulfillment","audience":"b2b","name":"Услуга фулфилмента","price_minor":100000,"is_assumption":true,"source":"Демонстрационная цена проекта «Почта Премиум»","as_of":"2026-11-25"}
+]

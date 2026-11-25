@@ -19,6 +19,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"postcode-challenge/backend/internal/auth"
+	"postcode-challenge/backend/internal/calc"
 	"postcode-challenge/backend/internal/health"
 	"postcode-challenge/backend/internal/subscription"
 	"postcode-challenge/backend/migrations"
@@ -82,7 +83,14 @@ func run(ctx context.Context, log zerolog.Logger, args []string) error {
 	router.Mount("/api/auth", auth.Routes(pool))
 	router.Mount("/api/companies", auth.CompanyRoutes(pool))
 	domain := subscription.New(pool)
-	router.Route("/api", func(r chi.Router) { subscription.Routes(r, domain) })
+	var routesErr error
+	router.Route("/api", func(r chi.Router) {
+		subscription.Routes(r, domain)
+		routesErr = calc.Routes(r, pool)
+	})
+	if routesErr != nil {
+		return fmt.Errorf("load calculator catalog: %w", routesErr)
+	}
 	router.Mount("/", health.Router(pool.Ping))
 	jobsCtx, stopJobs := context.WithCancel(ctx)
 	jobsDone := make(chan struct{})

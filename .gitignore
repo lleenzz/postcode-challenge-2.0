@@ -28,3 +28,4 @@ __pycache__/
 # Local Caddy CA and test reports
 /caddy-local.crt
 /coverage/
+/backend/stage2.cover

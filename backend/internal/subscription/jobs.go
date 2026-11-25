@@ -1,0 +1,125 @@
+package subscription
+
+import (
+	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// ProcessDue uses a bounded scan and rechecks each row under the same user lock as HTTP.
+func (s *Service) ProcessDue(ctx context.Context) error {
+	var cursor int64
+	for {
+		scanCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		rows, err := s.Pool.Query(scanCtx, `SELECT id,user_id FROM subscriptions WHERE user_id IS NOT NULL AND id>$1 AND
+			(awaiting_payment OR (status IN ('trial','active','cancelled') AND current_period_end<=$2) OR (status='paused' AND pause_until<=$2))
+			ORDER BY id LIMIT 100`, cursor, s.Now().UTC())
+		if err != nil {
+			cancel()
+			return err
+		}
+		batch, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct{ ID, User int64 }])
+		cancel()
+		if err != nil {
+			return err
+		}
+		for _, item := range batch {
+			cursor = item.ID
+			_, err = s.run(ctx, item.User, func(ctx context.Context, tx pgx.Tx, now time.Time) (Result, error) {
+				sub, err := lookup(ctx, tx, item.User, item.ID)
+				if errors.Is(err, pgx.ErrNoRows) {
+					return Result{}, nil
+				}
+				if err != nil || sub.ID != item.ID {
+					return Result{}, err
+				}
+				switch {
+				case sub.Pending:
+					return Result{}, s.chargeDue(ctx, tx, item.User, &sub, now)
+				case sub.Status == "paused" && sub.PauseUntil != nil && !sub.PauseUntil.After(now):
+					resume(&sub, now)
+					return Result{}, s.transition(ctx, tx, item.User, &sub, "active", "auto_resume", "system", now)
+				case sub.End == nil || sub.End.After(now):
+					return Result{}, nil
+				case sub.Status == "cancelled":
+					return Result{}, s.transition(ctx, tx, item.User, &sub, "expired", "end_of_access", "system", now)
+				case sub.Status == "trial" || sub.Status == "active":
+					return Result{}, s.chargeDue(ctx, tx, item.User, &sub, now)
+				}
+				return Result{}, nil
+			})
+			if err != nil {
+				return err
+			}
+		}
+		if len(batch) < 100 {
+			return nil
+		}
+	}
+}
+
+func (s *Service) chargeDue(ctx context.Context, tx pgx.Tx, user int64, sub *subscription, now time.Time) error {
+	var key, status string
+	var attempt int
+	var price int64
+	var next *time.Time
+	var retries []int32
+	if err := tx.QueryRow(ctx, "SELECT retry_hours FROM subscription_policy").Scan(&retries); err != nil {
+		return err
+	}
+	if !sub.Pending {
+		key = fmt.Sprintf("renew:%d:%s", sub.ID, sub.End.UTC().Format(time.RFC3339Nano))
+	}
+	err := tx.QueryRow(ctx, `SELECT idempotency_key,status,attempts,price_minor_snapshot,next_attempt FROM payments_mock
+		WHERE subscription_id=$1 AND user_id=$2 AND (idempotency_key=$3 OR ($4 AND status='pending')) FOR UPDATE`, sub.ID, user, key, sub.Pending).Scan(&key, &status, &attempt, &price, &next)
+	if errors.Is(err, pgx.ErrNoRows) && !sub.Pending {
+		err = tx.QueryRow(ctx, `SELECT p.price_kopecks FROM plans p JOIN subscriptions s ON p.id=s.plan_id WHERE s.id=$1 AND s.user_id=$2`, sub.ID, user).Scan(&price)
+	}
+	if err != nil {
+		return err
+	}
+	if next != nil && now.Before(*next) || status == "success" {
+		return nil
+	}
+	attempt++
+	result := s.Gateway(attempt).Charge(ctx, price, "RUB", sub.Token, key)
+	next = nil
+	if result.Status == "fail" && !sub.Pending && attempt <= len(retries) {
+		at := now.Add(time.Duration(retries[attempt-1]) * time.Hour)
+		next = &at
+	}
+	if result.Status == "pending" {
+		at := now.Add(time.Minute)
+		next = &at
+	}
+	hash := sha256.Sum256([]byte(key))
+	snapshot := reply(200, map[string]string{"status": result.Status, "decline_code": result.Decline})
+	_, err = tx.Exec(ctx, `INSERT INTO payments_mock(subscription_id,user_id,idempotency_key,amount_kopecks,price_minor_snapshot,status,decline_code,attempts,next_attempt,created_at,request_hash,response_snapshot)
+		VALUES($1,$2,$3,$4,$4,$5,nullif($6,''),$7,$8,$9,$10,$11) ON CONFLICT(user_id,idempotency_key) DO UPDATE SET status=excluded.status,
+		decline_code=excluded.decline_code,attempts=excluded.attempts,next_attempt=excluded.next_attempt`, sub.ID, user, key, price, result.Status, result.Decline, attempt, next, now, hash[:], snapshot.Body)
+	if err != nil {
+		return err
+	}
+	if next != nil {
+		return nil
+	}
+	if result.Status == "fail" {
+		if sub.Pending {
+			_, err = tx.Exec(ctx, "UPDATE subscriptions SET awaiting_payment=false WHERE id=$1 AND user_id=$2", sub.ID, user)
+			return err
+		}
+		return s.transition(ctx, tx, user, sub, "expired", "payment_failed", "system", now)
+	}
+	event := "renew"
+	if sub.Pending {
+		sub.Status = ""
+		event = "subscribe"
+	}
+	end := monthEnd(now)
+	sub.Start, sub.End = &now, &end
+	return s.transition(ctx, tx, user, sub, "active", event, "system", now)
+}

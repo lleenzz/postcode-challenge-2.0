@@ -1,0 +1,175 @@
+package subscription
+
+import (
+	"encoding/json"
+	"io"
+	"mime"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"postcode-challenge/backend/internal/auth"
+)
+
+var validKey = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,128}$`)
+
+func Routes(r chi.Router, s *Service) {
+	r.Group(func(r chi.Router) {
+		r.Use(auth.RequireCustomer(s.Pool))
+		for path, kind := range map[string]string{"/plans": "plans", "/bonuses": "bonuses", "/usage": "usage", "/subscription/payments": "payments"} {
+			r.Get(path, func(w http.ResponseWriter, r *http.Request) {
+				page, ok := pagination(r, kind)
+				if !ok {
+					send(w, failure(400, "INVALID_REQUEST", "Invalid pagination or period"), nil)
+					return
+				}
+				result, err := s.List(r.Context(), auth.CustomerID(r.Context()), kind, page)
+				send(w, result, err)
+			})
+		}
+		r.Post("/subscription", func(w http.ResponseWriter, r *http.Request) {
+			key, ok := idempotency(w, r)
+			if !ok {
+				return
+			}
+			var p Purchase
+			if !decode(w, r, &p) {
+				return
+			}
+			result, err := s.Create(r.Context(), auth.CustomerID(r.Context()), key, p)
+			send(w, result, err)
+		})
+		r.Get("/subscription", actionHandler(s, "get"))
+		for _, action := range []string{"pause", "resume", "cancel"} {
+			r.Post("/subscription/"+action, actionHandler(s, action))
+		}
+		for _, verb := range []string{"activate", "use"} {
+			r.Post("/bonuses/{id}/"+verb, func(w http.ResponseWriter, r *http.Request) {
+				id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+				if err != nil || id < 1 {
+					send(w, failure(400, "INVALID_REQUEST", "Invalid bonus ID"), nil)
+					return
+				}
+				var key string
+				var input struct {
+					Quantity int `json:"quantity"`
+				}
+				if verb == "use" {
+					var ok bool
+					if key, ok = idempotency(w, r); !ok {
+						return
+					}
+					if !decode(w, r, &input) {
+						return
+					}
+					if input.Quantity < 1 || input.Quantity > 2147483647 {
+						send(w, failure(400, "INVALID_REQUEST", "Invalid quantity"), nil)
+						return
+					}
+				} else if !empty(w, r) {
+					return
+				}
+				result, err := s.Benefit(r.Context(), auth.CustomerID(r.Context()), id, verb == "use", key, input.Quantity)
+				send(w, result, err)
+			})
+		}
+	})
+}
+
+func actionHandler(s *Service, action string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var input struct {
+			Days int `json:"days"`
+		}
+		if action == "pause" {
+			if !decode(w, r, &input) {
+				return
+			}
+		} else if action != "get" && !empty(w, r) {
+			return
+		}
+		result, err := s.Action(r.Context(), auth.CustomerID(r.Context()), action, input.Days)
+		send(w, result, err)
+	}
+}
+
+func decode(w http.ResponseWriter, r *http.Request, input any) bool {
+	kind, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || kind != "application/json" {
+		send(w, failure(415, "INVALID_REQUEST", "Expected application/json"), nil)
+		return false
+	}
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+	d.DisallowUnknownFields()
+	if d.Decode(input) != nil || d.Decode(new(any)) != io.EOF {
+		send(w, failure(400, "INVALID_REQUEST", "Invalid request body"), nil)
+		return false
+	}
+	return true
+}
+func empty(w http.ResponseWriter, r *http.Request) bool {
+	if r.ContentLength == 0 {
+		return true
+	}
+	var input struct{}
+	return decode(w, r, &input)
+}
+func idempotency(w http.ResponseWriter, r *http.Request) (string, bool) {
+	key := r.Header.Get("Idempotency-Key")
+	if key == "" {
+		send(w, failure(400, "IDEMPOTENCY_KEY_REQUIRED", "Provide Idempotency-Key"), nil)
+		return "", false
+	}
+	if !validKey.MatchString(key) {
+		send(w, failure(400, "INVALID_REQUEST", "Invalid idempotency key"), nil)
+		return "", false
+	}
+	return key, true
+}
+func pagination(r *http.Request, kind string) (Page, bool) {
+	page := Page{Limit: 20}
+	for k, v := range r.URL.Query() {
+		if len(v) != 1 || strings.TrimSpace(v[0]) == "" {
+			return page, false
+		}
+		switch k {
+		case "limit", "offset":
+			n, err := strconv.ParseInt(v[0], 10, 32)
+			if err != nil || n < 0 {
+				return page, false
+			}
+			if k == "limit" {
+				if n < 1 || n > 100 {
+					return page, false
+				}
+				page.Limit = int(n)
+			} else {
+				page.Offset = int(n)
+			}
+		case "from", "to":
+			t, err := time.Parse(time.RFC3339, v[0])
+			if err != nil || kind != "usage" {
+				return page, false
+			}
+			if k == "from" {
+				page.From = &t
+			} else {
+				page.To = &t
+			}
+		default:
+			return page, false
+		}
+	}
+	return page, page.From == nil || page.To == nil || page.From.Before(*page.To)
+}
+func send(w http.ResponseWriter, res Result, err error) {
+	if err != nil {
+		res = failure(500, "internal_error", "Request could not be completed")
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(res.Code)
+	_, _ = w.Write(res.Body)
+}

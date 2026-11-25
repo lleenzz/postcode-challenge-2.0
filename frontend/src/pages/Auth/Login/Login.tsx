@@ -55,6 +55,7 @@ const Login: React.FC = () => {
         return (
             <AuthLayout>
                 <h2 className="authorization-form-title">Вы вошли в Почта Премиум</h2>
+                {session.data.role === "customer" && <Link to="/subscription">Моя подписка</Link>}
                 <Button
                     text={signOut.isPending ? "Выходим…" : "Выйти на всех устройствах"}
                     variant="btn-black"

@@ -71,3 +71,27 @@ lint → test → security → build → deploy. Ветка этапа 0.5 та�
 ключ выкладки в `authorized_keys` должен иметь префикс
 `restrict,command="/home/morozzz/postpremium-stage0/receive-release.sh /home/morozzz/postpremium-stage0"`.
 Сам `receive-release.sh` устанавливается из каталога `deploy/`.
+
+## Этап 2. Личная подписка
+
+После `docker compose up --build` заполните демонстрационный каталог командой `make seed` с заданным `DEMO_PASSWORD`. Войдите в аккаунт и перейдите по ссылке «Моя подписка». Страница `/subscription` показывает цену из БД, условия, срок пробного периода и ограничения бонусов. Тестовый клиент из seed уже имеет действующую подписку. Для проверки первого оформления зарегистрируйте другого клиента.
+
+API использует существующую cookie сессии. Запросите `GET /api/auth/csrf` и передайте полученный токен в `X-CSRF-Token` для POST. До оформления получите цену и версию условий из `GET /api/plans`. Отправьте их как `confirmed_price_minor` и `terms_version` вместе с `terms_accepted: true`, `plan_code: premium`, флагом `trial` и демонстрационным `payment_token`. Для оформления и учёта использования нужен `Idempotency-Key`. При сетевом повторе используйте исходный ключ. Все списки поддерживают `limit` (1–100) и `offset`. Журнал использования также принимает полуоткрытый интервал `from`–`to` в RFC 3339.
+
+| Действие | Маршрут |
+|---|---|
+| Получить тариф и ограничения | `GET /api/plans` |
+| Оформить или посмотреть подписку | `POST /api/subscription`, `GET /api/subscription` |
+| Пауза, возобновление и отмена | `POST /api/subscription/pause`, `/resume`, `/cancel` относительно `/api/subscription` |
+| История списаний | `GET /api/subscription/payments` |
+| Каталог бонусов подписки | `GET /api/bonuses` |
+| Активация и списание лимита | `POST /api/bonuses/{id}/activate`, `POST /api/bonuses/{id}/use` |
+| История использования | `GET /api/usage` |
+
+Планировщик запускается раз в минуту. Для обработки уже наступивших сроков вручную выполните `docker compose exec backend api process-due`. Параметры триала, паузы и повторов хранятся в `subscription_policy`. Допущения описаны в [решениях этапа 2](docs/stage2-decisions.md), тела запросов и ответов — в [OpenAPI](docs/openapi.yaml).
+
+Миграция `00006_subscription.sql` расширяет исходную схему. В Compose сервис миграций создаёт учётные данные для `postpremium_api` в отдельном именованном томе. Сервер API читает их из тома, смонтированного только для чтения. Сохраняйте существующий том PostgreSQL при обновлении приложения.
+
+Для стандартной проверки выполните `make lint test`. Интеграционные тесты используют `AUTH_TEST_DATABASE_URL`, указывающий на **отдельную** мигрированную и заполненную seed тестовую БД. В Windows `deploy\test-stage2.cmd` создаёт временный Compose-проект, проверяет сборку, готовность сервера, откат и повторное применение миграции, двойной seed и Go-тесты с детектором гонок. Результат сохраняется в журнале в `%TEMP%`.
+
+Для отдельного прогона линтеров в Windows выполните `deploy\test-stage2.cmd lint`. Команда `make test-stage2` в CI проверяет порог покрытия домена 70%.

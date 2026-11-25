@@ -20,6 +20,7 @@ import (
 
 	"postcode-challenge/backend/internal/auth"
 	"postcode-challenge/backend/internal/health"
+	"postcode-challenge/backend/internal/subscription"
 	"postcode-challenge/backend/migrations"
 )
 
@@ -38,6 +39,21 @@ func run(ctx context.Context, log zerolog.Logger, args []string) error {
 	config, err := pgxpool.ParseConfig(os.Getenv("DATABASE_URL"))
 	if err != nil {
 		return errors.New("invalid database configuration")
+	}
+	if os.Getenv("USE_RUNTIME_PASSWORD") == "1" {
+		password, err := os.ReadFile(runtimePassword)
+		if err != nil {
+			return errors.New("runtime database credential unavailable")
+		}
+		config.ConnConfig.Password = string(password)
+	}
+	if len(args) == 1 && args[0] == "process-due" {
+		pool, err := pgxpool.NewWithConfig(ctx, config)
+		if err != nil {
+			return err
+		}
+		defer pool.Close()
+		return subscription.New(pool).ProcessDue(ctx)
 	}
 	if len(args) != 0 {
 		if len(args) != 1 {
@@ -65,7 +81,27 @@ func run(ctx context.Context, log zerolog.Logger, args []string) error {
 	router := chi.NewRouter()
 	router.Mount("/api/auth", auth.Routes(pool))
 	router.Mount("/api/companies", auth.CompanyRoutes(pool))
+	domain := subscription.New(pool)
+	router.Route("/api", func(r chi.Router) { subscription.Routes(r, domain) })
 	router.Mount("/", health.Router(pool.Ping))
+	jobsCtx, stopJobs := context.WithCancel(ctx)
+	jobsDone := make(chan struct{})
+	defer func() { stopJobs(); <-jobsDone }()
+	go func() {
+		defer close(jobsDone)
+		ticker := time.NewTicker(time.Minute)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-jobsCtx.Done():
+				return
+			case <-ticker.C:
+				if err := domain.ProcessDue(jobsCtx); err != nil && jobsCtx.Err() == nil {
+					log.Error().Msg("subscription processing failed")
+				}
+			}
+		}
+	}()
 	server := &http.Server{
 		Addr:              addr,
 		Handler:           router,
@@ -109,6 +145,9 @@ func runCommand(ctx context.Context, db *sql.DB, command string) error {
 	switch command {
 	case "migrate":
 		_, err = provider.Up(ctx)
+		if err == nil {
+			err = configureRole(ctx, db)
+		}
 	case "migrate-down":
 		_, err = provider.Down(ctx)
 	case "seed":
@@ -117,6 +156,9 @@ func runCommand(ctx context.Context, db *sql.DB, command string) error {
 			return errors.New("DEMO_PASSWORD is required to seed demo accounts")
 		}
 		err = auth.SeedDemo(ctx, db, password)
+		if err == nil {
+			err = subscription.Seed(ctx, db)
+		}
 	default:
 		return errors.New("unknown command")
 	}

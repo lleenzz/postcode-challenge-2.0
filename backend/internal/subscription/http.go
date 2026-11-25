@@ -17,6 +17,15 @@ import (
 var validKey = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,128}$`)
 
 func Routes(r chi.Router, s *Service) {
+	r.With(auth.LimitPublic(60, time.Minute)).Get("/demand/plans", func(w http.ResponseWriter, r *http.Request) {
+		page, ok := pagination(r, "plans")
+		if !ok {
+			send(w, failure(400, "INVALID_REQUEST", "Invalid pagination"), nil)
+			return
+		}
+		result, err := s.List(r.Context(), 0, "public_plans", page)
+		send(w, result, err)
+	})
 	r.Group(func(r chi.Router) {
 		r.Use(auth.RequireCustomer(s.Pool))
 		for path, kind := range map[string]string{"/plans": "plans", "/bonuses": "bonuses", "/usage": "usage", "/subscription/payments": "payments"} {

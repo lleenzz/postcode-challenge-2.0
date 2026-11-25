@@ -8,7 +8,6 @@ import (
 	"errors"
 	"io"
 	"mime"
-	"net"
 	"net/http"
 	"strings"
 	"sync"
@@ -100,11 +99,7 @@ func (h *authHandler) readCredentials(w http.ResponseWriter, r *http.Request) (c
 		fail(w, http.StatusBadRequest, "invalid_request", "Invalid request body")
 		return input, false
 	}
-	addr, _, _ := net.SplitHostPort(r.RemoteAddr)
-	// Caddy sets X-Forwarded-For from the peer address. The backend port is private.
-	if forwarded := net.ParseIP(r.Header.Get("X-Forwarded-For")); forwarded != nil {
-		addr = forwarded.String()
-	}
+	addr := clientIP(r)
 	emailKey := tokenDigest(strings.ToLower(strings.TrimSpace(input.Email)))
 	if !h.limiter.allow(addr, emailKey, time.Now()) {
 		w.Header().Set("Retry-After", "600")
@@ -147,6 +142,10 @@ func (h *authHandler) login(w http.ResponseWriter, r *http.Request) {
 
 func (h *authHandler) current(w http.ResponseWriter, r *http.Request) {
 	user, err := h.sessions.Current(r.Context(), cookieValue(r, sessionCookie))
+	if errors.Is(err, ErrUnauthenticated) && r.URL.RawQuery == "optional=true" {
+		respond(w, http.StatusOK, nil)
+		return
+	}
 	if sessionOK(w, err) {
 		respond(w, http.StatusOK, user)
 	}

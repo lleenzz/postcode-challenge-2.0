@@ -52,13 +52,17 @@ func RequireRoles(pool *pgxpool.Pool, roles ...string) func(http.Handler) http.H
 }
 
 func (l *limiter) allowCustomer(key string, now time.Time) bool {
+	return l.allowAddress(key, now, 120, time.Minute)
+}
+
+func (l *limiter) allowAddress(key string, now time.Time, max int, window time.Duration) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if now.Sub(l.start) >= time.Minute {
+	if now.Sub(l.start) >= window {
 		l.start = now
 		l.ips = make(map[string]int)
 	}
-	if l.ips[key] >= 120 || len(l.ips) >= 10000 {
+	if l.ips[key] >= max || len(l.ips) >= 10000 {
 		return false
 	}
 	l.ips[key]++

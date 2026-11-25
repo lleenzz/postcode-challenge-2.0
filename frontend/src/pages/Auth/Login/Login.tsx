@@ -14,7 +14,10 @@ const Login: React.FC = () => {
 
     const location = useLocation();
     const navigate = useNavigate();
-    const destination = new URLSearchParams(location.search).get("return") === "calculator" ? "/calculator" : "/profile";
+    const returnTo = new URLSearchParams(location.search).get("return");
+    const destination = returnTo === "calculator" ? "/calculator"
+        : returnTo === "subscription" ? "/profile/subscription"
+        : returnTo === "metrics" ? "/admin/demand" : "/profile";
     const queryClient = useQueryClient();
     const session = useQuery({queryKey: ["session"], queryFn: ({signal}) => loadSession(signal), retry: false});
     const signIn = useMutation({gcTime: 0, mutationFn: login});
@@ -101,7 +104,7 @@ const Login: React.FC = () => {
                 </div>
                 <span className="authorization-form-switch">
                     Нет аккаунта?{" "}
-                    <Link to="/auth/register" className="authorization-form-register-link">
+                    <Link to={`/auth/register${location.search}`} className="authorization-form-register-link">
                         Зарегистрироваться
                     </Link>
                 </span>

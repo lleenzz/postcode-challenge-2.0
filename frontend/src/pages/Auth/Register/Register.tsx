@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useMutation } from "@tanstack/react-query";
 import { authErrorMessage, register } from "../../../api/auth";
 import Input from "../../../components/Input/Input";
@@ -18,6 +18,7 @@ const Register: React.FC = () => {
     const [message, setMessage] = useState("");
 
     const navigate = useNavigate();
+    const { search } = useLocation();
     const registration = useMutation({gcTime: 0, mutationFn: register});
     const validPassword = [...password].length >= 12 && new TextEncoder().encode(password).length <= 256;
     const passwordsMatch = password === confirmPassword && password.length > 0;
@@ -35,7 +36,7 @@ const Register: React.FC = () => {
 
         setMessage("");
         registration.mutate({email: email.trim(), password, personalDataConsent: agreed}, {
-            onSuccess: () => navigate("/auth/login", {replace: true, state: {registered: true}}),
+            onSuccess: () => navigate(`/auth/login${search}`, {replace: true, state: {registered: true}}),
             onSettled: () => registration.reset(),
             onError: (error) => setMessage(authErrorMessage(error, "Не удалось создать аккаунт. Проверьте данные или попробуйте войти.")),
         });
@@ -98,7 +99,7 @@ const Register: React.FC = () => {
                 )}
                 <span className="authorization-form-switch">
                     Уже есть аккаунт?{" "}
-                    <Link to="/auth/login" className="authorization-form-register-link">
+                    <Link to={`/auth/login${search}`} className="authorization-form-register-link">
                         Войти
                     </Link>
                 </span>

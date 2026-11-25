@@ -20,6 +20,7 @@ import (
 
 	"postcode-challenge/backend/internal/auth"
 	"postcode-challenge/backend/internal/calc"
+	"postcode-challenge/backend/internal/demand"
 	"postcode-challenge/backend/internal/health"
 	"postcode-challenge/backend/internal/subscription"
 	"postcode-challenge/backend/migrations"
@@ -54,7 +55,9 @@ func run(ctx context.Context, log zerolog.Logger, args []string) error {
 			return err
 		}
 		defer pool.Close()
-		return subscription.New(pool).ProcessDue(ctx)
+		domain := subscription.New(pool)
+		domain.Events = demand.RecordSubscription
+		return domain.ProcessDue(ctx)
 	}
 	if len(args) != 0 {
 		if len(args) != 1 {
@@ -83,9 +86,13 @@ func run(ctx context.Context, log zerolog.Logger, args []string) error {
 	router.Mount("/api/auth", auth.Routes(pool))
 	router.Mount("/api/companies", auth.CompanyRoutes(pool))
 	domain := subscription.New(pool)
+	domain.Events = demand.RecordSubscription
+	domain.Attribute = demand.Attribute
 	var routesErr error
 	router.Route("/api", func(r chi.Router) {
+		r.Use(demand.WithVisit)
 		subscription.Routes(r, domain)
+		demand.Routes(r, pool)
 		routesErr = calc.Routes(r, pool)
 	})
 	if routesErr != nil {

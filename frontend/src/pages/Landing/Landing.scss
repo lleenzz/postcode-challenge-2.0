@@ -1,1 +1,111 @@
-/* Стили экрана будут добавлены на этапе 4. */
+.landing, .landing-document, .landing__footer {
+  font-size: 1rem;
+  line-height: 1.55;
+
+  :focus-visible { outline: 3px solid #1944bf; outline-offset: 4px; }
+  a:not(.landing__button), button:not(.landing__button) { color: #143bb1; text-decoration: underline; }
+  h2 { font-size: clamp(1.65rem, 3.6vw, 2.5rem); line-height: 1.15; }
+  h3 { font-size: 1.25rem; line-height: 1.3; }
+  summary { cursor: pointer; }
+}
+
+.landing__skip {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 100;
+  background: white;
+  color: #143bb1;
+  padding: 12px;
+  transform: translateY(-150%);
+  &:focus { transform: none; }
+}
+
+.landing__wrap {
+  width: min(1160px, 100% - clamp(32px, 8vw, 112px));
+  margin-inline: auto;
+}
+
+.landing__hero {
+  color: white;
+  background: #122a80;
+  padding-block: clamp(3.5rem, 10vw, 7.5rem);
+  h1 { font-size: clamp(2.25rem, 8vw, 5.5rem); line-height: 1.03; }
+  p { font-size: clamp(1.05rem, 2vw, 1.35rem); max-width: 46ch; margin-block: 1.25rem 2rem; }
+  :focus-visible { outline-color: white; }
+}
+
+.landing__actions { display: flex; flex-wrap: wrap; gap: 12px; }
+
+.landing__button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: .65rem 1rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: #173bb0;
+  color: white;
+  font-weight: 600;
+  width: fit-content;
+
+  &:hover { background: #0e297f; }
+  &:disabled { cursor: default; background: #e0e4ef; color: #43495a; }
+}
+
+.landing__button--secondary { background: white; color: #173bb0; border-color: #173bb0; }
+.landing__button--secondary:hover { background: #eef2ff; }
+.landing__hero .landing__button:not(.landing__button--secondary) { background: var(--TCream); color: #122a80; }
+.landing__hero .landing__button--secondary { background: transparent; color: white; border-color: white; }
+
+.landing__content {
+  display: grid;
+  gap: clamp(2.5rem, 7vw, 5rem);
+  padding-block: clamp(2.5rem, 6vw, 5rem);
+  > section { display: grid; align-content: start; gap: 14px; min-width: 0; }
+  #preorder, #savings { scroll-margin-top: 128px; }
+}
+.landing__grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); }
+.landing__plan {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding: clamp(1rem, 3vw, 1.6rem);
+  border: 1px solid #c5cee0;
+  border-radius: 12px;
+  background: var(--TGray);
+  ul { display: grid; gap: 12px; margin-top: 12px; }
+}
+.landing__price { font-size: 1.65rem; font-weight: 700; }
+.landing__price small { font-size: 1rem; font-weight: 400; }
+.landing__table, .landing-document__table {
+  overflow-x: auto;
+  table { border-collapse: collapse; width: 100%; }
+  caption { text-align: left; font-weight: 600; padding-block: 12px; }
+  td, th { text-align: left; padding: .65rem; border-bottom: 1px solid #c5cee0; }
+  thead { background: #eaf0ff; }
+}
+.landing__steps ol { list-style: decimal; padding-left: 1.5rem; }
+.landing__faq details { padding-block: .65rem; border-bottom: 1px solid #c5cee0; }
+.landing__faq summary { font-weight: 600; padding-block: .25rem; }
+.landing__faq p { margin-block: .5rem; }
+
+.landing__preorder {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  padding: clamp(1rem, 4vw, 2.5rem);
+  border-radius: 14px;
+  background: var(--TCream);
+  h2 { margin-bottom: 10px; }
+  form { display: grid; gap: 1rem; }
+  label:not([hidden]) { display: grid; gap: 6px; }
+  input:not([type="checkbox"]), select { padding: .55rem; border: 1px solid #676c80; border-radius: 6px; background: white; width: 100%; min-height: 44px; }
+  label.landing__check { grid-template-columns: 22px 1fr; align-items: start; }
+  input[type="checkbox"] { width: 18px; height: 18px; margin-top: 4px; }
+}
+.landing__footer { padding-block: 26px; background: var(--TGray); }
+.landing-document {
+  display: grid;
+  gap: 1.5rem;
+  section { display: grid; gap: 1rem; scroll-margin-top: 100px; }
+}

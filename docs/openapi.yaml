@@ -110,13 +110,19 @@ paths:
       summary: Получить текущего пользователя и его роль
       security:
         - SessionCookie: []
+        - {}
+      parameters:
+        - in: query
+          name: optional
+          schema: {type: boolean, default: false}
+          description: При true отсутствие активной сессии возвращает 200 с JSON null.
       responses:
         '200':
-          description: Сессия активна
+          description: Сессия активна или в ответе null при optional=true
           content:
             application/json:
               schema:
-                type: object
+                type: [object, 'null']
                 required: [id, role]
                 properties:
                   id: { type: integer, format: int64 }
@@ -725,6 +731,209 @@ paths:
                   maximum: 1000000000000
                   description: Демонстрационная стоимость операции в копейках. Положительное значение обязательно для процентной льготы.
 
+  /api/demand/plans:
+    get:
+      operationId: getPublicPlans
+      summary: Публичные тарифы и ограничения бонусов, включая Бизнес
+      security: []
+      parameters:
+        - in: query
+          name: limit
+          schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+        - in: query
+          name: offset
+          schema: {type: integer, minimum: 0, default: 0}
+      responses:
+        '200':
+          description: Страница каталога
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, limit, offset]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      allOf:
+                        - $ref: '#/components/schemas/Plan'
+                        - type: object
+                          properties:
+                            seats_included: {type: [integer, 'null']}
+                            extra_seat_price_minor: {type: [integer, 'null']}
+                  limit: {type: integer}
+                  offset: {type: integer}
+        '400': {$ref: '#/components/responses/AuthError'}
+        '429': {$ref: '#/components/responses/AuthError'}
+  /api/demand/visit:
+    post:
+      operationId: assignDemandVariant
+      summary: Записать первый визит и закрепить вариант цены за браузером
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                utm:
+                  type: object
+                  propertyNames: {enum: [utm_source, utm_medium, utm_campaign, utm_term, utm_content]}
+                  additionalProperties: {type: string, pattern: '^[a-zA-Z0-9_-]{1,64}$'}
+      responses:
+        '200':
+          description: Назначенная цена для предзаписи и версия согласия
+          headers:
+            Set-Cookie:
+              description: При новом назначении устанавливается cookie визита на 30 дней
+              schema: {type: string}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [variant, standard_price_minor, consent_version, is_assumption]
+                properties:
+                  variant: {enum: [A, B]}
+                  standard_price_minor: {type: integer}
+                  consent_version: {type: string}
+                  is_assumption: {const: true}
+        '400': {$ref: '#/components/responses/AuthError'}
+        '403': {$ref: '#/components/responses/AuthError'}
+        '415': {$ref: '#/components/responses/AuthError'}
+        '429': {$ref: '#/components/responses/AuthError'}
+  /api/demand/events:
+    post:
+      operationId: recordDemandInteraction
+      summary: Записать первое событие выбора тарифа или нажатия CTA для визита
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [event]
+              additionalProperties: false
+              properties:
+                event: {enum: [plan_select, cta_click]}
+                plan_code: {enum: ['', standard, pro, ultra, business]}
+              if:
+                properties:
+                  event: {const: plan_select}
+              then:
+                required: [plan_code]
+                properties:
+                  plan_code: {enum: [standard, pro, ultra, business]}
+      responses:
+        '204':
+          description: Запрос принят
+        '400': {$ref: '#/components/responses/AuthError'}
+        '403': {$ref: '#/components/responses/AuthError'}
+        '415': {$ref: '#/components/responses/AuthError'}
+        '429': {$ref: '#/components/responses/AuthError'}
+  /api/preorders:
+    post:
+      operationId: submitPreorder
+      summary: Оставить предзапись по email или телефону с отдельными согласиями
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [plan_code, personal_data_consent, consent_version]
+              additionalProperties: false
+              oneOf:
+                - required: [email]
+                  properties:
+                    email: {minLength: 1}
+                    phone: {const: ''}
+                - required: [phone]
+                  properties:
+                    phone: {minLength: 1}
+                    email: {const: ''}
+              properties:
+                email: {type: string, maxLength: 254}
+                phone: {type: string, maxLength: 24}
+                plan_code: {enum: [standard, pro, ultra, business]}
+                personal_data_consent: {const: true}
+                feedback_consent: {type: boolean, default: false}
+                consent_version: {type: string}
+                website: {type: string, description: Скрытое антиспам-поле}
+      responses:
+        '202':
+          description: Единый ответ для новой заявки, дубликата и сработавшего антиспам-поля
+        '400': {$ref: '#/components/responses/AuthError'}
+        '403': {$ref: '#/components/responses/AuthError'}
+        '415': {$ref: '#/components/responses/AuthError'}
+        '429': {$ref: '#/components/responses/AuthError'}
+  /api/admin/demand:
+    get:
+      operationId: getDemandMetrics
+      summary: Сравнение охвата шагов в вариантах A и B для администратора платформы
+      security: [{SessionCookie: []}]
+      parameters:
+        - in: query
+          name: format
+          schema: {enum: [json, csv], default: json}
+      responses:
+        '200':
+          description: Фиксированный отчёт без контактов и идентификаторов
+          content:
+            text/csv:
+              schema: {type: string}
+            application/json:
+              schema:
+                type: object
+                required: [items, limit, offset]
+                properties:
+                  offset: {const: 0}
+                  limit: {const: 30}
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [variant, event, count, conversion_percent]
+                      properties:
+                        variant: {enum: [A, B, unattributed]}
+                        event: {enum: [landing_view, calc_used, plan_select, cta_click, preorder_submit, trial_start, subscribe, activate_bonus, pause, cancel]}
+                        count: {type: integer, minimum: 0}
+                        conversion_percent: {type: [number, 'null'], minimum: 0, maximum: 100}
+        '400': {$ref: '#/components/responses/AuthError'}
+        '401': {$ref: '#/components/responses/AuthError'}
+        '403': {$ref: '#/components/responses/AuthError'}
+        '429': {$ref: '#/components/responses/AuthError'}
+  /api/demand/calc/catalog:
+    get:
+      operationId: getPublicCalculationCatalog
+      summary: Публичный каталог демонстрационных цен услуг для лендинга
+      security: []
+      responses:
+        '200': {$ref: '#/paths/~1api~1calc~1catalog/get/responses/200'}
+        '429': {$ref: '#/components/responses/AuthError'}
+  /api/demand/calc:
+    post:
+      operationId: calculatePublicSavings
+      summary: Сравнить тарифы без регистрации
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody: {$ref: '#/paths/~1api~1calc/post/requestBody'}
+      responses:
+        '200': {$ref: '#/paths/~1api~1calc/post/responses/200'}
+        '400': {$ref: '#/components/responses/AuthError'}
+        '403': {$ref: '#/components/responses/AuthError'}
+        '415': {$ref: '#/components/responses/AuthError'}
+        '429': {$ref: '#/components/responses/AuthError'}
   /api/calc/catalog:
     get:
       operationId: getCalculationCatalog

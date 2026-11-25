@@ -64,3 +64,20 @@ func TestLimitAuthAttempts(t *testing.T) {
 		t.Fatal("IP limit did not block request")
 	}
 }
+
+func TestOptionalSession(t *testing.T) {
+	router := newAuthHandler(nil, &Sessions{})
+	for _, test := range []struct {
+		path   string
+		status int
+	}{
+		{"/session", http.StatusUnauthorized},
+		{"/session?optional=true", http.StatusOK},
+	} {
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, test.path, nil))
+		if response.Code != test.status || test.status == http.StatusOK && strings.TrimSpace(response.Body.String()) != "null" {
+			t.Fatalf("%s returned %d %s", test.path, response.Code, response.Body)
+		}
+	}
+}

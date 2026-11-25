@@ -115,12 +115,12 @@ type Page struct {
 const bonusDetails = `b.details || pb.params_json || jsonb_build_object(
 	'monthly_limit',pb.monthly_count_limit,'percent',pb.discount_percent,'extra_days',pb.extra_days,'monthly_cap_minor',pb.monthly_cap_kopecks)`
 
-const plansQuery = `SELECT jsonb_build_object('id',p.id,'code',p.code,'name',p.name,'price_minor',p.price_kopecks,'currency','RUB','period',p.billing_period,'is_assumption',p.is_assumption,
+const plansQuery = `SELECT jsonb_build_object('id',p.id,'code',p.code,'name',p.name,'price_minor',p.price_kopecks,'currency','RUB','period',p.billing_period,'seats_included',p.seats_included,'extra_seat_price_minor',p.extra_seat_price_kopecks,'is_assumption',p.is_assumption,
 	'terms_version','` + Terms + `','cancellation','Один запрос отменяет продление; доступ до конца оплаченного периода.',
 	'trial_days',coalesce(p.trial_days,c.trial_days),'pause_max_days',c.pause_days,'pause_window_months',c.pause_window_months,'bonuses',
 	coalesce((SELECT jsonb_agg(jsonb_build_object('id',b.id,'code',b.code,'name',b.name,'details',` + bonusDetails + `,'exclusions',b.exclusions,'is_assumption',b.is_assumption) ORDER BY b.id)
 	FROM plan_bonuses pb JOIN bonuses b ON b.id=pb.bonus_id WHERE pb.plan_id=p.id),'[]'::jsonb))
-	FROM plans p CROSS JOIN subscription_policy c WHERE p.is_active AND p.audience='b2c' AND p.billing_period='month' AND p.code IN ('standard','pro','ultra') ORDER BY p.price_kopecks,p.id LIMIT $1 OFFSET $2`
+	FROM plans p CROSS JOIN subscription_policy c WHERE p.is_active AND p.billing_period='month' AND ((p.audience='b2c' AND p.code IN ('standard','pro','ultra')) OR ($3 AND p.audience='b2b' AND p.code='business')) ORDER BY p.price_kopecks,p.id LIMIT $1 OFFSET $2`
 const paymentsQuery = `SELECT jsonb_build_object('id',id,'subscription_id',subscription_id,'amount_minor',amount_kopecks,'price_minor_snapshot',price_minor_snapshot,'currency',currency,'status',status,'kind',kind,'decline_code',decline_code,'attempts',attempts,'created_at',created_at)
 	FROM payments_mock WHERE user_id=$3 ORDER BY id DESC LIMIT $1 OFFSET $2`
 const usageQuery = `SELECT jsonb_build_object('id',u.id,'bonus_id',a.bonus_id,'quantity',u.quantity,'saved_minor',u.saved_kopecks,'occurred_at',u.occurred_at) FROM usage_history u JOIN bonus_activations a ON a.id=u.activation_id JOIN subscriptions s ON s.id=a.subscription_id
@@ -149,6 +149,8 @@ func (s *Service) List(ctx context.Context, user int64, kind string, page Page) 
 	case "bonuses":
 		query = benefitsQuery
 		args = append(args, user, s.Now().UTC())
+	default:
+		args = append(args, kind == "public_plans")
 	}
 	rows, err := s.Pool.Query(ctx, query, args...)
 	if err != nil {

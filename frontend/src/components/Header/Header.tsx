@@ -28,6 +28,7 @@ export default function Header() {
       <div className="app-header__controls">
         <nav className="app-header__nav" aria-label="Основная навигация">
           {links.map((link) => <NavLink key={link.to} to={link.to} end={link.end}>{link.label}</NavLink>)}
+          {session.data?.role === "platform_admin" && <NavLink to="/admin/demand">Метрики</NavLink>}
         </nav>
         <div className="app-header__action">
           {!session.isPending && session.data

@@ -1,0 +1,39 @@
+import { AuthError, getCsrf } from './auth'
+import { readJson } from './http'
+
+const base = '/api'
+
+export interface PlanBonus { id: number; code: string; name: string; details: { monthly_limit: number; percent?: number; extra_days?: number }; exclusions: string; is_assumption: boolean }
+export interface Plan { id: number; code: string; name: string; price_minor: number; terms_version: string; cancellation: string; trial_days: number; pause_max_days: number; pause_window_months: number; is_assumption: boolean; bonuses: PlanBonus[] }
+export interface Subscription { id: number; status: 'trial' | 'active' | 'paused' | 'cancelled' | 'expired' | 'pending'; access_until: string | null; pause_until: string | null; price_minor_snapshot: number; available_actions: Array<'pause' | 'resume' | 'cancel'> }
+export interface Benefit { id: number; code: string; name: string; exclusions: string; is_assumption: boolean; active: boolean; available: boolean; limit: number; remaining: number; reset_at: string | null }
+export interface Usage { id: number; bonus_id: number; quantity: number; saved_minor: number; occurred_at: string | null }
+export interface Payment { id: number; amount_minor: number; status: 'success' | 'fail' | 'pending'; decline_code: string | null; created_at: string | null }
+export interface Page<T> { items: T[]; limit: number; offset: number }
+
+async function request<T>(path: string, init?: RequestInit, optional?: false): Promise<T>
+async function request<T>(path: string, init: RequestInit | undefined, optional: true): Promise<T | null>
+async function request<T>(path: string, init?: RequestInit, optional = false): Promise<T | null> {
+  const response = await fetch(`${base}${path}`, { credentials: 'same-origin', ...init })
+  if (optional && response.status === 404) return null
+  if (!response.ok) throw new AuthError(response.status)
+  return readJson<T>(response)
+}
+
+async function mutate<T>(path: string, body?: object, idempotencyKey?: string): Promise<T> {
+  const { token } = await getCsrf()
+  return request<T>(path, {
+    method: 'POST',
+    headers: { 'X-CSRF-Token': token, ...(body ? { 'Content-Type': 'application/json' } : {}), ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  }) as Promise<T>
+}
+
+export const loadPlans = (signal: AbortSignal) => request<Page<Plan>>('/plans', { signal })
+export const loadSubscription = (signal: AbortSignal) => request<Subscription>('/subscription', { signal }, true)
+export const loadBenefits = (signal: AbortSignal) => request<Page<Benefit>>('/bonuses', { signal })
+export const loadUsage = (signal: AbortSignal) => request<Page<Usage>>('/usage', { signal })
+export const loadPayments = (signal: AbortSignal) => request<Page<Payment>>('/subscription/payments', { signal })
+export const createSubscription = (plan: Plan, trial: boolean, idempotencyKey: string) => mutate<Subscription>('/subscription', { plan_code: plan.code, payment_token: 'tok_success', trial, terms_accepted: true, terms_version: plan.terms_version, confirmed_price_minor: plan.price_minor }, idempotencyKey)
+export const changeSubscription = (action: 'pause' | 'resume' | 'cancel', days?: number) => mutate<Subscription>(`/subscription/${action}`, action === 'pause' ? { days } : undefined)
+export const activateBenefit = (id: number) => mutate<{ bonus_id: number; active: boolean; reset_at: string | null }>(`/bonuses/${id}/activate`)

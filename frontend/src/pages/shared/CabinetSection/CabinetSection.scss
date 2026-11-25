@@ -6,3 +6,15 @@
   &__notice p { margin-top: 8px; }
   &__notice .btn { margin-top: 16px; }
 }
+
+.cabinet-data {
+  display: grid;
+  gap: 16px;
+  margin-top: 32px;
+
+  &__card { padding: 24px; background: var(--TWhite); border: 1px solid var(--TSand); border-radius: 4px; }
+  &__card p + p { margin-top: 8px; }
+  &__list { display: grid; gap: 12px; }
+  &__actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+  &__error { color: var(--TRed); }
+}

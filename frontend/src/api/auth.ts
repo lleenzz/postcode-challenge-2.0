@@ -31,10 +31,10 @@ interface CsrfResponse {
     consentVersion: string;
 }
 
-async function csrf(): Promise<CsrfResponse> {
+export async function getCsrf(): Promise<CsrfResponse> {
     const response = await fetch(base + "/csrf", {credentials: "same-origin"});
     if (!response.ok) throw new AuthError(response.status);
-    return await response.json() as CsrfResponse;
+    return readJson<CsrfResponse>(response);
 }
 
 async function post(path: string, token: string, body?: object) {
@@ -48,17 +48,17 @@ async function post(path: string, token: string, body?: object) {
 }
 
 export async function register(input: Credentials & {personalDataConsent: boolean}) {
-    const {token, consentVersion} = await csrf();
+    const {token, consentVersion} = await getCsrf();
     await post("/register", token, {...input, consentVersion});
 }
 
 export async function login(input: Credentials) {
-    const {token} = await csrf();
+    const {token} = await getCsrf();
     await post("/login", token, input);
 }
 
 export async function logout() {
-    const {token} = await csrf();
+    const {token} = await getCsrf();
     await post("/logout", token);
 }
 
@@ -66,5 +66,7 @@ export async function loadSession(signal: AbortSignal): Promise<AuthSession | nu
     const response = await fetch(base + "/session", {signal, credentials: "same-origin"});
     if (response.status === 401) return null;
     if (!response.ok) throw new AuthError(response.status);
-    return await response.json() as AuthSession;
+    return readJson<AuthSession>(response);
 }
+import { readJson } from './http';
+

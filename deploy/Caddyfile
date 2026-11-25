@@ -14,7 +14,7 @@ https://localhost:8443 {
 		Permissions-Policy "camera=(), microphone=(), geolocation=()"
 	}
 
-	@api path /healthz /readyz /api/auth/* /api/companies/*
+	@api path /healthz /readyz /api/*
 	handle @api {
 		reverse_proxy backend:8080
 	}

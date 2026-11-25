@@ -22,3 +22,31 @@ test:backend-unit:
   image: golang:1.26.11
   script:
     - make test
+
+
+test:subscription-postgres:
+  stage: test
+  image: golang:1.26.11
+  services:
+    - name: postgres:16.14-alpine3.23
+      alias: database
+  variables:
+    POSTGRES_DB: stage2_test
+    POSTGRES_USER: stage2_test
+    POSTGRES_PASSWORD: isolated-ci-fixture
+    PGHOST: database
+    PGDATABASE: stage2_test
+    PGUSER: stage2_test
+    PGPASSWORD: isolated-ci-fixture
+    PGSSLMODE: disable
+    DEMO_PASSWORD: isolated-demo-fixture
+    AUTH_TEST_DATABASE_URL: sslmode=disable
+  script:
+    - cd backend
+    - go run ./cmd/api migrate
+    - go run ./cmd/api migrate-down
+    - go run ./cmd/api migrate
+    - go run ./cmd/api seed
+    - go run ./cmd/api seed
+    - cd ..
+    - make test-stage2

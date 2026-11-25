@@ -35,7 +35,11 @@ services:
     image: postpremium-backend:local
     build: ./backend
     command: ["migrate"]
-    environment: *db-env
+    environment:
+      <<: *db-env
+      PROVISION_API_ROLE: "1"
+    volumes:
+      - runtime-auth:/var/lib/postpremium-auth
     depends_on:
       postgres:
         condition: service_healthy
@@ -46,7 +50,14 @@ services:
     <<: *hardening
     image: postpremium-backend:local
     build: ./backend
-    environment: *db-env
+    environment:
+      PGHOST: postgres
+      PGDATABASE: ${POSTGRES_DB:-postpremium}
+      PGUSER: postpremium_api
+      PGSSLMODE: disable
+      USE_RUNTIME_PASSWORD: "1"
+    volumes:
+      - runtime-auth:/var/lib/postpremium-auth:ro
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -94,3 +105,4 @@ networks:
 
 volumes:
   postgres-data:
+  runtime-auth:

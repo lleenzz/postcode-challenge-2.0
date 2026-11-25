@@ -15,3 +15,10 @@ migrate:
 
 seed:
 	docker compose run --rm --build -e DEMO_PASSWORD migrate seed
+
+
+.PHONY: test-stage2
+test-stage2:
+	@test -n "$(AUTH_TEST_DATABASE_URL)"
+	cd backend && go test -race -coverpkg=./internal/subscription,./internal/bonus,./internal/payment -coverprofile=stage2.cover ./internal/subscription ./internal/bonus ./internal/payment
+	cd backend && go tool cover -func=stage2.cover | awk '/^total:/ {print; found=1; if ($$3+0 < 70) exit 1} END {if (!found) exit 1}'

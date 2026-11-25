@@ -3,7 +3,7 @@ import { readJson } from './http'
 
 const base = '/api'
 
-export interface BonusDetails { monthly_limit: number | null; percent: number | null; extra_days: number | null; monthly_cap_minor: number | null; pending_terms?: string[] }
+export interface BonusDetails { monthly_limit: number | null; percent: number | null; extra_days: number | null; monthly_cap_minor: number | null; pending_terms?: string[]; free_calls?: number; discount_after_free_calls?: number }
 export interface PlanBonus { id: number; code: string; name: string; details: BonusDetails; exclusions: string; is_assumption: boolean }
 export interface Plan { id: number; code: string; name: string; price_minor: number; terms_version: string; cancellation: string; trial_days: number; pause_max_days: number; pause_window_months: number; is_assumption: boolean; bonuses: PlanBonus[] }
 export interface Subscription { id: number; plan_code: string; status: 'trial' | 'active' | 'paused' | 'cancelled' | 'expired' | 'pending'; access_until: string | null; pause_until: string | null; price_minor_snapshot: number; available_actions: Array<'pause' | 'resume' | 'cancel'> }

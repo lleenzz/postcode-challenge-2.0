@@ -21,7 +21,8 @@ export default function Benefits() {
           <article className="cabinet-data__card" key={benefit.id}>
             <h3>{benefit.name}</h3>
             {benefit.details.pending_terms?.length ? <p>Условия уточняются.</p> : <p>{benefit.exclusions}</p>}
-            {benefit.details.percent != null && <p>Размер льготы {benefit.details.percent}%.</p>}
+            {benefit.details.free_calls != null && <p>Первые {benefit.details.free_calls} вызова бесплатно, затем скидка {benefit.details.discount_after_free_calls}% в пределах денежного потолка.</p>}
+            {benefit.details.free_calls == null && benefit.details.percent != null && <p>Размер льготы {benefit.details.percent}%.</p>}
             {benefit.details.extra_days != null && <p>Дополнительное хранение {benefit.details.extra_days} дн.</p>}
             {benefit.limit != null && <p>Осталось {benefit.remaining} из {benefit.limit} за период.</p>}
             {benefit.remaining_cap_minor != null && <p>Остаток денежного лимита {money(benefit.remaining_cap_minor)}.</p>}

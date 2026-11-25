@@ -315,25 +315,25 @@ func TestDemoLineupCatalog(t *testing.T) {
 	}
 
 	var proCap, ultraCount, inheritedCopies int64
-	var ultraPending bool
+	var ultraCap, pendingTerms int64
 	err = f.db.QueryRow(ctx, `
 		SELECT
 		    max(pb.monthly_cap_kopecks) FILTER (WHERE p.code = 'pro' AND b.code = 'shipping_discount'),
 		    max(pb.monthly_count_limit) FILTER (WHERE p.code = 'ultra' AND b.code = 'packaging_discount'),
 		    count(*) FILTER (WHERE b.code = 'gosuslugi_copies' AND pb.monthly_count_limit = 5),
-		    bool_or(pb.monthly_cap_kopecks IS NULL AND pb.params_json ? 'pending_terms')
-		        FILTER (WHERE p.code = 'ultra' AND b.code = 'packaging_discount')
+		    max(pb.monthly_cap_kopecks) FILTER (WHERE p.code = 'ultra' AND b.code = 'packaging_discount'),
+		    count(*) FILTER (WHERE pb.params_json ? 'pending_terms')
 		FROM plan_bonuses pb
 		JOIN plans p ON p.id = pb.plan_id
 		JOIN bonuses b ON b.id = pb.bonus_id
 		WHERE p.code IN ('standard', 'pro', 'ultra') AND b.is_assumption`).Scan(
-		&proCap, &ultraCount, &inheritedCopies, &ultraPending,
+		&proCap, &ultraCount, &inheritedCopies, &ultraCap, &pendingTerms,
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if proCap != 15000 || ultraCount != 10 || inheritedCopies != 3 || !ultraPending {
-		t.Fatalf("unexpected catalog limits: cap=%d packaging=%d copies=%d pending=%v", proCap, ultraCount, inheritedCopies, ultraPending)
+	if proCap != 15000 || ultraCount != 10 || inheritedCopies != 3 || ultraCap != 100000 || pendingTerms != 0 {
+		t.Fatalf("unexpected catalog limits: cap=%d packaging=%d copies=%d packagingCap=%d pending=%d", proCap, ultraCount, inheritedCopies, ultraCap, pendingTerms)
 	}
 }
 
@@ -485,4 +485,32 @@ func TestPlanChangePaymentFailurePostgres(t *testing.T) {
 	if got["plan_code"] != "standard" || got["price_minor_snapshot"] != float64(f.price) {
 		t.Fatal(got)
 	}
+}
+
+func TestUltraCourierPostgres(t *testing.T) {
+	f := setup(t)
+	purchase := f.purchase("tok_success", false)
+	price := int64(39900)
+	purchase.Plan, purchase.Price = "ultra", &price
+	f.want("POST", "/subscription", "start", purchase, 201)
+	var id int64
+	if err := f.db.QueryRow(t.Context(), "SELECT id FROM bonuses WHERE code='courier_discount'").Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	path := "/bonuses/" + strconv.FormatInt(id, 10)
+	f.want("POST", path+"/activate", "", nil, 200)
+	f.want("POST", path+"/use", "batch", map[string]int{"quantity": 2, "subtotal_minor": 60000}, 400)
+	for i, want := range []int{60000, 60000, 60000, 18000} {
+		body := map[string]int{"quantity": 1, "subtotal_minor": 60000}
+		got := f.want("POST", path+"/use", "call-"+strconv.Itoa(i), body, 200)
+		if got["saved_minor"] != float64(want) {
+			t.Fatal(got)
+		}
+	}
+	overCap := map[string]int{"quantity": 1, "subtotal_minor": 400000}
+	got := f.want("POST", path+"/use", "last-call", overCap, 200)
+	if got["saved_minor"] != float64(102000) || got["remaining_cap_minor"] != float64(0) {
+		t.Fatal(got)
+	}
+	f.want("POST", path+"/use", "over-cap", overCap, 409)
 }

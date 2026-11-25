@@ -19,7 +19,8 @@ function PlanTerms({ plan }: { plan: Plan }) {
         {plan.bonuses.map(({ id, code, name, details, exclusions }) => (
           <li key={id}>
             {name}
-            {details.percent != null && ` · ${details.percent}%`}
+            {details.free_calls != null && ` · первые ${details.free_calls} бесплатно, затем скидка ${details.discount_after_free_calls}%`}
+            {details.free_calls == null && details.percent != null && ` · ${details.percent}%`}
             {details.monthly_limit != null && ` · до ${details.monthly_limit} за период`}
             {details.extra_days != null && ` · +${details.extra_days} дн.`}
             {details.monthly_cap_minor != null && ` · до ${money(details.monthly_cap_minor)} за период`}

@@ -67,7 +67,7 @@ const Register: React.FC = () => {
                         error={isSubmitted && !validPassword}
                         onChange={(event) => setPassword(event.target.value)}
                     />
-                    <span className="authorization-form-hint">Используйте от 12 символов. Максимум 256 байт.</span>
+                    <span className="authorization-form-hint">Пароль должен содержать не менее 12 символов</span>
                 </div>
                 <Input
                     label="Подтвердите пароль"

@@ -73,7 +73,7 @@ const Dropdown: React.FC<DropdownProps> = ({
         }
     };
 
-    const handleTriggerKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const handleTriggerKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
         if (disabled || (event.key !== 'Enter' && event.key !== ' ')) return;
 
         event.preventDefault();
@@ -110,14 +110,14 @@ const Dropdown: React.FC<DropdownProps> = ({
                 ${className}
             `}
         >
-            <div
+            <button
+                type="button"
                 className="base-dropdown"
                 onClick={toggleDropdown}
                 onKeyDown={handleTriggerKeyDown}
-                role="button"
-                tabIndex={disabled ? -1 : 0}
+                disabled={disabled}
                 aria-expanded={isOpen}
-                aria-disabled={disabled}
+                aria-haspopup="listbox"
             >
                 {trigger ? (
                     <div className="dropdown-trigger">
@@ -136,7 +136,7 @@ const Dropdown: React.FC<DropdownProps> = ({
                 ) : (
                     placeholder
                 )}
-            </div>
+            </button>
 
             {!trigger && (
                 <ChevronDownIcon
@@ -148,7 +148,7 @@ const Dropdown: React.FC<DropdownProps> = ({
             )}
 
             {isOpen && (
-                <div className="dropdown-list">
+                <div className="dropdown-list" role="listbox">
                     {topContent && (
                         <div
                             className="dropdown-top-content"
@@ -162,9 +162,12 @@ const Dropdown: React.FC<DropdownProps> = ({
                         const isActive = opt.value === selectedValue;
 
                         return (
-                            <div
+                            <button
+                                type="button"
                                 key={opt.value}
                                 onClick={() => handleOptionClick(opt.value)}
+                                role="option"
+                                aria-selected={isActive}
                                 className={`
                                     dropdown-item
                                     ${isActive ? 'active' : ''}
@@ -181,7 +184,7 @@ const Dropdown: React.FC<DropdownProps> = ({
                                 </div>
 
                                 <span className="item-dot"></span>
-                            </div>
+                            </button>
                         );
                     })}
                 </div>

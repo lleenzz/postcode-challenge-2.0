@@ -51,11 +51,11 @@ const colors = [
   ['--TWhite', '#FFFFFF'],
   ['--TBlack', '#252630'],
   ['--TBlue', '#1A34E8'],
-  ['--TOrange', '#FF5500'],
-  ['--TGreen', '#89AD4F'],
-  ['--TPurple', '#9531A1'],
+  ['--TGreen', '#39834E'],
   ['--TRed', '#E21119'],
-  ['--TGray', '#F7F7F7'],
+  ['--TGray', '#F5F6FA'],
+  ['--TSand', '#E8D5B5'],
+  ['--TCream', '#FAF5EB'],
 ] as const
 
 const dropdownOptions = [
@@ -143,7 +143,7 @@ function UIShowcase() {
           </div>
         </Section>
 
-        <Section title="Типографика" description="Montserrat и глобальная шкала заголовков">
+        <Section title="Типографика" description="Golos Text и глобальная шкала заголовков">
           <div className="typography-sample">
             <h1>Заголовок H1</h1>
             <h2>Заголовок H2</h2>

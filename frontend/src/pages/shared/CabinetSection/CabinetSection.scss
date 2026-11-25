@@ -1,0 +1,8 @@
+.cabinet-section {
+  max-width: 760px;
+  &__description { margin-top: 24px; }
+  &__notice { margin-top: 32px; padding: 24px; background: var(--TWhite); border-left: 4px solid var(--TBlue); }
+  &__notice + &__notice { margin-top: 16px; }
+  &__notice p { margin-top: 8px; }
+  &__notice .btn { margin-top: 16px; }
+}

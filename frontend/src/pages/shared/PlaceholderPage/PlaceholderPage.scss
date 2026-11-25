@@ -1,0 +1,15 @@
+.placeholder-page {
+  min-height: 100vh;
+  background: var(--TCream);
+
+  &__content { min-height: calc(100vh - 72px); }
+  &__eyebrow { color: var(--TBlack); font-weight: 600; margin-bottom: 12px; }
+  &__eyebrow--personal { display: inline-flex; width: fit-content; padding: 4px 8px; color: var(--TBlack); background: var(--TGray); border-radius: 4px; }
+  &__description { max-width: 680px; margin-top: 24px; }
+  &__notice { max-width: 680px; margin-top: 32px; padding: 24px; background: var(--TWhite); border-left: 4px solid var(--TBlue); }
+  &__actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
+
+  @media (max-width: 600px) {
+    &__content { min-height: calc(100vh - 130px); }
+  }
+}

@@ -11,7 +11,7 @@ export default function ProtectedRoute({ children }: ProtectedRouteProps) {
 
   if (session.isPending) return <main className="container-page" role="status">Проверяем сессию…</main>
   if (session.isError) return <main className="container-page" role="alert">Не удалось проверить сессию. Обновите страницу и попробуйте снова.</main>
-  if (!session.data) return <Navigate to="/auth/login" replace state={{ from: location }} />
+  if (!session.data) return <Navigate to={location.pathname === "/admin/demand" ? "/auth/login?return=metrics" : "/auth/login"} replace state={{ from: location }} />
 
   return <>{children}</>
 }

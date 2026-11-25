@@ -26,6 +26,9 @@ func TestCalculatorPostgres(t *testing.T) {
 		status                      int
 	}{
 		{"anonymous", http.MethodGet, "/calc/catalog", "", false, nil, 401},
+		{"public catalog", http.MethodGet, "/demand/calc/catalog", "", false, nil, 200},
+		{"public calculation", http.MethodPost, "/demand/calc", "", true, body, 200},
+		{"public calculation without csrf", http.MethodPost, "/demand/calc", "", false, body, 403},
 		{"no csrf", http.MethodPost, "/calc", f.session, false, body, 403},
 		{"invalid quantity", http.MethodPost, "/calc", f.session, true, map[string]any{"audience": "b2c", "quantities": map[string]int{"shipping_discount": -1}}, 400},
 		{"customer economics", http.MethodGet, "/admin/economics", f.session, false, nil, 403},

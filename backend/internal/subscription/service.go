@@ -17,10 +17,11 @@ import (
 const Terms = "lineup-v2"
 
 type Service struct {
-	Pool    *pgxpool.Pool
-	Now     func() time.Time
-	Gateway func(int) payment.PaymentGateway
-	Events  func(context.Context, pgx.Tx, int64, string) error
+	Pool      *pgxpool.Pool
+	Now       func() time.Time
+	Gateway   func(int) payment.PaymentGateway
+	Attribute func(context.Context, pgx.Tx, int64) error
+	Events    func(context.Context, pgx.Tx, int64, string) error
 }
 
 func New(pool *pgxpool.Pool) *Service {
@@ -140,6 +141,10 @@ func (s *Service) transition(ctx context.Context, tx pgx.Tx, user int64, sub *su
 	switch reason {
 	case "subscribe", "trial_start", "pause", "cancel":
 		return s.Events(ctx, tx, user, reason)
+	case "renew":
+		if from == "trial" {
+			return s.Events(ctx, tx, user, "subscribe")
+		}
 	}
 	return nil
 }
@@ -230,6 +235,11 @@ func (s *Service) Create(ctx context.Context, user int64, key string, p Purchase
 			}
 			result = reply(http.StatusCreated, sub.view())
 		case "pending":
+			if s.Attribute != nil {
+				if err := s.Attribute(ctx, tx, user); err != nil {
+					return Result{}, err
+				}
+			}
 			sub.Pending = true
 			if _, err = tx.Exec(ctx, "UPDATE subscriptions SET awaiting_payment=true WHERE id=$1 AND user_id=$2", sub.ID, user); err != nil {
 				return Result{}, err

@@ -9,10 +9,12 @@ import (
 	"mime"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"postcode-challenge/backend/internal/auth"
+	"postcode-challenge/backend/internal/demand"
 )
 
 //go:embed catalog.json
@@ -23,49 +25,62 @@ func Routes(r chi.Router, pool *pgxpool.Pool) error {
 	if err := json.Unmarshal(catalogData, &catalog); err != nil {
 		return err
 	}
+	catalogHandler := func(w http.ResponseWriter, _ *http.Request) {
+		write(w, 200, map[string]any{"items": catalog, "limit": len(catalog), "offset": 0})
+	}
+	calculation := func(w http.ResponseWriter, r *http.Request) {
+		var input struct {
+			Audience   string          `json:"audience"`
+			Quantities map[string]*int `json:"quantities"`
+			Seats      int             `json:"seats"`
+		}
+		media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		if media != "application/json" {
+			fail(w, 415, "invalid_content_type", "Expected JSON request")
+			return
+		}
+		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+		decoder.DisallowUnknownFields()
+		if decoder.Decode(&input) != nil || decoder.Decode(new(any)) != io.EOF || input.Quantities == nil ||
+			(input.Audience != "b2c" && input.Audience != "b2b") || input.Seats < 0 || input.Seats > MaxQuantity ||
+			(input.Audience == "b2c" && input.Seats != 0) {
+			fail(w, 400, "invalid_request", "Invalid calculation request")
+			return
+		}
+		quantities := make(map[string]int, len(input.Quantities))
+		for code, quantity := range input.Quantities {
+			valid := false
+			for _, service := range catalog {
+				valid = valid || (service.Code == code && (service.Audience == "" || service.Audience == input.Audience))
+			}
+			if !valid || quantity == nil || *quantity < 0 || *quantity > MaxQuantity {
+				fail(w, 400, "invalid_request", "Invalid service or quantity")
+				return
+			}
+			quantities[code] = *quantity
+		}
+		plans, err := loadPlans(r.Context(), pool, input.Audience)
+		if err != nil {
+			fail(w, 500, "internal_error", "Could not load plans")
+			return
+		}
+		for _, quantity := range quantities {
+			if quantity > 0 {
+				demand.RecordCalculation(r.Context(), pool, r)
+				break
+			}
+		}
+		write(w, 200, Calculate(catalog, plans, quantities, input.Seats))
+	}
 	r.Group(func(r chi.Router) {
 		r.Use(auth.RequireRoles(pool, "customer", "company_admin", "company_user", "platform_admin"))
-		r.Get("/calc/catalog", func(w http.ResponseWriter, _ *http.Request) {
-			write(w, 200, map[string]any{"items": catalog, "limit": len(catalog), "offset": 0})
-		})
-		r.Post("/calc", func(w http.ResponseWriter, r *http.Request) {
-			var input struct {
-				Audience   string          `json:"audience"`
-				Quantities map[string]*int `json:"quantities"`
-				Seats      int             `json:"seats"`
-			}
-			media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
-			if media != "application/json" {
-				fail(w, 415, "invalid_content_type", "Expected JSON request")
-				return
-			}
-			decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
-			decoder.DisallowUnknownFields()
-			if decoder.Decode(&input) != nil || decoder.Decode(new(any)) != io.EOF || input.Quantities == nil ||
-				(input.Audience != "b2c" && input.Audience != "b2b") || input.Seats < 0 || input.Seats > MaxQuantity ||
-				(input.Audience == "b2c" && input.Seats != 0) {
-				fail(w, 400, "invalid_request", "Invalid calculation request")
-				return
-			}
-			quantities := make(map[string]int, len(input.Quantities))
-			for code, quantity := range input.Quantities {
-				valid := false
-				for _, service := range catalog {
-					valid = valid || (service.Code == code && (service.Audience == "" || service.Audience == input.Audience))
-				}
-				if !valid || quantity == nil || *quantity < 0 || *quantity > MaxQuantity {
-					fail(w, 400, "invalid_request", "Invalid service or quantity")
-					return
-				}
-				quantities[code] = *quantity
-			}
-			plans, err := loadPlans(r.Context(), pool, input.Audience)
-			if err != nil {
-				fail(w, 500, "internal_error", "Could not load plans")
-				return
-			}
-			write(w, 200, Calculate(catalog, plans, quantities, input.Seats))
-		})
+		r.Get("/calc/catalog", catalogHandler)
+		r.Post("/calc", calculation)
+	})
+	r.Group(func(r chi.Router) {
+		r.Use(auth.LimitPublic(120, time.Minute))
+		r.Get("/demand/calc/catalog", catalogHandler)
+		r.With(auth.ProtectMutation).Post("/demand/calc", calculation)
 	})
 	r.With(auth.RequireRoles(pool, "platform_admin")).Get("/admin/economics", economicsHandler(pool))
 	return nil

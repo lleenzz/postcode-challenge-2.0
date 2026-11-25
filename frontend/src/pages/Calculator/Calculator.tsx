@@ -42,10 +42,10 @@ async function request<T>(path: string, init: RequestInit) {
   return readJson<T>(response)
 }
 
-function Result({ plan, recommended }: { plan: Estimate; recommended: boolean }) {
+function Result({ plan, recommended, onSelect }: { plan: Estimate; recommended: boolean; onSelect?: (plan: string) => void }) {
   return (
     <article className="calculator__result">
-      <h2>{plan.name}{recommended && ' · Рекомендуем'}</h2>
+      <h3>{plan.name}{recommended && ' · Рекомендуем'}</h3>
       <p><strong>{money(plan.net_minor)} в месяц</strong> после оплаты подписки</p>
       <p>Бонусы {money(plan.total_minor)} · Подписка {money(plan.price_minor)}{plan.is_assumption && ' · Допущение'}</p>
       <p>{plan.payback_months === null ? 'При текущем объёме подписка не окупается.' : `Окупаемость при равномерном использовании: ${(plan.payback_months * 30).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} дн.`}</p>
@@ -61,45 +61,53 @@ function Result({ plan, recommended }: { plan: Estimate; recommended: boolean })
           </li>
         ))}</ul>
       </details>
-      {plan.code === 'business'
+      {onSelect ? <a className="calculator__link" href="#preorder" onClick={() => onSelect(plan.code)}>Выбрать {plan.name}</a>
+        : plan.code === 'business'
         ? <p>Подключение Бизнеса появится в корпоративном кабинете.</p>
         : <Link className="calculator__link" to={`/profile/subscription?plan=${plan.code}`}>Подключить {plan.name}</Link>}
     </article>
   )
 }
 
-export default function Calculator() {
+export default function Calculator({ embedded = false, ready = true, onSelect }: {
+  embedded?: boolean
+  ready?: boolean
+  onSelect?: (plan: string) => void
+}) {
+  const path = embedded ? '/demand/calc' : '/calc'
+  const Container = embedded ? 'section' : 'main'
+  const Title = embedded ? 'h2' : 'h1'
   const [audience, setAudience] = useState('b2c')
   const [seats, setSeats] = useState(5)
   const [quantities, setQuantities] = useState<Record<string, number>>({})
   const deferred = useDeferredValue(quantities)
   const catalog = useQuery({
-    queryKey: ['calculator-catalog'],
-    queryFn: ({ signal }) => request<{ items: Service[] }>('/calc/catalog', { signal }),
+    queryKey: ['calculator-catalog', path],
+    queryFn: ({ signal }) => request<{ items: Service[] }>(`${path}/catalog`, { signal }),
     retry: false,
   })
   const services = catalog.data?.items.filter(service => !service.audience || service.audience === audience) ?? []
   const quote = useQuery({
-    queryKey: ['calculator-quote', audience, seats, deferred],
+    queryKey: ['calculator-quote', path, audience, seats, deferred],
     queryFn: async ({ signal }) => {
       const { token } = await getCsrf()
-      return request<Quote>('/calc', {
+      return request<Quote>(path, {
         method: 'POST',
         signal,
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token },
         body: JSON.stringify({ audience, seats: audience === 'b2b' ? seats : 0, quantities: Object.fromEntries(services.map(({ code }) => [code, deferred[code] ?? 0])) }),
       })
     },
-    enabled: Boolean(catalog.data?.items.length),
+    enabled: ready && Boolean(catalog.data?.items.length),
     retry: false,
   })
   const error = catalog.error ?? quote.error
 
   return (
     <>
-      <Header />
-      <main className="container calculator">
-        <h1>Калькулятор выгоды</h1>
+      {!embedded && <Header />}
+      <Container className={embedded ? "calculator calculator--embedded" : "container calculator"} aria-labelledby="calculator-title">
+        <Title id="calculator-title">Калькулятор выгоды</Title>
         <p>Укажите, сколько услуг вы используете в месяц, чтобы сравнить подписки.</p>
         {error instanceof AuthError && error.status === 401
           ? <p><Link to="/auth/login?return=calculator">Войдите, чтобы рассчитать выгоду</Link></p>
@@ -137,13 +145,13 @@ export default function Calculator() {
               <section aria-label="Результаты расчёта">
                 <p role="status">{quote.data.plans.length ? quote.data.explanation : 'Доступных тарифов сейчас нет.'}</p>
                 <div className="calculator__results">
-                  {quote.data.plans.map(plan => <Result key={plan.code} plan={plan} recommended={plan.code === quote.data.recommended_plan} />)}
+                  {quote.data.plans.map(plan => <Result key={plan.code} plan={plan} recommended={plan.code === quote.data.recommended_plan} onSelect={onSelect} />)}
                 </div>
               </section>
             )}
           </>
         )}
-      </main>
+      </Container>
     </>
   )
 }

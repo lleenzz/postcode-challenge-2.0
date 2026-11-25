@@ -50,3 +50,5 @@ test:subscription-postgres:
     - go run ./cmd/api seed
     - cd ..
     - make test-stage2
+    - cd backend
+    - go test -race ./internal/demand

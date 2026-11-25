@@ -31,7 +31,14 @@ interface CsrfResponse {
     consentVersion: string;
 }
 
-export async function getCsrf(): Promise<CsrfResponse> {
+let pendingCsrf: Promise<CsrfResponse> | undefined;
+
+export function getCsrf(): Promise<CsrfResponse> {
+    pendingCsrf ??= fetchCsrf().finally(() => { pendingCsrf = undefined; });
+    return pendingCsrf;
+}
+
+async function fetchCsrf(): Promise<CsrfResponse> {
     const response = await fetch(base + "/csrf", {credentials: "same-origin"});
     if (!response.ok) throw new AuthError(response.status);
     return readJson<CsrfResponse>(response);
@@ -63,10 +70,10 @@ export async function logout() {
 }
 
 export async function loadSession(signal: AbortSignal): Promise<AuthSession | null> {
-    const response = await fetch(base + "/session", {signal, credentials: "same-origin"});
+    const response = await fetch(base + "/session?optional=true", {signal, credentials: "same-origin"});
     if (response.status === 401) return null;
     if (!response.ok) throw new AuthError(response.status);
-    return readJson<AuthSession>(response);
+    return readJson<AuthSession | null>(response);
 }
 import { readJson } from './http';
 

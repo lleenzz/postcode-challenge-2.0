@@ -28,6 +28,10 @@ func Routes(r chi.Router, s *Service) {
 	})
 	r.Group(func(r chi.Router) {
 		r.Use(auth.RequireCustomer(s.Pool))
+		r.Get("/subscription/summary", func(w http.ResponseWriter, r *http.Request) {
+			result, err := s.summary(r.Context(), auth.CustomerID(r.Context()))
+			send(w, result, err)
+		})
 		for path, kind := range map[string]string{"/plans": "plans", "/bonuses": "bonuses", "/usage": "usage", "/subscription/payments": "payments"} {
 			r.Get(path, func(w http.ResponseWriter, r *http.Request) {
 				page, ok := pagination(r, kind)
@@ -39,6 +43,8 @@ func Routes(r chi.Router, s *Service) {
 				send(w, result, err)
 			})
 		}
+		r.Get("/usage/export", exportHistory(s, "usage"))
+		r.Get("/subscription/payments/export", exportHistory(s, "payments"))
 		r.Post("/subscription", func(w http.ResponseWriter, r *http.Request) {
 			key, ok := idempotency(w, r)
 			if !ok {
@@ -184,7 +190,7 @@ func pagination(r *http.Request, kind string) (Page, bool) {
 			}
 		case "from", "to":
 			t, err := time.Parse(time.RFC3339, v[0])
-			if err != nil || kind != "usage" {
+			if err != nil || (kind != "usage" && kind != "payments") {
 				return page, false
 			}
 			if k == "from" {
@@ -192,6 +198,16 @@ func pagination(r *http.Request, kind string) (Page, bool) {
 			} else {
 				page.To = &t
 			}
+		case "status":
+			if kind != "payments" || (v[0] != "success" && v[0] != "fail" && v[0] != "pending") {
+				return page, false
+			}
+			page.Status = v[0]
+		case "bonus_code":
+			if kind != "usage" || !validKey.MatchString(v[0]) {
+				return page, false
+			}
+			page.BonusCode = v[0]
 		default:
 			return page, false
 		}

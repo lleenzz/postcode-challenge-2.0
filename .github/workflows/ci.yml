@@ -65,6 +65,19 @@ jobs:
           AUTH_TEST_DATABASE_URL="$DATABASE_URL" go test -race ./internal/auth -run 'Postgres$'
           AUTH_TEST_DATABASE_URL="$DATABASE_URL" make -C .. test-stage2
           AUTH_TEST_DATABASE_URL="$DATABASE_URL" go test -race ./internal/demand
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --prefix frontend
+      - run: cd frontend && npx playwright install --with-deps chromium
+      - name: Test personal cabinet through UI
+        run: |
+          set -eu
+          trap 'docker compose down --volumes' EXIT
+          docker compose up --build -d --wait --wait-timeout 240
+          npm run test:e2e --prefix frontend
 
   security:
     needs: test

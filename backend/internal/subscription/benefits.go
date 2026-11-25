@@ -108,8 +108,9 @@ func (s *Service) Benefit(ctx context.Context, user, id int64, use bool, key str
 }
 
 type Page struct {
-	Limit, Offset int
-	From, To      *time.Time
+	Status, BonusCode string
+	Limit, Offset     int
+	From, To          *time.Time
 }
 
 const bonusDetails = `b.details || pb.params_json || jsonb_build_object(
@@ -122,9 +123,10 @@ const plansQuery = `SELECT jsonb_build_object('id',p.id,'code',p.code,'name',p.n
 	FROM plan_bonuses pb JOIN bonuses b ON b.id=pb.bonus_id WHERE pb.plan_id=p.id),'[]'::jsonb))
 	FROM plans p CROSS JOIN subscription_policy c WHERE p.is_active AND p.billing_period='month' AND ((p.audience='b2c' AND p.code IN ('standard','pro','ultra')) OR ($3 AND p.audience='b2b' AND p.code='business')) ORDER BY p.price_kopecks,p.id LIMIT $1 OFFSET $2`
 const paymentsQuery = `SELECT jsonb_build_object('id',id,'subscription_id',subscription_id,'amount_minor',amount_kopecks,'price_minor_snapshot',price_minor_snapshot,'currency',currency,'status',status,'kind',kind,'decline_code',decline_code,'attempts',attempts,'created_at',created_at)
-	FROM payments_mock WHERE user_id=$3 ORDER BY id DESC LIMIT $1 OFFSET $2`
-const usageQuery = `SELECT jsonb_build_object('id',u.id,'bonus_id',a.bonus_id,'quantity',u.quantity,'saved_minor',u.saved_kopecks,'occurred_at',u.occurred_at) FROM usage_history u JOIN bonus_activations a ON a.id=u.activation_id JOIN subscriptions s ON s.id=a.subscription_id
-	WHERE s.user_id=$3 AND ($4::timestamptz IS NULL OR u.occurred_at >= $4) AND ($5::timestamptz IS NULL OR u.occurred_at < $5) ORDER BY u.id DESC LIMIT $1 OFFSET $2`
+	FROM payments_mock WHERE user_id=$3 AND ($4::timestamptz IS NULL OR created_at >= $4)
+	AND ($5::timestamptz IS NULL OR created_at < $5) AND ($6::text = '' OR status=$6) ORDER BY id DESC LIMIT $1 OFFSET $2`
+const usageQuery = `SELECT jsonb_build_object('id',u.id,'bonus_id',a.bonus_id,'quantity',u.quantity,'saved_minor',u.saved_kopecks,'occurred_at',u.occurred_at) FROM usage_history u JOIN bonus_activations a ON a.id=u.activation_id JOIN subscriptions s ON s.id=a.subscription_id JOIN bonuses b ON b.id=a.bonus_id
+	WHERE s.user_id=$3 AND ($6::text = '' OR b.code=$6) AND ($4::timestamptz IS NULL OR u.occurred_at >= $4) AND ($5::timestamptz IS NULL OR u.occurred_at < $5) ORDER BY u.id DESC LIMIT $1 OFFSET $2`
 const benefitsQuery = `WITH current_sub AS (SELECT * FROM subscriptions WHERE user_id=$3 AND NOT awaiting_payment ORDER BY (status IN ('active','paused','trial')) DESC,current_period_end DESC NULLS LAST,id DESC LIMIT 1)
 	SELECT jsonb_build_object('id',b.id,'name',b.name,'code',b.code,'details',` + bonusDetails + `,'is_assumption',b.is_assumption,'exclusions',b.exclusions,'active',a.id IS NOT NULL,
 	'available',s.status IN ('trial','active','cancelled') AND s.current_period_end>$4 AND NOT (pb.params_json ? 'pending_terms'),'limit',pb.monthly_count_limit,
@@ -142,10 +144,10 @@ func (s *Service) List(ctx context.Context, user int64, kind string, page Page) 
 	switch kind {
 	case "payments":
 		query = paymentsQuery
-		args = append(args, user)
+		args = append(args, user, page.From, page.To, page.Status)
 	case "usage":
 		query = usageQuery
-		args = append(args, user, page.From, page.To)
+		args = append(args, user, page.From, page.To, page.BonusCode)
 	case "bonuses":
 		query = benefitsQuery
 		args = append(args, user, s.Now().UTC())

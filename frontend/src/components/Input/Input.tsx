@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useId, useState } from "react";
 import { IMaskInput } from "react-imask";
 import { EyeIcon } from "../../assets/icons/EyeIcon";
 import { EyeOffIcon } from "../../assets/icons/EyeOffIcon";
@@ -29,8 +29,12 @@ const Input: React.FC<InputProps> = ({
                                          onFocus,
                                          onBlur,
                                          disabled,
+                                         autoComplete,
+                                         id,
                                          ...props
                                      }) => {
+    const generatedId = useId();
+    const inputId = id ?? generatedId;
     const [isFocused, setIsFocused] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
 
@@ -58,7 +62,7 @@ const Input: React.FC<InputProps> = ({
     return (
         <div className={`input-container ${className}`}>
             {label && (
-                <label className="input-label">
+                <label className="input-label" htmlFor={inputId}>
                     {label}
                 </label>
             )}
@@ -77,7 +81,9 @@ const Input: React.FC<InputProps> = ({
                 {type === "tel" ? (
                     <IMaskInput
                         {...props}
+                        id={inputId}
                         disabled={disabled}
+                        autoComplete={autoComplete ?? "tel"}
                         className={`${commonClassName}${!isFocused && String(value || "").replace(/\D/g, "").length <= 1 ? " phone-placeholder" : ""}`}
                         mask="+{7} (000) 000-00-00"
                         value={value ? String(value) : ""}
@@ -101,6 +107,7 @@ const Input: React.FC<InputProps> = ({
                 ) : (
                     <input
                         {...props}
+                        id={inputId}
                         disabled={disabled}
                         className={commonClassName}
                         type={currentInputType}
@@ -108,7 +115,7 @@ const Input: React.FC<InputProps> = ({
                         onFocus={handleFocus}
                         onBlur={handleBlur}
                         onChange={onChange}
-                        autoComplete={isPasswordType ? "new-password" : "off"}
+                        autoComplete={autoComplete ?? (isPasswordType ? "new-password" : "off")}
                     />
                 )}
 
@@ -118,6 +125,8 @@ const Input: React.FC<InputProps> = ({
                         disabled={disabled}
                         className="input-icon password-toggle-btn"
                         onClick={() => setShowPassword(!showPassword)}
+                        aria-label={showPassword ? "Скрыть пароль" : "Показать пароль"}
+                        aria-pressed={showPassword}
                     >
                         {showPassword ? <EyeIcon /> : <EyeOffIcon />}
                     </button>

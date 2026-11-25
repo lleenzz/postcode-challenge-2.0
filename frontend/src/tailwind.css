@@ -4,6 +4,11 @@
 
 @theme inline {
   --color-post-blue: var(--TBlue);
+  --color-post-black: var(--TBlack);
+  --color-post-white: var(--TWhite);
+  --color-post-gray: var(--TGray);
   --color-post-cream: var(--TCream);
   --color-post-sand: var(--TSand);
+  --color-post-red: var(--TRed);
+  --color-post-green: var(--TGreen);
 }

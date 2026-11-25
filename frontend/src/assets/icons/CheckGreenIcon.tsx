@@ -3,7 +3,7 @@ import React from "react";
 export const CheckGreenIcon: React.FC<React.SVGProps<SVGSVGElement>> = (props) => {
     return (
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M21.2109 4.71094L8.25 17.6719L2.78906 12.2109L1.71094 13.2891L7.71094 19.2891L8.25 19.8047L8.78906 19.2891L22.2891 5.78906L21.2109 4.71094Z" fill="#89AD4F" stroke="#89AD4F" stroke-width="2"/>
+            <path d="M21.2109 4.71094L8.25 17.6719L2.78906 12.2109L1.71094 13.2891L7.71094 19.2891L8.25 19.8047L8.78906 19.2891L22.2891 5.78906L21.2109 4.71094Z" fill="var(--TGreen)" stroke="var(--TGreen)" stroke-width="2"/>
         </svg>
 
 

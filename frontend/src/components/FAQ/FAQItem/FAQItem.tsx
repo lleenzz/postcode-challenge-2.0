@@ -16,24 +16,18 @@ const FAQItem: React.FC<FAQItemProps> = ({ title, description }) => {
 
     return (
         <div className={`faq-item ${isOpen ? "is-open" : ""}`}>
-            <div
+            <button
+                type="button"
                 className="faq-item-header"
                 onClick={toggleOpen}
-                role="button"
-                tabIndex={0}
                 aria-expanded={isOpen}
             >
                 <h4 className="faq-item-title">{title}</h4>
 
-                <button
-                    type="button"
-                    className="faq-item-toggle"
-                    tabIndex={-1}
-                    aria-label={isOpen ? "Свернуть ответ" : "Развернуть ответ"}
-                >
+                <span className="faq-item-toggle" aria-hidden="true">
                     <FAQArrowIcon />
-                </button>
-            </div>
+                </span>
+            </button>
 
             <div className="faq-item-answer">
                 <div className="faq-item-answer-inner">

@@ -1,7 +1,7 @@
 import React, { useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AuthError, authErrorMessage, loadSession, login, logout } from "../../../api/auth";
+import { AuthError, authErrorMessage, loadSession, login } from "../../../api/auth";
 import Input from "../../../components/Input/Input";
 import Button from "../../../components/Button/Button";
 import AuthLayout from "../AuthLayout/AuthLayout";
@@ -13,10 +13,10 @@ const Login: React.FC = () => {
     const [message, setMessage] = useState("");
 
     const location = useLocation();
+    const navigate = useNavigate();
     const queryClient = useQueryClient();
     const session = useQuery({queryKey: ["session"], queryFn: ({signal}) => loadSession(signal), retry: false});
     const signIn = useMutation({gcTime: 0, mutationFn: login});
-    const signOut = useMutation({mutationFn: logout});
 
     const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault();
@@ -32,6 +32,7 @@ const Login: React.FC = () => {
             onSuccess: async () => {
                 setPassword("");
                 await queryClient.invalidateQueries({queryKey: ["session"]});
+                navigate("/profile", {replace: true});
             },
             onSettled: () => signIn.reset(),
             onError: (error) => setMessage(error instanceof AuthError && error.status === 401
@@ -51,22 +52,7 @@ const Login: React.FC = () => {
             </AuthLayout>
         );
     }
-    if (session.data) {
-        return (
-            <AuthLayout>
-                <h2 className="authorization-form-title">Вы вошли в Почта Премиум</h2>
-                <Button
-                    text={signOut.isPending ? "Выходим…" : "Выйти на всех устройствах"}
-                    variant="btn-black"
-                    disabled={signOut.isPending}
-                    onClick={() => signOut.mutate(undefined, {
-                        onSettled: () => queryClient.invalidateQueries({queryKey: ["session"]}),
-                    })}
-                />
-                {signOut.isError && <p role="alert">Не удалось завершить сессии. Попробуйте ещё раз.</p>}
-            </AuthLayout>
-        );
-    }
+    if (session.data) return <Navigate to="/profile" replace />;
 
     return (
         <AuthLayout>

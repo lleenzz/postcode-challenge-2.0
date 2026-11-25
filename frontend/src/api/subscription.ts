@@ -3,12 +3,13 @@ import { readJson } from './http'
 
 const base = '/api'
 
-export interface PlanBonus { id: number; code: string; name: string; details: { monthly_limit: number; percent?: number; extra_days?: number }; exclusions: string; is_assumption: boolean }
+export interface BonusDetails { monthly_limit: number | null; percent: number | null; extra_days: number | null; monthly_cap_minor: number | null; pending_terms?: string[] }
+export interface PlanBonus { id: number; code: string; name: string; details: BonusDetails; exclusions: string; is_assumption: boolean }
 export interface Plan { id: number; code: string; name: string; price_minor: number; terms_version: string; cancellation: string; trial_days: number; pause_max_days: number; pause_window_months: number; is_assumption: boolean; bonuses: PlanBonus[] }
-export interface Subscription { id: number; status: 'trial' | 'active' | 'paused' | 'cancelled' | 'expired' | 'pending'; access_until: string | null; pause_until: string | null; price_minor_snapshot: number; available_actions: Array<'pause' | 'resume' | 'cancel'> }
-export interface Benefit { id: number; code: string; name: string; exclusions: string; is_assumption: boolean; active: boolean; available: boolean; limit: number; remaining: number; reset_at: string | null }
+export interface Subscription { id: number; plan_code: string; status: 'trial' | 'active' | 'paused' | 'cancelled' | 'expired' | 'pending'; access_until: string | null; pause_until: string | null; price_minor_snapshot: number; available_actions: Array<'pause' | 'resume' | 'cancel'> }
+export interface Benefit { id: number; code: string; name: string; exclusions: string; is_assumption: boolean; active: boolean; available: boolean; details: BonusDetails; limit: number | null; remaining: number | null; remaining_cap_minor: number | null; reset_at: string | null }
 export interface Usage { id: number; bonus_id: number; quantity: number; saved_minor: number; occurred_at: string | null }
-export interface Payment { id: number; amount_minor: number; status: 'success' | 'fail' | 'pending'; decline_code: string | null; created_at: string | null }
+export interface Payment { id: number; kind: 'charge' | 'credit'; amount_minor: number; status: 'success' | 'fail' | 'pending'; decline_code: string | null; created_at: string | null }
 export interface Page<T> { items: T[]; limit: number; offset: number }
 
 async function request<T>(path: string, init?: RequestInit, optional?: false): Promise<T>
@@ -37,3 +38,7 @@ export const loadPayments = (signal: AbortSignal) => request<Page<Payment>>('/su
 export const createSubscription = (plan: Plan, trial: boolean, idempotencyKey: string) => mutate<Subscription>('/subscription', { plan_code: plan.code, payment_token: 'tok_success', trial, terms_accepted: true, terms_version: plan.terms_version, confirmed_price_minor: plan.price_minor }, idempotencyKey)
 export const changeSubscription = (action: 'pause' | 'resume' | 'cancel', days?: number) => mutate<Subscription>(`/subscription/${action}`, action === 'pause' ? { days } : undefined)
 export const activateBenefit = (id: number) => mutate<{ bonus_id: number; active: boolean; reset_at: string | null }>(`/bonuses/${id}/activate`)
+
+export interface PlanQuote { plan_code: string; price_minor: number; adjustment_minor: number; days_remaining: number; renews_at: string; quote: string }
+export const loadPlanQuote = (code: string, signal: AbortSignal) => request<PlanQuote>(`/subscription/plan/quote?plan_code=${encodeURIComponent(code)}`, { signal })
+export const confirmPlanChange = (quote: PlanQuote, idempotencyKey: string) => mutate<Subscription>('/subscription/plan', { plan_code: quote.plan_code, quote: quote.quote, terms_accepted: true }, idempotencyKey)

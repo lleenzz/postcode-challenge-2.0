@@ -2,59 +2,134 @@ import { useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import Button from '../../../components/Button/Button'
 import Checkbox from '../../../components/Checkbox/Checkbox'
-import { changeSubscription, createSubscription, loadPlans, loadSubscription } from '../../../api/subscription'
+import { changeSubscription, confirmPlanChange, createSubscription, loadPlanQuote, loadPlans, loadSubscription } from '../../../api/subscription'
+import type { Plan, PlanQuote } from '../../../api/subscription'
 import CabinetSection from '../../shared/CabinetSection/CabinetSection'
 import './Subscription.scss'
 
 const labels = { pending: 'Ожидает оплаты', trial: 'Пробный период', active: 'Действует', paused: 'На паузе', cancelled: 'Отменена', expired: 'Завершена' }
 const money = (value: number) => (value / 100).toLocaleString('ru-RU', { style: 'currency', currency: 'RUB' })
 
+function PlanTerms({ plan }: { plan: Plan }) {
+  return (
+    <>
+      <p>{money(plan.price_minor)} в месяц. {plan.is_assumption && 'Условия тарифа — допущение.'}</p>
+      <p>{plan.cancellation}</p>
+      <ul>
+        {plan.bonuses.map(({ id, code, name, details, exclusions }) => (
+          <li key={id}>
+            {name}
+            {details.percent != null && ` · ${details.percent}%`}
+            {details.monthly_limit != null && ` · до ${details.monthly_limit} за период`}
+            {details.extra_days != null && ` · +${details.extra_days} дн.`}
+            {details.monthly_cap_minor != null && ` · до ${money(details.monthly_cap_minor)} за период`}
+            {details.pending_terms?.length ? ' · Условия уточняются' : ` · ${exclusions}`}
+            {code === 'partner_offers' && ' · Допущение'}
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
+
 export default function Subscription() {
   const client = useQueryClient()
-  const [accepted, setAccepted] = useState(false)
+  const [selectedCode, setSelectedCode] = useState('')
+  const [acceptedOffer, setAcceptedOffer] = useState('')
   const [trial, setTrial] = useState(false)
-  const key = useRef('')
+  const attempt = useRef<{ payload: string; key: string } | null>(null)
   const plans = useQuery({ queryKey: ['plans'], queryFn: ({ signal }) => loadPlans(signal), retry: false })
   const current = useQuery({ queryKey: ['subscription'], queryFn: ({ signal }) => loadSubscription(signal), retry: false })
-  const update = useMutation({ mutationFn: ({ action, days }: { action: 'pause' | 'resume' | 'cancel'; days?: number }) => changeSubscription(action, days), onSuccess: () => client.invalidateQueries({ queryKey: ['subscription'] }) })
-  const purchase = useMutation({ mutationFn: () => {
-    const plan = plans.data?.items[0]
-    if (!plan) throw new Error('Тариф недоступен.')
-    if (!key.current) key.current = crypto.randomUUID()
-    return createSubscription(plan, trial, key.current)
-  }, onSuccess: () => { key.current = ''; setAccepted(false); void client.invalidateQueries({ queryKey: ['subscription'] }) } })
-  const plan = plans.data?.items[0]
   const subscription = current.data
-  const error = plans.error ?? current.error ?? purchase.error ?? update.error
+  const canJoin = current.isSuccess && (!subscription || subscription.status === 'expired')
+  const canSwitch = subscription?.status === 'active'
+  const options = plans.data?.items.filter(({ code }) => !canSwitch || code !== subscription.plan_code) ?? []
+  const plan = options.find(({ code }) => code === selectedCode)
+  const quote = useQuery({
+    queryKey: ['plan-quote', subscription?.id, subscription?.plan_code, subscription?.access_until, plan?.code],
+    queryFn: ({ signal }) => loadPlanQuote(plan?.code ?? '', signal),
+    enabled: canSwitch && Boolean(plan),
+    retry: false,
+  })
+  const offer = canSwitch ? quote.data?.quote : plan && JSON.stringify([plan.code, plan.price_minor, plan.terms_version, trial])
+  const accepted = Boolean(offer && offer === acceptedOffer)
+  const refresh = () => Promise.all([
+    client.invalidateQueries({ queryKey: ['subscription'] }),
+    client.invalidateQueries({ queryKey: ['benefits'] }),
+    client.invalidateQueries({ queryKey: ['payments'] }),
+    client.invalidateQueries({ queryKey: ['plan-quote'] }),
+  ])
+  const update = useMutation({ mutationFn: ({ action, days }: { action: 'pause' | 'resume' | 'cancel'; days?: number }) => changeSubscription(action, days), onSuccess: refresh })
+  const submit = useMutation({
+    mutationFn: ({ selected, priceQuote, tryFirst }: { selected: Plan; priceQuote?: PlanQuote; tryFirst: boolean }) => {
+      const payload = JSON.stringify([selected.code, selected.price_minor, selected.terms_version, priceQuote?.quote, tryFirst])
+      if (attempt.current?.payload !== payload) attempt.current = { payload, key: crypto.randomUUID() }
+      return priceQuote
+        ? confirmPlanChange(priceQuote, attempt.current.key)
+        : createSubscription(selected, tryFirst, attempt.current.key)
+    },
+    onSuccess: () => {
+      attempt.current = null
+      setAcceptedOffer('')
+      setSelectedCode('')
+      return refresh()
+    },
+  })
+  const error = plans.error ?? current.error ?? submit.error ?? update.error
 
   return (
-    <CabinetSection title="Подписка" description="Подключение и управление подпиской через API.">
+    <CabinetSection title="Подписка" description="Подключение и управление подпиской.">
       <div className="cabinet-data">
         {(plans.isPending || current.isPending) && <p role="status">Загружаем данные подписки…</p>}
         {error instanceof Error && <p className="cabinet-data__error" role="alert">{error.message}</p>}
         {subscription && (
           <article className="cabinet-data__card">
-            <h3>{labels[subscription.status]}</h3>
+            <h3>{plans.data?.items.find(({ code }) => code === subscription.plan_code)?.name ?? 'Подписка'} · {labels[subscription.status]}</h3>
             {subscription.access_until && <p>Доступ до {new Date(subscription.access_until).toLocaleDateString('ru-RU')}.</p>}
             <div className="cabinet-data__actions">
-              {subscription.available_actions.includes('pause') && <Button text="Поставить на паузу" variant="btn-outline" onClick={() => update.mutate({ action: 'pause', days: 1 })} disabled={update.isPending} />}
+              {subscription.available_actions.includes('pause') && <Button text="Поставить на паузу" variant="btn-outline" onClick={() => update.mutate({ action: 'pause', days: 1 })} disabled={update.isPending || submit.isPending} />}
               {subscription.available_actions.includes('resume') && <Button text="Возобновить" variant="btn-outline" onClick={() => update.mutate({ action: 'resume' })} disabled={update.isPending} />}
-              {subscription.available_actions.includes('cancel') && <Button text="Отменить подписку" variant="btn-outline" onClick={() => update.mutate({ action: 'cancel' })} disabled={update.isPending} />}
+              {subscription.available_actions.includes('cancel') && <Button text="Отменить подписку" variant="btn-outline" onClick={() => update.mutate({ action: 'cancel' })} disabled={update.isPending || submit.isPending} />}
             </div>
           </article>
         )}
-        {plan && !subscription && (
+        {(canJoin || canSwitch) && options.length > 0 && (
           <article className="cabinet-data__card">
-            <h3>{plan.name}</h3>
-            <p>{money(plan.price_minor)} в месяц.</p>
-            <p>{plan.cancellation}</p>
-            {plan.is_assumption && <p>Демонстрационные условия: допущение.</p>}
-            <Checkbox checked={trial} onChange={(event) => { setTrial(event.target.checked); setAccepted(false) }} label={`Начать с пробного периода на ${plan.trial_days} дней`} />
-            <Checkbox checked={accepted} onChange={(event) => setAccepted(event.target.checked)} label="Принимаю цену, период списания и условия отмены." error={!accepted && purchase.isError} />
-            <div className="cabinet-data__actions"><Button text={purchase.isPending ? 'Подключаем…' : 'Подключить'} variant="btn-blue" disabled={!accepted || purchase.isPending} onClick={() => purchase.mutate()} /></div>
+            <label>
+              {canSwitch ? 'Новый тариф' : 'Тариф'}
+              <select value={plan?.code ?? ''} onChange={(event) => { setSelectedCode(event.target.value); setAcceptedOffer(''); setTrial(false); submit.reset() }} disabled={submit.isPending || update.isPending}>
+                <option value="">Выберите тариф</option>
+                {options.map((offer) => <option value={offer.code} key={offer.id}>{offer.name} · {money(offer.price_minor)} в месяц</option>)}
+              </select>
+            </label>
+            {plan && (
+              <>
+                <PlanTerms plan={plan} />
+                {canJoin && plan.trial_days > 0 && <Checkbox checked={trial} onChange={(event) => { setTrial(event.target.checked); setAcceptedOffer('') }} label={`Начать с пробного периода на ${plan.trial_days} дней`} />}
+                {canSwitch && quote.isFetching && <p role="status">Рассчитываем смену тарифа…</p>}
+                {canSwitch && quote.isError && <p role="alert">Не удалось рассчитать смену тарифа.</p>}
+                {canSwitch && quote.data && (
+                  <>
+                    <p>{quote.data.adjustment_minor < 0 ? 'Демонстрационный возврат' : 'К доплате сейчас'} {money(Math.abs(quote.data.adjustment_minor))} за {quote.data.days_remaining} дн.</p>
+                    <p>Следующее списание {money(quote.data.price_minor)} · {new Date(quote.data.renews_at).toLocaleDateString('ru-RU')}.</p>
+                    <p>Использование общих бонусов учитывается до конца текущего периода.</p>
+                  </>
+                )}
+                <Checkbox checked={accepted} onChange={(event) => setAcceptedOffer(event.target.checked ? offer ?? '' : '')} label="Принимаю цену, период списания и условия отмены." />
+                <div className="cabinet-data__actions">
+                  <Button
+                    text={canSwitch ? 'Подтвердить смену тарифа' : 'Подключить'}
+                    variant="btn-blue"
+                    disabled={!accepted || submit.isPending || update.isPending || (canSwitch && (!quote.data || quote.isFetching || quote.isError))}
+                    onClick={() => submit.mutate({ selected: plan, priceQuote: canSwitch ? quote.data : undefined, tryFirst: trial })}
+                  />
+                  {canSwitch && <Button text="Обновить расчёт" variant="btn-outline" onClick={() => { setAcceptedOffer(''); submit.reset(); void quote.refetch() }} disabled={quote.isFetching || submit.isPending} />}
+                </div>
+              </>
+            )}
           </article>
         )}
-        {plans.isSuccess && !plan && <p>Доступных тарифов сейчас нет.</p>}
+        {plans.isSuccess && plans.data.items.length === 0 && <p>Доступных тарифов сейчас нет.</p>}
       </div>
     </CabinetSection>
   )

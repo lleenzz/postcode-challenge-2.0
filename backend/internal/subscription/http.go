@@ -43,6 +43,29 @@ func Routes(r chi.Router, s *Service) {
 			send(w, result, err)
 		})
 		r.Get("/subscription", actionHandler(s, "get"))
+		r.Get("/subscription/plan/quote", func(w http.ResponseWriter, r *http.Request) {
+			params := r.URL.Query()
+			if len(params) != 1 || len(params["plan_code"]) != 1 {
+				send(w, failure(400, "INVALID_REQUEST", "Provide one plan_code"), nil)
+				return
+			}
+			change := PlanChange{Plan: params.Get("plan_code")}
+			result, err := s.ChangePlan(r.Context(), auth.CustomerID(r.Context()), "", change, true)
+			send(w, result, err)
+		})
+		r.Post("/subscription/plan", func(w http.ResponseWriter, r *http.Request) {
+			key, ok := idempotency(w, r)
+			if !ok {
+				return
+			}
+			var change PlanChange
+			if !decode(w, r, &change) {
+				return
+			}
+			result, err := s.ChangePlan(r.Context(), auth.CustomerID(r.Context()), key, change, false)
+			send(w, result, err)
+		})
+
 		for _, action := range []string{"pause", "resume", "cancel"} {
 			r.Post("/subscription/"+action, actionHandler(s, action))
 		}
@@ -55,7 +78,8 @@ func Routes(r chi.Router, s *Service) {
 				}
 				var key string
 				var input struct {
-					Quantity int `json:"quantity"`
+					Quantity int   `json:"quantity"`
+					Subtotal int64 `json:"subtotal_minor"`
 				}
 				if verb == "use" {
 					var ok bool
@@ -65,14 +89,14 @@ func Routes(r chi.Router, s *Service) {
 					if !decode(w, r, &input) {
 						return
 					}
-					if input.Quantity < 1 || input.Quantity > 2147483647 {
-						send(w, failure(400, "INVALID_REQUEST", "Invalid quantity"), nil)
+					if input.Quantity < 1 || input.Quantity > 2147483647 || input.Subtotal < 0 || input.Subtotal > 1_000_000_000_000 {
+						send(w, failure(400, "INVALID_REQUEST", "Invalid quantity or mock subtotal"), nil)
 						return
 					}
 				} else if !empty(w, r) {
 					return
 				}
-				result, err := s.Benefit(r.Context(), auth.CustomerID(r.Context()), id, verb == "use", key, input.Quantity)
+				result, err := s.Benefit(r.Context(), auth.CustomerID(r.Context()), id, verb == "use", key, input.Quantity, input.Subtotal)
 				send(w, result, err)
 			})
 		}

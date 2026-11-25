@@ -14,7 +14,7 @@ import (
 	"postcode-challenge/backend/internal/payment"
 )
 
-const Terms = "premium-v1"
+const Terms = "lineup-v2"
 
 type Service struct {
 	Pool    *pgxpool.Pool
@@ -52,7 +52,8 @@ type Purchase struct {
 	Price    *int64 `json:"confirmed_price_minor"`
 }
 type subscription struct {
-	ID                                int64
+	ID, PlanID                        int64
+	Plan                              string
 	Status                            string
 	Start, End, PauseFrom, PauseUntil *time.Time
 	Price                             int64
@@ -67,9 +68,10 @@ func current(ctx context.Context, tx pgx.Tx, user int64) (subscription, error) {
 func lookup(ctx context.Context, tx pgx.Tx, user, id int64) (subscription, error) {
 	var s subscription
 	err := tx.QueryRow(ctx, `SELECT id,status,period_start,current_period_end,pause_from,pause_until,
-		coalesce(price_minor_snapshot,0),coalesce(mock_token,''),awaiting_payment FROM subscriptions
+		coalesce(price_minor_snapshot,0),coalesce(mock_token,''),awaiting_payment,plan_id,
+		(SELECT code FROM plans WHERE plans.id=subscriptions.plan_id) FROM subscriptions
 		WHERE user_id=$1 AND ($2::bigint=0 OR id=$2) ORDER BY (status IN ('trial','active','paused') OR awaiting_payment) DESC,
-		current_period_end DESC NULLS LAST,id DESC LIMIT 1 FOR UPDATE`, user, id).Scan(&s.ID, &s.Status, &s.Start, &s.End, &s.PauseFrom, &s.PauseUntil, &s.Price, &s.Token, &s.Pending)
+		current_period_end DESC NULLS LAST,id DESC LIMIT 1 FOR UPDATE`, user, id).Scan(&s.ID, &s.Status, &s.Start, &s.End, &s.PauseFrom, &s.PauseUntil, &s.Price, &s.Token, &s.Pending, &s.PlanID, &s.Plan)
 	return s, err
 }
 
@@ -83,7 +85,7 @@ func (s subscription) view() map[string]any {
 	if allowed == nil {
 		allowed = []string{}
 	}
-	return map[string]any{"id": s.ID, "status": status, "period_start": s.Start, "current_period_end": s.End, "access_until": s.End, "pause_until": s.PauseUntil, "auto_resume_at": s.PauseUntil, "price_minor_snapshot": s.Price, "auto_renew": status == "active" || status == "trial", "available_actions": allowed}
+	return map[string]any{"id": s.ID, "plan_code": s.Plan, "status": status, "period_start": s.Start, "current_period_end": s.End, "access_until": s.End, "pause_until": s.PauseUntil, "auto_resume_at": s.PauseUntil, "price_minor_snapshot": s.Price, "auto_renew": status == "active" || status == "trial", "available_actions": allowed}
 }
 
 type operation func(context.Context, pgx.Tx, time.Time) (Result, error)
@@ -142,6 +144,10 @@ func (s *Service) transition(ctx context.Context, tx pgx.Tx, user int64, sub *su
 	return nil
 }
 
+func personalPlan(code string) bool {
+	return code == "standard" || code == "pro" || code == "ultra"
+}
+
 func monthEnd(start time.Time) time.Time {
 	first := start.AddDate(0, 0, 1-start.Day())
 	last := first.AddDate(0, 2, -1).Day()
@@ -169,12 +175,16 @@ func (s *Service) Create(ctx context.Context, user int64, key string, p Purchase
 		if !p.Accepted || p.Version != Terms || p.Price == nil {
 			return failure(400, "TERMS_NOT_ACCEPTED", "Confirm the current terms and price"), nil
 		}
-		if p.Plan != "premium" || !payment.ValidToken(p.Token) {
+		code := p.Plan
+		if code == "premium" {
+			code = "standard"
+		}
+		if !personalPlan(code) || !payment.ValidToken(p.Token) {
 			return failure(400, "INVALID_REQUEST", "Unknown plan or mock token"), nil
 		}
 		var plan, price int64
 		var days int
-		err = tx.QueryRow(ctx, `SELECT p.id,p.price_kopecks,c.trial_days FROM plans p CROSS JOIN subscription_policy c WHERE p.code=$1 AND p.enabled`, p.Plan).Scan(&plan, &price, &days)
+		err = tx.QueryRow(ctx, `SELECT p.id,p.price_kopecks,coalesce(p.trial_days,c.trial_days) FROM plans p CROSS JOIN subscription_policy c WHERE p.code=$1 AND p.is_active AND p.audience='b2c' AND p.billing_period='month'`, code).Scan(&plan, &price, &days)
 		if errors.Is(err, pgx.ErrNoRows) || err == nil && *p.Price != price {
 			return failure(409, "TERMS_NOT_ACCEPTED", "Refresh the offer and confirm the price"), nil
 		}
@@ -189,10 +199,10 @@ func (s *Service) Create(ctx context.Context, user int64, key string, p Purchase
 		if live {
 			return failure(409, "SUBSCRIPTION_ALREADY_EXISTS", "Subscription already exists"), nil
 		}
-		if p.Trial && used {
+		if p.Trial && (used || days == 0) {
 			return failure(409, "TRIAL_ALREADY_USED", "Trial has already been used"), nil
 		}
-		sub := subscription{Price: price, Token: p.Token}
+		sub := subscription{PlanID: plan, Plan: code, Price: price, Token: p.Token}
 		err = tx.QueryRow(ctx, `INSERT INTO subscriptions(user_id,plan_id,status,price_minor_snapshot,mock_token,used_trial,created_at) VALUES($1,$2,'expired',$3,$4,$5,$6) RETURNING id`, user, plan, price, p.Token, p.Trial, now).Scan(&sub.ID)
 		if err != nil {
 			return Result{}, err

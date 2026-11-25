@@ -423,6 +423,85 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/Purchase'
+  /api/subscription/plan/quote:
+    get:
+      operationId: quotePlanChange
+      description: Перерасчёт до подтверждения для действующей оплаченной подписки. Отрицательная сумма означает демонстрационный возврат.
+      security:
+      - SessionCookie: []
+      parameters:
+      - name: plan_code
+        in: query
+        required: true
+        schema:
+          enum: [standard, pro, ultra]
+      responses:
+        '200':
+          description: Текущий расчёт
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanQuote'
+        '400':
+          $ref: '#/components/responses/AuthError'
+        '401':
+          $ref: '#/components/responses/AuthError'
+        '403':
+          $ref: '#/components/responses/AuthError'
+        '404':
+          $ref: '#/components/responses/AuthError'
+        '409':
+          $ref: '#/components/responses/AuthError'
+        '429':
+          $ref: '#/components/responses/AuthError'
+  /api/subscription/plan:
+    post:
+      operationId: confirmPlanChange
+      description: Подтверждает актуальный перерасчёт. Расчётный период и история использования сохраняются.
+      security:
+      - SessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/CsrfToken'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [plan_code, quote, terms_accepted]
+              properties:
+                plan_code:
+                  enum: [standard, pro, ultra]
+                quote:
+                  type: string
+                  pattern: '^[0-9a-f]{64}$'
+                terms_accepted:
+                  const: true
+      responses:
+        '200':
+          description: Тариф изменён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Subscription'
+        '400':
+          $ref: '#/components/responses/AuthError'
+        '401':
+          $ref: '#/components/responses/AuthError'
+        '402':
+          $ref: '#/components/responses/AuthError'
+        '403':
+          $ref: '#/components/responses/AuthError'
+        '404':
+          $ref: '#/components/responses/AuthError'
+        '409':
+          $ref: '#/components/responses/AuthError'
+        '415':
+          $ref: '#/components/responses/AuthError'
+        '429':
+          $ref: '#/components/responses/AuthError'
   /api/subscription/pause:
     post:
       operationId: pauseSubscription
@@ -588,12 +667,20 @@ paths:
                 required:
                 - bonus_id
                 - remaining
+                - remaining_cap_minor
+                - saved_minor
                 - reset_at
                 properties:
                   bonus_id:
                     type: integer
                     format: int64
                   remaining:
+                    type: [integer, 'null']
+                    format: int64
+                  remaining_cap_minor:
+                    type: [integer, 'null']
+                    format: int64
+                  saved_minor:
                     type: integer
                     format: int64
                   reset_at:
@@ -630,6 +717,12 @@ paths:
                   type: integer
                   minimum: 1
                   maximum: 2147483647
+                subtotal_minor:
+                  type: integer
+                  format: int64
+                  minimum: 0
+                  maximum: 1000000000000
+                  description: Демонстрационная стоимость операции в копейках. Положительное значение обязательно для процентной льготы.
 
 components:
   securitySchemes:
@@ -696,7 +789,7 @@ components:
           type: integer
           format: int64
         code:
-          const: premium
+          enum: [standard, pro, ultra]
         name:
           type: string
         price_minor:
@@ -725,6 +818,35 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PlanBonus'
+    BonusDetails:
+      type: object
+      properties:
+        monthly_limit:
+          type: [integer, 'null']
+        percent:
+          type: [integer, 'null']
+        extra_days:
+          type: [integer, 'null']
+        monthly_cap_minor:
+          type: [integer, 'null']
+          format: int64
+        pending_terms:
+          type: array
+          items:
+            type: string
+    PlanQuote:
+      type: object
+      required: [subscription_id, from_plan_code, plan_code, price_minor, adjustment_minor, days_remaining, renews_at, terms_version, quote]
+      properties:
+        subscription_id: { type: integer, format: int64 }
+        from_plan_code: { type: string }
+        plan_code: { enum: [standard, pro, ultra] }
+        price_minor: { type: integer, format: int64 }
+        adjustment_minor: { type: integer, format: int64 }
+        days_remaining: { type: integer }
+        renews_at: { type: string, format: date-time }
+        terms_version: { type: string }
+        quote: { type: string }
     PlanBonus:
       type: object
       required:
@@ -743,19 +865,7 @@ components:
         name:
           type: string
         details:
-          type: object
-          properties:
-            monthly_limit:
-              type: integer
-              format: int64
-            percent:
-              type: integer
-              format: int64
-            extra_days:
-              type: integer
-              format: int64
-          required:
-          - monthly_limit
+          $ref: '#/components/schemas/BonusDetails'
         exclusions:
           type: string
         is_assumption:
@@ -764,6 +874,7 @@ components:
       type: object
       required:
       - id
+      - plan_code
       - status
       - period_start
       - current_period_end
@@ -777,6 +888,8 @@ components:
         id:
           type: integer
           format: int64
+        plan_code:
+          type: string
         status:
           enum:
           - trial
@@ -832,7 +945,8 @@ components:
       - confirmed_price_minor
       properties:
         plan_code:
-          const: premium
+          enum: [standard, pro, ultra, premium]
+          description: premium — совместимый псевдоним standard.
         payment_token:
           enum:
           - tok_success
@@ -861,6 +975,7 @@ components:
       - price_minor_snapshot
       - currency
       - status
+      - kind
       - decline_code
       - attempts
       - created_at
@@ -879,6 +994,8 @@ components:
           format: int64
         currency:
           const: RUB
+        kind:
+          enum: [charge, credit]
         status:
           enum:
           - success
@@ -935,6 +1052,7 @@ components:
       - available
       - limit
       - remaining
+      - remaining_cap_minor
       - reset_at
       properties:
         id:
@@ -945,19 +1063,7 @@ components:
         name:
           type: string
         details:
-          type: object
-          properties:
-            monthly_limit:
-              type: integer
-              format: int64
-            percent:
-              type: integer
-              format: int64
-            extra_days:
-              type: integer
-              format: int64
-          required:
-          - monthly_limit
+          $ref: '#/components/schemas/BonusDetails'
         exclusions:
           type: string
         is_assumption:
@@ -967,10 +1073,13 @@ components:
         available:
           type: boolean
         limit:
-          type: integer
+          type: [integer, 'null']
           format: int64
         remaining:
-          type: integer
+          type: [integer, 'null']
+          format: int64
+        remaining_cap_minor:
+          type: [integer, 'null']
           format: int64
         reset_at:
           type:

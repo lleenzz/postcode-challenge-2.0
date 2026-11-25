@@ -236,3 +236,35 @@ func TestPaymentProcessingPostgres(t *testing.T) {
 		})
 	}
 }
+
+func TestLineupSchemaPreservesPremium(t *testing.T) {
+	f := setup(t)
+	ctx := t.Context()
+	var audience, period string
+	var seats int
+	var active bool
+	err := f.db.QueryRow(ctx, `
+		SELECT p.audience, pb.period, p.seats_included, p.is_active
+		FROM plans p
+		JOIN plan_bonuses pb ON pb.plan_id = p.id
+		WHERE p.code = 'premium' AND pb.bonus_id = $1`, f.bonusID).Scan(&audience, &period, &seats, &active)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if audience != "b2c" || period != "month" || seats != 1 || !active {
+		t.Fatalf("unexpected legacy defaults: audience=%q period=%q seats=%d active=%v", audience, period, seats, active)
+	}
+	var subscriptions int
+	err = f.db.QueryRow(ctx, `
+		SELECT count(*)
+		FROM subscriptions s
+		JOIN users u ON u.id = s.user_id
+		JOIN plans p ON p.id = s.plan_id
+		WHERE u.email = 'customer@example.invalid' AND p.code = 'premium'`).Scan(&subscriptions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if subscriptions == 0 {
+		t.Fatal("demo subscription is missing from the legacy plan")
+	}
+}

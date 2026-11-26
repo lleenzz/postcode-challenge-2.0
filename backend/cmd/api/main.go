@@ -117,9 +117,12 @@ func run(ctx context.Context, log zerolog.Logger, args []string) error {
 			select {
 			case <-jobsCtx.Done():
 				return
-			case <-ticker.C:
+			case now := <-ticker.C:
 				if err := domain.ProcessDue(jobsCtx); err != nil && jobsCtx.Err() == nil {
 					log.Error().Msg("subscription processing failed")
+				}
+				if err := demand.PurgeExpiredPreorders(jobsCtx, pool, now); err != nil && jobsCtx.Err() == nil {
+					log.Error().Msg("preorder cleanup failed")
 				}
 			}
 		}

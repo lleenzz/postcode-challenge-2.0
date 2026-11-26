@@ -14,7 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const ConsentVersion = "preorder-2026-11-27-v1"
+const ConsentVersion = "preorder-2026-11-27-v2"
 
 var (
 	errInput     = errors.New("invalid input")

@@ -348,9 +348,31 @@ func TestCompanyRegistrationPostgres(t *testing.T) {
 	if revoked := request("/webhook-events"); revoked.Code != 401 {
 		t.Fatalf("unexpected access with revoked key: %d", revoked.Code)
 	}
+	if err := repo.changeEmployee(ctx, company.ID, founder, employee, "company_accountant"); err != nil {
+		t.Fatal(err)
+	}
+	employeeToken := rand.Text()
+	employeeDigest := sha256.Sum256([]byte(employeeToken))
+	if _, err := pool.Exec(ctx, "INSERT INTO sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '1 day')", employeeDigest[:], employee); err != nil {
+		t.Fatal(err)
+	}
+	checkFinance := func(want int) {
+		t.Helper()
+		for _, resource := range []string{"invoices", "reports"} {
+			r := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/companies/%d/%s", company.ID, resource), nil)
+			r.AddCookie(&http.Cookie{Name: "__Host-postpremium-session", Value: employeeToken})
+			w := httptest.NewRecorder()
+			httpRoutes.ServeHTTP(w, r)
+			if w.Code != want {
+				t.Fatalf("%s with employee session: got %d, want %d: %s", resource, w.Code, want, w.Body)
+			}
+		}
+	}
+	checkFinance(200)
 	if err := repo.changeEmployee(ctx, company.ID, founder, employee, ""); err != nil {
 		t.Fatal(err)
 	}
+	checkFinance(404)
 	if _, err := repo.employees(ctx, company.ID, employee, 0); !errors.Is(err, errCompanyHidden) {
 		t.Fatalf("disabled member access: %v", err)
 	}

@@ -81,8 +81,18 @@ jobs:
         run: |
           set -eu
           trap 'docker compose down --volumes' EXIT
-          docker compose up --build -d --wait --wait-timeout 240
-          npm run test:e2e --prefix frontend
+          for profile in desktop mobile; do
+            docker compose up --build -d --wait --wait-timeout 240
+            npm run test:e2e --prefix frontend -- --project "$profile"
+            docker compose down --volumes
+          done
+      - name: Save Playwright failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: playwright-failures
+          path: frontend/test-results/
+          retention-days: 3
 
   security:
     needs: test

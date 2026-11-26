@@ -16,7 +16,11 @@ async function signup(target, base, email) {
   await expect(target).toHaveURL(/\/auth\/login/)
   await target.getByLabel('E-mail', { exact: true }).fill(email)
   await target.getByLabel('Пароль', { exact: true }).fill(password)
-  await target.getByRole('button', { name: 'Войти', exact: true }).click()
+  const [login] = await Promise.all([
+    target.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/auth/login', { timeout: 5000 }),
+    target.getByRole('button', { name: 'Войти', exact: true }).click(),
+  ])
+  expect(login.status(), 'HTTP-статус входа тестового аккаунта').toBe(204)
   await expect(target).toHaveURL(/\/profile(?:\/|$)/)
 }
 

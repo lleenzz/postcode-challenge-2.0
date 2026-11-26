@@ -83,6 +83,23 @@ jobs:
           trap 'docker compose down --volumes' EXIT
           for profile in desktop mobile; do
             docker compose up --build -d --wait --wait-timeout 240
+            ca="$RUNNER_TEMP/caddy-$profile.crt"
+            docker compose exec -T caddy cat /state/data/caddy/pki/authorities/local/root.crt > "$ca"
+            stable=0
+            for attempt in $(seq 1 30); do
+              if curl --fail --silent --max-time 2 --cacert "$ca" https://localhost:8443/readyz > /dev/null &&
+                 curl --fail --silent --max-time 2 --cacert "$ca" https://localhost:8443/auth/register > /dev/null; then
+                stable=$((stable + 1))
+                if [ "$stable" -eq 5 ]; then break; fi
+              else
+                stable=0
+              fi
+              sleep 1
+            done
+            if [ "$stable" -ne 5 ]; then
+              echo "API and registration route did not stabilize for the $profile profile" >&2
+              exit 1
+            fi
             npm run test:e2e --prefix frontend -- --project "$profile"
             docker compose down --volumes
           done

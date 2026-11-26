@@ -3,9 +3,36 @@ const { expect, test } = require('@playwright/test')
 
 test.use({ ignoreHTTPSErrors: true })
 
+async function openRegistration(page, base) {
+  const url = new URL('/auth/register', base)
+  let networkChanged = false
+  const trackFailure = request => {
+    if (['document', 'script'].includes(request.resourceType()) &&
+        new URL(request.url()).origin === url.origin &&
+        request.failure()?.errorText === 'net::ERR_NETWORK_CHANGED') {
+      networkChanged = true
+    }
+  }
+  const open = async () => {
+    const response = await page.goto(url.href)
+    expect(response?.ok(), `GET ${url.pathname}: HTTP ${response?.status()}`).toBe(true)
+    await expect(page.getByLabel('E-mail', { exact: true })).toBeVisible()
+  }
+  page.on('requestfailed', trackFailure)
+  try {
+    await open()
+  } catch (error) {
+    if (!networkChanged && !String(error).includes('net::ERR_NETWORK_CHANGED')) throw error
+    console.warn('Повторяем открытие формы регистрации после ERR_NETWORK_CHANGED.')
+    await open()
+  } finally {
+    page.off('requestfailed', trackFailure)
+  }
+}
+
 async function signup(target, base, email) {
   const password = 'fixture-cabinet-password'
-  await target.goto(new URL('/auth/register', base).href)
+  await openRegistration(target, base)
   await target.getByLabel('E-mail', { exact: true }).fill(email)
   await target.getByLabel('Пароль', { exact: true }).fill(password)
   await target.getByLabel('Подтвердите пароль', { exact: true }).fill(password)
@@ -42,7 +69,7 @@ test('регистрация, подключение, активация бон�
   const base = process.env.CABINET_TEST_URL ?? 'https://localhost:8443'
   const email = `cabinet-${randomUUID()}@example.com`
   const password = 'fixture-cabinet-password'
-  await page.goto(new URL('/auth/register', base).href)
+  await openRegistration(page, base)
   await page.getByLabel('E-mail', { exact: true }).fill(email)
   await page.getByLabel('Пароль', { exact: true }).fill(password)
   await page.getByLabel('Подтвердите пароль', { exact: true }).fill(password)

@@ -130,29 +130,48 @@ func endpoint(requireCustomer func(http.Handler) http.Handler, resolve func(cont
 	}
 }
 
-func consult(ctx context.Context, rules []rule, provider classifyIntent, input request) answer {
+func interpret(ctx context.Context, provider classifyIntent, input request) (classification, string, *answer) {
 	text, withoutIDs := classifierText(input.Question)
-	if text == "" && withoutIDs != input.Question {
-		return answer{Kind: "clarification", Text: "Переформулируйте вопрос без персональных данных и номеров операций.", Sources: []source{}}
+	if text == "" && withoutIDs != input.Question && strings.TrimSpace(withoutIDs) == "" &&
+		(input.Previous != "calculator" || input.PreviousService == "") {
+		result := replyTo("clarification", "Переформулируйте вопрос без персональных данных и номеров операций.", "", "", "", "")
+		return classification{}, withoutIDs, &result
 	}
-	local := search(rules, withoutIDs+" "+text, input.Context)
-	if provider == nil || text == "" || local.Kind == "insufficient_data" {
-		return local
+	var model classification
+	if provider != nil && text != "" {
+		model = provider(ctx, text)
 	}
-	model := provider(ctx, text)
+	if model.Intent == "off_topic" {
+		result := outsideScope()
+		return model, withoutIDs, &result
+	}
+	return model, withoutIDs + " " + text, nil
+}
+
+func outsideScope() answer {
+	return replyTo("out_of_scope", "Я помогаю с приложением «Почта Премиум». Могу подсказать по подписке, калькулятору выгоды и работе кабинетов. Задайте вопрос об одном из этих разделов.", "", "", "", "")
+}
+
+func resolveConsultation(rules []rule, model classification, query, scope string) answer {
 	switch model.Intent {
 	case "account", "points", "benefits", "report", "operations", "invoices", "limits":
-		if input.Context == "personal" && (model.Intent == "points" || model.Intent == "benefits") {
+		if scope == "personal" && (model.Intent == "points" || model.Intent == "benefits") {
 			return answer{Topic: model.Intent}
 		}
-		return accountAnswer(input.Context)
+		return accountAnswer(scope)
+	case "unclear":
+		return replyTo("clarification", "Уточните, пожалуйста, что вы хотите узнать или сделать в «Почте Премиум»?", "", "", "", "")
+	}
+	id := model.Intent
+	if id == "price" {
+		id = "offer"
 	}
 	for _, candidate := range rules {
-		if candidate.ID == model.Intent {
+		if candidate.ID == id {
 			return answer{Kind: "answer", Text: candidate.Text, Sources: []source{candidate.source}, Service: model.Service}
 		}
 	}
-	return local
+	return search(rules, query, scope)
 }
 
 func validTopic(topic string) bool {
@@ -208,7 +227,7 @@ func search(rules []rule, question, scope string) answer {
 		}
 	}
 	if bestScore == 0 {
-		return answer{Kind: "clarification", Text: "Что вас интересует: условия тарифа, отмена подписки или расчёт выгоды?", Sources: []source{}}
+		return outsideScope()
 	}
 	return answer{Kind: "answer", Text: best.Text, Sources: []source{best.source}}
 }

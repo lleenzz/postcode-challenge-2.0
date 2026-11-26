@@ -46,7 +46,7 @@ paths:
                 type: object
                 required: [kind, text, sources]
                 properties:
-                  kind: {type: string, enum: [answer, clarification, insufficient_data]}
+                  kind: {type: string, enum: [answer, clarification, insufficient_data, out_of_scope]}
                   text: {type: string}
                   topic: {type: string}
                   service: {type: string, enum: [shipping, packaging, courier, redirect, press, fulfillment]}

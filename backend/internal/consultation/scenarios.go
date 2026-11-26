@@ -121,6 +121,10 @@ func date(value *time.Time) string {
 }
 
 func (s scenarios) respond(ctx context.Context, rules []rule, provider classifyIntent, input request) (answer, error) {
+	model, query, response := interpret(ctx, provider, input)
+	if response != nil {
+		return *response, nil
+	}
 	q := strings.ToLower(input.Question)
 	var operation int64
 	if match := operationPattern.FindStringSubmatch(q); len(match) != 0 {
@@ -129,14 +133,28 @@ func (s scenarios) respond(ctx context.Context, rules []rule, provider classifyI
 		}
 	}
 	if input.Context == "business" {
-		return s.business(ctx, q, input, operation, provider)
+		switch model.Intent {
+		case "", "account", "report", "operations", "invoices", "limits":
+			return s.business(ctx, q, input, operation, model)
+		}
 	}
 	month, hasPeriod := requestedMonth(q, time.Now())
+	if !hasPeriod && model.Period != "" {
+		hasPeriod = true
+		if model.Period == "previous_month" {
+			month, _ = requestedMonth("прошлый месяц", time.Now())
+		}
+	}
 	personalTopic := hasPeriod || has(q, "мой", "моя", "мои", "у меня", "балл", "лимит", "льгот", "бонус", "семь", "статус", "остат", "операци", "кэшб", "начисл", "сгор")
 	publicTopic := has(q, "отмен", "отмин", "отключ", "выгод", "калькулят", "сравни")
-	if input.Context == "personal" && (operation > 0 || personalTopic && !publicTopic) {
+	if input.Context == "personal" && (operation > 0 || model.Intent == "account" || model.Intent == "operations" ||
+		model.Intent == "points" || model.Intent == "benefits" || model.Intent == "" && personalTopic && !publicTopic) {
+		points := model.Intent == "points" || model.Intent == "" && (has(q, "балл", "кэшб") || input.Previous == "points")
 		if hasPeriod && operation == 0 {
-			return s.personalPeriod(ctx, month, has(q, "балл", "кэшб") || input.Previous == "points")
+			return s.personalPeriod(ctx, month, points)
+		}
+		if points && operation == 0 {
+			return s.personalReply(ctx, "баллы", 0)
 		}
 		return s.personalReply(ctx, q, operation)
 	}
@@ -165,7 +183,7 @@ func (s scenarios) respond(ctx context.Context, rules []rule, provider classifyI
 	if historicalTerms && len(rules) == 0 {
 		return replyTo("insufficient_data", "В базе знаний нет правил за "+month+".", "", "", "", ""), nil
 	}
-	if input.Context == "public" && operation == 0 && !has(q, "мои ", "моя ", "мой ", "у меня", "балл", "остаток") {
+	if (model.Intent == "calculator" || model.Intent == "" && input.Context == "public") && operation == 0 && !has(q, "мои ", "моя ", "мой ", "у меня", "балл", "остаток") {
 		volumes, seats, valid := quantities(q)
 		if !valid {
 			return replyTo("clarification", "Укажите до 10 000 единиц каждой услуги за месяц.", "calculator", "", "", ""), nil
@@ -197,15 +215,7 @@ func (s scenarios) respond(ctx context.Context, rules []rule, provider classifyI
 			return replyTo("answer", body, "calculator", "demo-v1", "Калькулятор выгоды", "/calculator"), nil
 		}
 	}
-	result := consult(ctx, rules, provider, input)
-	if input.Context == "personal" {
-		switch result.Topic {
-		case "points":
-			return s.personalReply(ctx, "баллы", 0)
-		case "benefits":
-			return s.personalReply(ctx, "льготы", 0)
-		}
-	}
+	result := resolveConsultation(rules, model, query, input.Context)
 	if len(result.Sources) > 0 && result.Sources[0].ID == "calculator" {
 		result.Kind = "clarification"
 		if result.Service == "" {
@@ -227,7 +237,7 @@ func (s scenarios) respond(ctx context.Context, rules []rule, provider classifyI
 			result.Text = "Какой объём услуг за месяц рассчитать? Например, «5 посылок и 2 вызова курьера»."
 		}
 	}
-	if !historicalTerms && len(result.Sources) > 0 && result.Sources[0].ID == "offer" && has(q, "цен", "стоит", "стоимост", "сколько") {
+	if !historicalTerms && len(result.Sources) > 0 && result.Sources[0].ID == "offer" && (model.Intent == "price" || has(q, "цен", "стоит", "стоимост", "сколько")) {
 		quote, err := calc.ConsultationQuote(ctx, s.pool, audience, nil, 0)
 		if err != nil {
 			return answer{}, err
@@ -368,7 +378,7 @@ func (s scenarios) personalPeriod(ctx context.Context, month string, points bool
 	return replyTo("answer", body, "benefits", "demo-v1", "История использования", "/profile/history"), nil
 }
 
-func (s scenarios) business(ctx context.Context, q string, input request, operation int64, provider classifyIntent) (answer, error) {
+func (s scenarios) business(ctx context.Context, q string, input request, operation int64, model classification) (answer, error) {
 	if input.Company == 0 {
 		return replyTo("clarification", "Какую компанию проверить? Выберите её в корпоративном кабинете.", "", "", "", ""), nil
 	}
@@ -390,20 +400,14 @@ func (s scenarios) business(ctx context.Context, q string, input request, operat
 	default:
 		topic = "unknown"
 	}
-	if provider != nil && (topic == "unknown" || !followUp && has(q, "месяц")) {
-		text, _ := classifierText(q)
-		if text != "" {
-			model := provider(ctx, text)
-			if topic == "unknown" {
-				switch model.Intent {
-				case "report", "operations", "limits", "invoices":
-					topic = model.Intent
-				}
-			}
-			if !followUp && model.Period == "previous_month" {
-				month, _ = requestedMonth("прошлый месяц", time.Now())
-			}
+	switch model.Intent {
+	case "report", "operations", "limits", "invoices":
+		if !followUp || input.Previous == "" {
+			topic = model.Intent
 		}
+	}
+	if !followUp && model.Period == "previous_month" {
+		month, _ = requestedMonth("прошлый месяц", time.Now())
 	}
 	result, err := corp.Consultation(ctx, s.pool, input.Company, auth.CustomerID(ctx), topic, month, operation)
 	if err != nil {

@@ -10,6 +10,36 @@ import (
 	"time"
 )
 
+func consult(ctx context.Context, rules []rule, provider classifyIntent, input request) answer {
+	model, query, response := interpret(ctx, provider, input)
+	if response != nil {
+		return *response
+	}
+	return resolveConsultation(rules, model, query, input.Context)
+}
+
+func TestModelDecidesBeforeLocalHeuristics(t *testing.T) {
+	var rules []rule
+	if err := json.Unmarshal(knowledge, &rules); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		question, model, kind, source string
+	}{
+		{"Сколько стоит телефон?", "off_topic", "out_of_scope", ""},
+		{"Как туда попасть?", "login", "answer", "login"},
+		{"Премиум, где найти?", "unclear", "clarification", ""},
+	} {
+		t.Run(tc.question, func(t *testing.T) {
+			provider := func(context.Context, string) classification { return classification{Intent: tc.model} }
+			result, err := (scenarios{}).respond(context.Background(), rules, provider, request{Question: tc.question, Context: "public"})
+			if err != nil || result.Kind != tc.kind || tc.source != "" && (len(result.Sources) != 1 || result.Sources[0].ID != tc.source) {
+				t.Fatalf("unexpected result: %+v, %v", result, err)
+			}
+		})
+	}
+}
+
 func TestConsultationSendsOnlyCanonicalVocabulary(t *testing.T) {
 	var rules []rule
 	if err := json.Unmarshal(knowledge, &rules); err != nil {
@@ -51,6 +81,7 @@ func TestClassifierResponse(t *testing.T) {
 		status                     int
 	}{
 		{"valid", `{"intent":"offer"}`, "offer", "classified", 200},
+		{"out of scope", `{"intent":"off_topic"}`, "off_topic", "classified", 200},
 		{"quota", `{}`, "", "unavailable", 503},
 		{"invalid period", `{"intent":"report","period":"year"}`, "", "invalid_response", 200},
 		{"extra field", `{"intent":"offer","text":"untrusted answer"}`, "", "invalid_response", 200},

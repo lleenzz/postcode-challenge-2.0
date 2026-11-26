@@ -25,7 +25,12 @@ class ProviderTest(unittest.TestCase):
             self.assertEqual(payload["messages"][1], {"role": "user", "content": "отменить подписку"})
             self.assertEqual(payload["max_tokens"], 96)
             self.assertNotIn("functions", payload)
-            return {"choices": [{"message": {"content": '{"intent":"cancellation"}'}}]}
+            self.assertIn('{"intent":"offer"', payload["messages"][0]["content"])
+            self.assertNotIn("additionalProperties", payload["messages"][0]["content"])
+            content = '{"intent":"cancellation"}'
+            if len(calls) == 3:
+                content = f"```json\n{content}\n```"
+            return {"choices": [{"message": {"content": content}}]}
 
         provider = GigaChat("demo", "GIGACHAT_API_PERS", post)
         self.assertEqual(provider.classify("отменить подписку").intent, "cancellation")
@@ -40,6 +45,7 @@ class ProviderTest(unittest.TestCase):
             HTTPError(CHAT_URL, 402, "quota", {}, None),
             HTTPError(CHAT_URL, 429, "limit", {}, None),
             '{"intent":"refund","amount":42}',
+            '```json\n{"properties":{"intent":{"enum":["offer"]}},"type":"object"}\n```',
             '{"intent":"offer","url":"https://invalid.example"}',
         ]
         for failure in failures:

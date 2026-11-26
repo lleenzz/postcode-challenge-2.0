@@ -9,7 +9,7 @@ import { useConsultationCompany } from './company'
 type Scope = 'public' | 'personal' | 'business'
 
 interface Answer {
-  kind: 'answer' | 'clarification' | 'insufficient_data'
+  kind: 'answer' | 'clarification' | 'insufficient_data' | 'out_of_scope'
   text: string
   topic?: string
   service?: string

@@ -61,3 +61,12 @@ test('чат сравнивает тарифы по объёму услуг из
     await expect(result).toContainText(`итог после оплаты ${formatted}`)
   }
 })
+
+test('чат вежливо отклоняет посторонний вопрос', async ({ page }) => {
+  await page.goto(process.env.CABINET_TEST_URL ?? 'https://localhost:8443')
+  await page.getByRole('button', { name: 'Консультант' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Консультант' })
+  await dialog.getByLabel('Ваш вопрос').fill('Сколько стоит телефон?')
+  await dialog.getByRole('button', { name: 'Отправить' }).click()
+  await expect(dialog.getByText(/Я помогаю с приложением «Почта Премиум»/)).toBeVisible()
+})

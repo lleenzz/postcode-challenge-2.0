@@ -18,6 +18,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"postcode-challenge/backend/internal/auth"
 	"postcode-challenge/backend/migrations"
 )
 
@@ -120,6 +121,49 @@ func (f *fixture) tick() {
 	f.t.Helper()
 	if err := f.service.ProcessDue(f.t.Context()); err != nil {
 		f.t.Fatal(err)
+	}
+}
+
+func TestPersonalHistoryAndExportIsolationPostgres(t *testing.T) {
+	owner, other := setup(t), setup(t)
+	router := owner.router.(*chi.Mux)
+	router.Mount("/profile", auth.ProfileRoutes(owner.service.Pool))
+	owner.want("POST", "/subscription", "owner-purchase", owner.purchase("tok_success", false), 201)
+	bonus := "/bonuses/" + strconv.FormatInt(owner.bonusID, 10)
+	owner.want("POST", bonus+"/activate", "", nil, 200)
+	owner.want("POST", bonus+"/use", "owner-usage", map[string]int{"quantity": 1}, 200)
+
+	var ownerEmail string
+	if err := owner.db.QueryRow(t.Context(), "SELECT email FROM users WHERE id=$1", owner.user).Scan(&ownerEmail); err != nil {
+		t.Fatal(err)
+	}
+	for _, session := range []struct {
+		token string
+		user  int64
+		count int
+	}{{owner.session, owner.user, 1}, {other.session, other.user, 0}} {
+		for _, path := range []string{"/usage", "/subscription/payments"} {
+			result := owner.request("GET", path, "", session.token, false, nil)
+			var history struct{ Items []json.RawMessage }
+			if err := json.Unmarshal(result.Body.Bytes(), &history); result.Code != 200 || err != nil || len(history.Items) != session.count {
+				t.Fatalf("%s for account %d: status %d, items %d, want %d", path, session.user, result.Code, len(history.Items), session.count)
+			}
+		}
+		var email string
+		if err := owner.db.QueryRow(t.Context(), "SELECT email FROM users WHERE id=$1", session.user).Scan(&email); err != nil {
+			t.Fatal(err)
+		}
+		result := owner.request("GET", "/profile/data?user_id="+strconv.FormatInt(owner.user, 10), "", session.token, false, nil)
+		var data struct {
+			Profile  struct{ Email string }
+			Payments []json.RawMessage
+			Usage    []json.RawMessage
+		}
+		if err := json.Unmarshal(result.Body.Bytes(), &data); result.Code != 200 || err != nil || data.Profile.Email != email ||
+			len(data.Payments) != session.count || len(data.Usage) != session.count ||
+			session.user != owner.user && strings.Contains(result.Body.String(), ownerEmail) {
+			t.Fatalf("unexpected profile export for account %d: status %d", session.user, result.Code)
+		}
 	}
 }
 

@@ -11,6 +11,7 @@ const statuses = { active: 'Активна', trial: 'Пробный период
 export default function Overview() {
   const summary = useQuery({ queryKey: ['subscription', 'summary'], queryFn: ({ signal }) => loadSummary(signal), retry: false })
   const sub = summary.data?.subscription
+  const savings = summary.data && 'saved_minor' in summary.data ? summary.data : undefined
   const plans = useQuery({ queryKey: ['plans'], queryFn: ({ signal }) => loadPlans(signal), enabled: Boolean(sub), retry: false })
   const benefits = useQuery({ queryKey: ['benefits'], queryFn: ({ signal }) => loadBenefits(signal), enabled: Boolean(sub), retry: false })
   const plan = plans.data?.items.find(item => item.code === sub?.plan_code)
@@ -25,33 +26,36 @@ export default function Overview() {
           if (benefits.isError) void benefits.refetch()
         }}>Повторить</button>
       </p>}
-      {summary.isSuccess && !sub && <article className="cabinet-data__card">
+      {summary.isSuccess && !sub && !savings && <article className="cabinet-data__card">
         <h3>Подключите подписку</h3>
         <Link to="/profile/subscription">Выбрать тариф</Link>{' · '}<Link to="/calculator">Рассчитать выгоду</Link>
       </article>}
-      {sub && summary.data && 'saved_minor' in summary.data && <>
+      {sub &&
         <article className="cabinet-data__card">
           <h3>{plan?.name ?? 'Подписка'} · {statuses[sub.status]}</h3>
           <p>{money(sub.price_minor_snapshot)} в месяц</p>
           {sub.pause_until && <p>Автовозобновление {date(sub.pause_until)}</p>}
           {!sub.pause_until && sub.access_until && <p>{sub.status === 'active' || sub.status === 'trial' ? 'Следующее списание' : 'Доступ до'} {date(sub.access_until)}</p>}
           <Link to="/profile/subscription">Управлять подпиской</Link>
-        </article>
+        </article>}
+      {savings &&
         <article className="cabinet-data__card">
           <h3>Моя выгода</h3>
-          {sub.period_start && sub.current_period_end && <p>Период с {date(sub.period_start)} до {date(sub.current_period_end)}</p>}
-          <p>Сэкономили за период <strong>{money(summary.data.total_savings_minor)}</strong></p>
-          <ul>
-            <li>Скидки по бонусам {money(summary.data.saved_minor)}</li>
-            <li>Оплачено баллами {money(summary.data.spent_points_minor)}</li>
-            <li>Стоимость тарифа для расчёта {money(summary.data.period_tariff_minor)}</li>
-          </ul>
-          <p>Выгода с учётом тарифа <strong>{money(summary.data.net_savings_minor)}</strong></p>
-          <p>Доступно баллов {money(summary.data.points_balance_minor)}</p>
-          {summary.data.points_next_expiry && <p>Ближайшее сгорание {date(summary.data.points_next_expiry)}</p>}
+          {sub?.period_start && sub.current_period_end && <p>Период личной подписки с {date(sub.period_start)} до {date(sub.current_period_end)}</p>}
+          <p>{sub ? 'Всего сэкономили' : 'Семейные скидки за текущие периоды'} <strong>{money(savings.total_savings_minor)}</strong></p>
+          {sub && <ul>
+            <li>Скидки по личным бонусам {money(savings.saved_minor - savings.family_saved_minor)}</li>
+            {savings.family_saved_minor > 0 && <li>Семейные скидки за текущие периоды {money(savings.family_saved_minor)}</li>}
+            <li>Оплачено баллами {money(savings.spent_points_minor)}</li>
+            <li>Стоимость тарифа для расчёта {money(savings.period_tariff_minor)}</li>
+          </ul>}
+          {sub && <p>Выгода с учётом тарифа <strong>{money(savings.net_savings_minor)}</strong></p>}
+          <p>Доступно баллов {money(savings.points_balance_minor)}</p>
+          {savings.points_next_expiry && <p>Ближайшее сгорание {date(savings.points_next_expiry)}</p>}
           <Link to="/profile/cashback">Посмотреть баллы</Link>{' · '}
           <Link to="/calculator">Рассчитать прогноз выгоды</Link>
-        </article>
+        </article>}
+      {sub &&
         <article className="cabinet-data__card">
           <h3>Остатки бонусов</h3>
           {benefits.data?.items.length === 0 && <p>Доступных бонусов пока нет.</p>}
@@ -65,8 +69,7 @@ export default function Overview() {
             {item.reset_at && <p>Дата сброса {date(item.reset_at)}</p>}
           </div>)}
           <Link to="/profile/benefits">Перейти к бонусам</Link>
-        </article>
-      </>}
+        </article>}
     </div>
   </CabinetSection>
 }

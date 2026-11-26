@@ -97,6 +97,7 @@ func loadExtraStatus(ctx context.Context, tx pgx.Tx, sub subscription, shared bo
 		coalesce(array_agg(code ORDER BY code),'{}'), coalesce(sum(saved_minor),0)::bigint `+extraPeriodUsage+
 		` AND code <> 'meeting'`, sub.ID, sub.Start).Scan(&state.Selected, &state.Used, &spent)
 	state.Remaining = max(0, state.Remaining-spent)
+	state.Selected = compatibleExtraChoices(state)
 	return state, err
 }
 
@@ -121,7 +122,7 @@ func (s *Service) selectExtras(ctx context.Context, user int64, codes []string) 
 		if err != nil {
 			return Result{}, err
 		}
-		if shared || state.Slots == 0 || len(state.Used) != 0 {
+		if shared || state.Slots == 0 || len(state.Used) != 0 && len(state.Selected) != 0 {
 			return failure(409, "CHOICE_LOCKED", "Choice unavailable or already used this period"), nil
 		}
 		if !validExtraChoice(state, codes) {
@@ -135,6 +136,36 @@ func (s *Service) selectExtras(ctx context.Context, user int64, codes []string) 
 		state.Selected = codes
 		return reply(200, state), err
 	})
+}
+
+// Preserve compatible choices already used before filling any remaining slots.
+func compatibleExtraChoices(state extraStatus) []string {
+	if len(state.Selected) == 0 || validExtraChoice(state, state.Selected) {
+		return state.Selected
+	}
+	selected := make([]string, 0, state.Slots)
+	for _, used := range []bool{true, false} {
+		for _, code := range state.Selected {
+			if len(selected) == state.Slots {
+				return selected
+			}
+			if optionFor(state, code).Code != "" && slices.Contains(state.Used, code) == used {
+				selected = append(selected, code)
+			}
+		}
+	}
+	return selected
+}
+
+func reconcileExtraChoices(ctx context.Context, tx pgx.Tx, sub subscription, now time.Time) error {
+	state, err := loadExtraStatus(ctx, tx, sub, false, now)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `DELETE FROM subscription_extra_choices
+		WHERE subscription_id=$1 AND period_start=$2 AND NOT (code=ANY($3::text[]))`,
+		sub.ID, sub.Start, state.Selected)
+	return err
 }
 
 func validExtraChoice(state extraStatus, codes []string) bool {

@@ -129,6 +129,9 @@ func (s *Service) ChangePlan(ctx context.Context, user int64, key string, change
 				return Result{}, err
 			}
 			sub.Plan, sub.Price = change.Plan, price
+			if err = reconcileExtraChoices(ctx, tx, sub, now); err != nil {
+				return Result{}, fmt.Errorf("reconcile extra choices: %w", err)
+			}
 			if err = s.transition(ctx, tx, user, &sub, "active", "change_plan", "user", now); err != nil {
 				return Result{}, err
 			}

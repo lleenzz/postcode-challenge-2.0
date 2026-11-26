@@ -30,7 +30,7 @@ function ExtraSelection({ user, extras }: { user: number; extras: Extras }) {
   })
   const redeem = useRedeem()
   const selected = draft ?? extras.selected
-  const editable = !extras.shared && extras.used.length === 0
+  const editable = !extras.shared && (extras.used.length === 0 || extras.selected.length === 0)
   const busy = choose.isPending || redeem.isPending
 
   return <article className="cabinet-data__card">

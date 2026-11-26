@@ -1,1 +1,13 @@
-/* Экран будет реализован на этапе 5. */
+.settings-card { display: grid; gap: var(--space-5); margin-top: var(--space-6); padding: var(--space-6); border: 1px solid var(--TLightGray); border-radius: var(--radius-card); background: var(--TWhite); box-shadow: 0 1px 2px color-mix(in srgb, var(--TBlack) 4%, transparent); }
+.settings-card h2, .settings-card h3, .settings-card p { margin: 0; }
+.settings-card h3 { margin-top: var(--space-4); font-size: var(--font-size-ui); line-height: var(--line-height-ui); }
+.settings-card p { color: var(--TGrayPurple); }
+.settings-card__fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-6); align-items: start; }
+.settings-card__name-field { display: grid; gap: var(--space-6); align-content: start; }
+.settings-card__actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.settings-card__status { color: var(--TGreen) !important; }.settings-card__error { color: var(--TRed) !important; }.settings-card__download { width: fit-content; color: var(--TBlue); text-decoration: underline; }
+.settings-card--split { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.settings-card--split > .btn { align-self: center; }
+.settings-card .custom-checkbox-wrapper { align-items: flex-start; }.settings-card .checkbox-custom { margin-top: 4px; }
+.settings-modal__form { display: grid; gap: var(--space-5); }
+@media (max-width: 600px) { .settings-card { padding: var(--space-4); }.settings-card__fields, .settings-card--split { grid-template-columns: 1fr; }.settings-card--split > .btn { justify-self: start; }.settings-card__actions > .btn { flex: 1 1 100%; } }

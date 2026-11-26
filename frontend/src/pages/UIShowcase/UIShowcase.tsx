@@ -3,12 +3,13 @@ import Button from '../../components/Button/Button'
 import Checkbox from '../../components/Checkbox/Checkbox'
 import DatePicker from '../../components/DatePicker/DatePicker'
 import Dropdown from '../../components/Dropdown/Dropdown'
-import FAQ from '../../components/FAQ/FAQ'
 import Input from '../../components/Input/Input'
+import Modal from '../../components/Modal/Modal'
 import Pagination from '../../components/Pagination/Pagination'
 import { Tabs } from '../../components/Tabs/Tabs'
 import TextArea from '../../components/TextArea/TextArea'
 import Toggle from '../../components/Toggle/Toggle'
+import Logo from '../../components/Logo/Logo'
 import { AngleLeftIcon } from '../../assets/icons/AngleLeftIcon'
 import { AngleRightIcon } from '../../assets/icons/AngleRightIcon'
 import { BookIcon } from '../../assets/icons/BookIcon'
@@ -29,7 +30,6 @@ import { DownloadIcon } from '../../assets/icons/DownloadIcon'
 import { EllipsisIcon } from '../../assets/icons/EllipsisIcon'
 import { EyeIcon } from '../../assets/icons/EyeIcon'
 import { EyeOffIcon } from '../../assets/icons/EyeOffIcon'
-import { FAQArrowIcon } from '../../assets/icons/FAQArrowIcon'
 import { HomeIcon } from '../../assets/icons/HomeIcon'
 import { LocationIcon } from '../../assets/icons/LocationIcon'
 import { LoginIcon } from '../../assets/icons/LoginIcon'
@@ -49,13 +49,17 @@ import './UIShowcase.scss'
 
 const colors = [
   ['--TWhite', '#FFFFFF'],
-  ['--TBlack', '#252630'],
-  ['--TBlue', '#1A34E8'],
+  ['--TBlack', '#2B2D34'],
+  ['--TBlue', '#1928DC'],
+  ['--TLightBlue', '#86BBFF'],
+  ['--TSand', '#C5BAA6'],
+  ['--TBeige', '#E9E6DF'],
+  ['--TCream', '#FCF9F0'],
+  ['--TGrayPurple', '#504F55'],
+  ['--TLightGray', '#E1E0E2'],
+  ['--TGray', '#F6F7F9'],
   ['--TGreen', '#39834E'],
   ['--TRed', '#E21119'],
-  ['--TGray', '#F5F6FA'],
-  ['--TSand', '#E8D5B5'],
-  ['--TCream', '#FAF5EB'],
 ] as const
 
 const dropdownOptions = [
@@ -85,7 +89,6 @@ const iconItems: Array<{ name: string; icon: ReactNode }> = [
   { name: 'EllipsisIcon', icon: <EllipsisIcon /> },
   { name: 'EyeIcon', icon: <EyeIcon /> },
   { name: 'EyeOffIcon', icon: <EyeOffIcon /> },
-  { name: 'FAQArrowIcon', icon: <FAQArrowIcon /> },
   { name: 'HomeIcon', icon: <HomeIcon /> },
   { name: 'LocationIcon', icon: <LocationIcon /> },
   { name: 'LoginIcon', icon: <LoginIcon /> },
@@ -121,6 +124,7 @@ function UIShowcase() {
   const [selectedDate, setSelectedDate] = useState<Date | null>(new Date(2026, 10, 20))
   const [activeTab, setActiveTab] = useState('accepted')
   const [page, setPage] = useState(3)
+  const [modalOpen, setModalOpen] = useState(false)
 
   return (
     <main className="ui-showcase">
@@ -145,20 +149,31 @@ function UIShowcase() {
 
         <Section title="Типографика" description="Golos Text и глобальная шкала заголовков">
           <div className="typography-sample">
-            <h1>Заголовок H1</h1>
-            <h2>Заголовок H2</h2>
-            <h3>Заголовок H3</h3>
-            <h4>Заголовок H4</h4>
-            <p>Обычный текст: отправление принято, направление определено автоматически.</p>
+            <h1>Заголовок H1 <code>40 / 48 / 700</code></h1>
+            <h2>Заголовок H2 <code>24 / 30 / 700</code></h2>
+            <h3>Заголовок H3 <code>20 / 26 / 700</code></h3>
+            <h4>Заголовок H4 <code>18 / 24 / 500</code></h4>
+            <p>Основной текст <code>16 / 24 / 400</code>: отправление принято, направление определено автоматически.</p>
+            <p className="text-ui">Текст элементов управления <code>18 / 24 / 400–500</code></p>
+            <p className="text-caption text-secondary">Подпись и вспомогательный текст <code>14 / 18 / 400</code></p>
           </div>
         </Section>
 
-        <Section title="Button" description="Размеры, варианты и disabled-состояние">
+        <Section title="Логотип" description="Официальный SVG: мастер-бренд, разделитель и название продукта">
+          <div className="showcase-stack">
+            <Logo />
+            <p className="text-caption text-secondary">Минимальная ширина композиции из логобука — 36 px. Используется с охранным полем; вариант на белом фоне — фирменного синего цвета.</p>
+          </div>
+        </Section>
+
+        <Section title="Button" description="Основной, второстепенный, контурный, disabled и loading-варианты">
           <div className="showcase-row">
             <Button text="Основная" variant="btn-blue" icon={<PlusIcon />} />
             <Button text="Контурная" variant="btn-outline" size="sm" />
             <Button text="Тёмная" variant="btn-black" />
+            <Button text="Второстепенная" variant="btn-secondary" />
             <Button text="Недоступна" variant="btn-blue" disabled />
+            <Button text="Загрузка" variant="btn-blue" loading />
           </div>
         </Section>
 
@@ -221,11 +236,12 @@ function UIShowcase() {
           </div>
         </Section>
 
-        <Section title="FAQ" description="Раскрывающееся содержимое и варианты фона">
-          <div className="showcase-stack">
-            <FAQ />
-            <FAQ variant="gray" />
-          </div>
+        <Section title="Modal" description="Диалог для действий, требующих отдельного подтверждения">
+          <Button text="Открыть диалог" onClick={() => setModalOpen(true)} />
+          <Modal isOpen={modalOpen} onClose={() => setModalOpen(false)} title="Пример диалога">
+            <p>Содержимое модального окна использует общий компонент и закрывается по Esc, кнопке или клику по фону.</p>
+            <Button text="Готово" onClick={() => setModalOpen(false)} />
+          </Modal>
         </Section>
 
         <Section title="Иконки" description="Все оставшиеся SVG-иконки из src/assets/icons">

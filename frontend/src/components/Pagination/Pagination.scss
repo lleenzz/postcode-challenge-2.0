@@ -17,13 +17,13 @@
     width: 32px;
     height: 32px;
     padding: 4px;
-    border-radius: 32px;
+    border-radius: 10px;
     border: none;
     background: transparent;
     cursor: pointer;
 
     &:hover:not(.is-active) {
-      background-color: rgba(39, 114, 252, 0.4);
+      background-color: color-mix(in srgb, var(--TLightBlue) 48%, var(--TWhite));
     }
 
     &.is-active {
@@ -71,6 +71,18 @@
       width: 24px;
       height: 24px;
     }
+  }
+
+  &__text-button {
+    min-height: 32px;
+    padding: 4px 10px;
+    border: 1px solid var(--TLightGray);
+    border-radius: 10px;
+    background: var(--TWhite);
+    color: var(--TBlue);
+
+    &:hover { background: color-mix(in srgb, var(--TBlue) 8%, var(--TWhite)); }
+    &:focus-visible { outline: 2px solid var(--TBlue); outline-offset: 2px; }
   }
 
   @media (max-width: 600px) {

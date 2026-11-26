@@ -3,6 +3,7 @@ import { useMutation } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { AuthError } from '../../api/auth'
 import { savePreorder, type PublicPlan } from '../../api/demand'
+import Dropdown from '../../components/Dropdown/Dropdown'
 
 export default function PreorderForm({ plans, plan, onPlan, version }: {
   plans: PublicPlan[]
@@ -35,18 +36,25 @@ export default function PreorderForm({ plans, plan, onPlan, version }: {
       </div>
       {submit.isSuccess ? <p role="status">Заявка принята.</p> : (
         <form onSubmit={send}>
-          <label>Тариф
-            <select required value={plan} onChange={event => onPlan(event.target.value)}>
-              <option value="">Выберите тариф</option>
-              {plans.map(item => <option key={item.code} value={item.code}>{item.name}</option>)}
-            </select>
-          </label>
-          <label>Способ связи
-            <select value={method} onChange={event => setMethod(event.target.value)}>
-              <option value="email">Электронная почта</option>
-              <option value="phone">Телефон</option>
-            </select>
-          </label>
+          <div className="landing__field">
+            <span>Тариф</span>
+            <Dropdown
+              options={plans.map(item => ({ value: item.code, label: item.name }))}
+              value={plan}
+              onChange={onPlan}
+              placeholder="Выберите тариф"
+              disabled={!plans.length}
+            />
+          </div>
+          <div className="landing__field">
+            <span>Способ связи</span>
+            <Dropdown
+              options={[{ value: 'email', label: 'Электронная почта' }, { value: 'phone', label: 'Телефон' }]}
+              value={method}
+              onChange={setMethod}
+              placeholder="Выберите способ связи"
+            />
+          </div>
           <label>{method === 'email' ? 'Email' : 'Номер телефона'}
             <input key={method} type={method === 'email' ? 'email' : 'tel'} name="contact" autoComplete={method === 'email' ? 'email' : 'tel'} required
               maxLength={method === 'email' ? 254 : 24} pattern={method === 'phone' ? String.raw`\+?[0-9 \(\)\-]{10,24}` : undefined}
@@ -56,7 +64,7 @@ export default function PreorderForm({ plans, plan, onPlan, version }: {
           <label className="landing__check"><input type="checkbox" name="personal" required />Согласен на обработку персональных данных для предзаписи.</label>
           <label className="landing__check"><input type="checkbox" name="feedback" />Согласен, чтобы со мной связались для обратной связи.</label>
           <Link to="/terms#privacy">Условия обработки данных и согласия</Link>
-          <button type="submit" className="landing__button" disabled={!version || !plans.length || submit.isPending}>{submit.isPending ? 'Отправляем…' : 'Отправить заявку'}</button>
+          <button type="submit" className="landing__button" disabled={!version || !plans.length || !plan || submit.isPending}>{submit.isPending ? 'Отправляем…' : 'Отправить заявку'}</button>
           {submit.isError && <p role="alert">
             {submit.error instanceof AuthError && submit.error.status === 400 ? 'Проверьте контакт, тариф и согласие.'
               : submit.error instanceof AuthError && submit.error.status === 429 ? 'Слишком много попыток. Попробуйте через 10 минут.'

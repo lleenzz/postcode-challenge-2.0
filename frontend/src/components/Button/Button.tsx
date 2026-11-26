@@ -4,14 +4,15 @@ import './Button.scss';
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
     text: string;
     icon?: React.ReactNode;
-    variant?: string;
+    variant?: 'btn-blue' | 'btn-black' | 'btn-outline' | 'btn-secondary' | 'btn-danger-outline';
     size?: 'lg' | 'sm';
+    loading?: boolean;
 }
 
-const Button: React.FC<ButtonProps> = ({ text, icon, variant = '', size = 'lg', ...props }) => {
+const Button: React.FC<ButtonProps> = ({ text, icon, variant = 'btn-blue', size = 'lg', loading = false, disabled, className = '', ...props }) => {
     return (
-        <button className={`btn ${variant} ${size}`} {...props}>
-            {icon && <span className="btn-icon">{icon}</span>}
+        <button className={`btn ${variant} ${size} ${loading ? 'is-loading' : ''} ${className}`.trim()} disabled={disabled || loading} aria-busy={loading || undefined} {...props}>
+            {icon && !loading && <span className="btn-icon">{icon}</span>}
             {text}
         </button>
     );

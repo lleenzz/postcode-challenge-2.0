@@ -3,26 +3,29 @@
   display: flex;
   align-items: center;
   width: 320px;
-  border-radius: 32px;
-  box-shadow: 2px 2px 4px 0 rgba(22, 29, 38, 0.32);
+  box-sizing: border-box;
+  border-radius: 12px;
+  box-shadow: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
 
   &.lg {
-    height: 40px;
-    padding: 8px 16px;
+    height: 42px;
+    min-height: 42px;
+    max-height: 42px;
+    flex: 0 0 42px;
+    padding: 0 8px;
   }
 
   &.md {
-    height: 32px;
-    padding: 4px 16px;
+    height: 40px;
+    padding: 0 8px;
   }
 
   &.outline {
-    border: 1px solid var(--TBlack);
+    border: 1px solid var(--TLightGray);
     background-color: var(--TWhite);
 
-    &.is-open {
-      border-color: var(--TBlue);
-    }
+    &:hover:not(.disabled):not(.is-error) { border-color: var(--TGrayPurple); }
   }
 
   &.blue-outline {
@@ -31,7 +34,7 @@
   }
 
   &.black {
-    background-color: rgba(22, 29, 38, 0.8);
+    background-color: color-mix(in srgb, var(--TBlack) 80%, transparent);
     border: 1px solid transparent;
     color: var(--TWhite);
 
@@ -43,12 +46,19 @@
   }
 
   &.is-open {
-    border-radius: 4px;
+    border-radius: 12px;
+    border-color: var(--TLightBlue);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--TLightBlue) 72%, transparent);
+  }
+
+  &:has(.base-dropdown:focus-visible):not(.is-error):not(.disabled) {
+    border-color: var(--TLightBlue);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--TLightBlue) 72%, transparent);
   }
 
   &.is-error {
     border-color: var(--TRed);
-    box-shadow: 0 0 0 1px var(--TRed);
+    box-shadow: none;
 
     &:hover,
     &.is-open {
@@ -57,10 +67,10 @@
   }
 
   &.disabled {
-    border-color: rgba(22, 29, 38, 0.2);
+    border-color: var(--TLightGray);
     background-color: var(--TGray);
     box-shadow: none;
-    color: rgba(22, 29, 38, 0.48);
+    color: color-mix(in srgb, var(--TBlack) 48%, transparent);
     cursor: not-allowed;
 
     .base-dropdown,
@@ -72,7 +82,7 @@
 
   > .dropdown-arrow {
     position: absolute;
-    right: 16px;
+    right: 8px;
     pointer-events: none;
     svg {
       width: 16px;
@@ -83,6 +93,7 @@
 }
 
 .base-dropdown {
+  box-sizing: border-box;
   width: 100%;
   height: 100%;
   padding-right: 42px;
@@ -101,8 +112,7 @@
   &:disabled { cursor: not-allowed; }
 
   &:focus-visible {
-    outline: 2px solid var(--TBlue);
-    outline-offset: 2px;
+    outline: none;
   }
 }
 
@@ -134,8 +144,8 @@
   width: 100%;
   background-color: var(--TWhite);
   border: 1px solid var(--TBlack);
-  border-radius: 4px;
-  box-shadow: 2px 2px 4px 0 rgba(22, 29, 38, 0.32);
+  border-radius: 12px;
+  box-shadow: 2px 2px 4px 0 color-mix(in srgb, var(--TBlack) 24%, transparent);
   z-index: 100;
   overflow: hidden;
 }
@@ -149,7 +159,7 @@
   width: 100%;
   padding: 0 16px;
   text-align: left;
-  color: var(--TBlack, #161D26);
+  color: var(--TBlack);
   cursor: pointer;
   transition: background-color 0.15s ease;
 
@@ -170,13 +180,13 @@
     flex-shrink: 0;
     width: 6px;
     height: 6px;
-    background-color: rgba(22, 29, 38, 0.4);
+    background-color: color-mix(in srgb, var(--TBlack) 40%, transparent);
     border-radius: 50%;
     transition: transform 0.15s ease, background-color 0.15s ease;
   }
 
   &:hover {
-    background-color: rgba(39, 114, 252, 0.4);
+    background-color: color-mix(in srgb, var(--TLightBlue) 48%, var(--TWhite));
 
     .item-dot {
       background-color: var(--TBlue);
@@ -198,7 +208,7 @@
       left: 16px;
       right: 16px;
       height: 1px;
-      background-color: rgba(22, 29, 38, 0.2);
+      background-color: color-mix(in srgb, var(--TBlack) 20%, transparent);
     }
 
     .item-dot {
@@ -221,6 +231,7 @@
     border: none !important;
     border-radius: 0;
     background-color: transparent;
+    box-shadow: none;
   }
 
   .base-dropdown {
@@ -242,8 +253,11 @@
 @media (max-width: 600px) {
   .custom-dropdown-wrapper {
     &.lg {
-      height: 26px;
-      padding: 4px 8px;
+      height: 42px;
+      min-height: 42px;
+      max-height: 42px;
+      flex: 0 0 42px;
+      padding: 0 8px;
 
     }
     > .dropdown-arrow {

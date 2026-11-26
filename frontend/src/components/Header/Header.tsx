@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { NavLink, Link, useNavigate } from 'react-router-dom'
 import { loadSession } from '../../api/auth'
 import Button from '../Button/Button'
+import Logo from '../Logo/Logo'
 import './Header.scss'
 
 const links = [
@@ -24,7 +25,9 @@ export default function Header() {
 
   return (
     <header className={`app-header${isScrolled ? ' is-scrolled' : ''}`}>
-      <Link className="app-header__brand" to="/">Почта Премиум</Link>
+      <Link className="app-header__brand" to="/" aria-label="Почта России | Премиум — главная">
+        <Logo />
+      </Link>
       <div className="app-header__controls">
         <nav className="app-header__nav" aria-label="Основная навигация">
           {links.map((link) => <NavLink key={link.to} to={link.to} end={link.end}>{link.label}</NavLink>)}

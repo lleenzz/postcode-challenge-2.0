@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import Header from '../../components/Header/Header'
 import { AuthError, getCsrf } from '../../api/auth'
 import { readJson } from '../../api/http'
+import Dropdown from '../../components/Dropdown/Dropdown'
 import './Calculator.scss'
 
 interface Service {
@@ -118,12 +119,15 @@ export default function Calculator({ embedded = false, ready = true, onSelect }:
           <>
             <fieldset className="calculator__inputs">
               <legend>Месячный объём</legend>
-              <label>Для кого
-                <select value={audience} onChange={event => { setAudience(event.target.value); setQuantities({}) }}>
-                  <option value="b2c">Для себя</option>
-                  <option value="b2b">Для компании</option>
-                </select>
-              </label>
+              <div className="calculator__audience">
+                <span>Для кого</span>
+                <Dropdown
+                  options={[{ value: 'b2c', label: 'Для себя' }, { value: 'b2b', label: 'Для компании' }]}
+                  value={audience}
+                  onChange={value => { setAudience(value); setQuantities({}) }}
+                  placeholder="Выберите аудиторию"
+                />
+              </div>
               {audience === 'b2b' && <label>Количество мест
                 <input type="number" min="1" max="10000" value={seats} onChange={event => setSeats(Math.max(1, Math.min(10000, Math.trunc(Number(event.target.value)))))} />
               </label>}

@@ -12,10 +12,10 @@
     width: 100%;
     height: 40px;
     padding: 4px 16px;
-    border: 1px solid #161d26;
-    border-radius: 32px;
-    box-shadow: 2px 2px 4px rgba(22, 29, 38, 0.32);
-    transition: all 0.2s ease;
+    border: 1px solid var(--TBlack);
+    border-radius: 12px;
+    box-shadow: 2px 2px 4px color-mix(in srgb, var(--TBlack) 24%, transparent);
+    transition: border-color 0.2s ease, background-color 0.2s ease;
 
     &:hover {
       border-color: var(--TBlue);
@@ -34,7 +34,7 @@
       outline: none;
 
       &:disabled {
-        color: rgba(22, 29, 38, 0.48);
+        color: color-mix(in srgb, var(--TBlack) 48%, transparent);
         cursor: not-allowed;
       }
       background: transparent;
@@ -70,13 +70,13 @@
   &.is-open {
     .datepicker-input-wrapper {
       border-color: var(--TBlue);
-      border-radius: 4px;
+      border-radius: 12px;
     }
   }
 
   &.disabled {
     .datepicker-input-wrapper {
-      border-color: rgba(22, 29, 38, 0.2);
+      border-color: var(--TLightGray);
       background-color: var(--TGray);
       box-shadow: none;
       cursor: not-allowed;
@@ -93,10 +93,10 @@
     right: 0;
     width: 192px;
     background: var(--TWhite);
-    border: 1px solid #161D26;
-    border-radius: 4px;
+    border: 1px solid var(--TBlack);
+    border-radius: 12px;
     padding: 12px;
-    box-shadow: 2px 4px 8px rgba(22, 29, 38, 0.32);
+    box-shadow: 2px 4px 8px color-mix(in srgb, var(--TBlack) 24%, transparent);
     z-index: 100;
 
     .calendar-header {
@@ -105,7 +105,7 @@
       justify-content: space-between;
       padding: 0 12px 2px 12px;
       margin-bottom: 2px;
-      border-bottom: 1px solid rgba(22, 29, 38, 0.32);
+      border-bottom: 1px solid color-mix(in srgb, var(--TBlack) 32%, transparent);
 
       .nav-btn {
         background: transparent;
@@ -135,7 +135,7 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        color: #161d26;
+        color: var(--TBlack);
       }
     }
 
@@ -174,7 +174,7 @@
         }
 
         &.is-selected:not(.is-today) {
-          background-color: rgba(39, 114, 252, 0.4);
+          background-color: color-mix(in srgb, var(--TLightBlue) 48%, var(--TWhite));
         }
 
         &.is-disabled {

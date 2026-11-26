@@ -30,7 +30,7 @@
     width: 100%;
     height: 100%;
     padding: 4px;
-    background-color: rgba(22, 29, 38, 0.12);
+    background-color: color-mix(in srgb, var(--TBlack) 12%, var(--TWhite));
     border-radius: 32px;
     transition: background-color 0.2s ease;
 

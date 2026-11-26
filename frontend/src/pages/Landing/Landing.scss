@@ -2,8 +2,11 @@
   font-size: 1rem;
   line-height: 1.55;
 
-  :focus-visible { outline: 3px solid #1944bf; outline-offset: 4px; }
-  a:not(.landing__button), button:not(.landing__button) { color: #143bb1; text-decoration: underline; }
+  :focus-visible { outline: 3px solid var(--TBlue); outline-offset: 4px; }
+  a:not(.landing__button), button:not(.landing__button):not(.base-dropdown):not(.dropdown-item) { color: var(--TBlue); text-decoration: underline; }
+  .custom-dropdown-wrapper,
+  .custom-dropdown-wrapper .base-dropdown,
+  .custom-dropdown-wrapper .dropdown-item { color: var(--TBlack); text-decoration: none; }
   h2 { font-size: clamp(1.65rem, 3.6vw, 2.5rem); line-height: 1.15; }
   h3 { font-size: 1.25rem; line-height: 1.3; }
   summary { cursor: pointer; }
@@ -14,8 +17,8 @@
   top: 12px;
   left: 12px;
   z-index: 100;
-  background: white;
-  color: #143bb1;
+  background: var(--TWhite);
+  color: var(--TBlue);
   padding: 12px;
   transform: translateY(-150%);
   &:focus { transform: none; }
@@ -27,8 +30,8 @@
 }
 
 .landing__hero {
-  color: white;
-  background: #122a80;
+  color: var(--TWhite);
+  background: var(--TBlue);
   padding-block: clamp(3.5rem, 10vw, 7.5rem);
   h1 { font-size: clamp(2.25rem, 8vw, 5.5rem); line-height: 1.03; }
   p { font-size: clamp(1.05rem, 2vw, 1.35rem); max-width: 46ch; margin-block: 1.25rem 2rem; }
@@ -44,20 +47,20 @@
   min-height: 44px;
   padding: .65rem 1rem;
   border: 1px solid transparent;
-  border-radius: 8px;
-  background: #173bb0;
-  color: white;
+  border-radius: 10px;
+  background: var(--TBlue);
+  color: var(--TWhite);
   font-weight: 600;
   width: fit-content;
 
-  &:hover { background: #0e297f; }
-  &:disabled { cursor: default; background: #e0e4ef; color: #43495a; }
+  &:hover { background: color-mix(in srgb, var(--TBlue) 88%, var(--TBlack)); }
+  &:disabled { cursor: default; background: var(--TLightGray); color: var(--TGrayPurple); }
 }
 
-.landing__button--secondary { background: white; color: #173bb0; border-color: #173bb0; }
-.landing__button--secondary:hover { background: #eef2ff; }
-.landing__hero .landing__button:not(.landing__button--secondary) { background: var(--TCream); color: #122a80; }
-.landing__hero .landing__button--secondary { background: transparent; color: white; border-color: white; }
+.landing__button--secondary { background: var(--TWhite); color: var(--TBlue); border-color: var(--TBlue); }
+.landing__button--secondary:hover { background: color-mix(in srgb, var(--TBlue) 10%, var(--TWhite)); }
+.landing__hero .landing__button:not(.landing__button--secondary) { background: var(--TCream); color: var(--TBlue); }
+.landing__hero .landing__button--secondary { background: transparent; color: var(--TWhite); border-color: var(--TWhite); }
 
 .landing__content {
   display: grid;
@@ -72,7 +75,7 @@
   align-content: start;
   gap: 10px;
   padding: clamp(1rem, 3vw, 1.6rem);
-  border: 1px solid #c5cee0;
+  border: 1px solid var(--TLightGray);
   border-radius: 12px;
   background: var(--TGray);
   ul { display: grid; gap: 12px; margin-top: 12px; }
@@ -83,11 +86,11 @@
   overflow-x: auto;
   table { border-collapse: collapse; width: 100%; }
   caption { text-align: left; font-weight: 600; padding-block: 12px; }
-  td, th { text-align: left; padding: .65rem; border-bottom: 1px solid #c5cee0; }
-  thead { background: #eaf0ff; }
+  td, th { text-align: left; padding: .65rem; border-bottom: 1px solid var(--TLightGray); }
+  thead { background: color-mix(in srgb, var(--TLightBlue) 28%, var(--TWhite)); }
 }
 .landing__steps ol { list-style: decimal; padding-left: 1.5rem; }
-.landing__faq details { padding-block: .65rem; border-bottom: 1px solid #c5cee0; }
+.landing__faq details { padding-block: .65rem; border-bottom: 1px solid var(--TLightGray); }
 .landing__faq summary { font-weight: 600; padding-block: .25rem; }
 .landing__faq p { margin-block: .5rem; }
 
@@ -99,7 +102,7 @@
   h2 { margin-bottom: 10px; }
   form { display: grid; gap: 1rem; }
   label:not([hidden]) { display: grid; gap: 6px; }
-  input:not([type="checkbox"]), select { padding: .55rem; border: 1px solid #676c80; border-radius: 6px; background: white; width: 100%; min-height: 44px; }
+  input:not([type="checkbox"]), select { padding: .55rem; border: 1px solid var(--TGrayPurple); border-radius: 10px; background: var(--TWhite); width: 100%; min-height: 44px; }
   label.landing__check { grid-template-columns: 22px 1fr; align-items: start; }
   input[type="checkbox"] { width: 18px; height: 18px; margin-top: 4px; }
 }

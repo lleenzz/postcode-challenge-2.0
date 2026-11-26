@@ -106,6 +106,12 @@
 .typography-sample {
   display: grid;
   gap: 18px;
+
+  code {
+    color: var(--TGrayPurple);
+    font-size: var(--font-size-caption);
+    font-weight: 400;
+  }
 }
 
 .icon-grid {

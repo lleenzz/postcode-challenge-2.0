@@ -1,0 +1,21 @@
+.product-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 36px;
+  padding: 6px 9px;
+  color: var(--TBlack);
+  line-height: 1;
+
+  &__mark { display: block; width: 118px; height: auto; }
+  &__divider { width: 1px; height: 28px; background: var(--TGrayPurple); }
+  &__product { font-size: 20px; font-weight: 500; white-space: nowrap; }
+
+  @media (max-width: 600px) {
+    gap: 8px;
+    padding: 4px 6px;
+    &__mark { width: 96px; }
+    &__divider { height: 22px; }
+    &__product { font-size: 16px; }
+  }
+}

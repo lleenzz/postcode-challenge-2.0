@@ -8,13 +8,13 @@
     cursor: not-allowed;
 
     .checkbox-custom {
-      border-color: rgba(22, 29, 38, 0.24);
+      border-color: var(--TLightGray);
       background-color: var(--TGray);
     }
 
     .checkbox-label,
     .checkbox-icon {
-      color: rgba(22, 29, 38, 0.48);
+      color: color-mix(in srgb, var(--TBlack) 48%, transparent);
       opacity: 0.72;
     }
   }
@@ -77,11 +77,11 @@
   &.is-error {
     .checkbox-custom {
       border-color: var(--TRed);
-      background-color: rgba(226, 17, 25, 0.08);
+      background-color: color-mix(in srgb, var(--TRed) 8%, var(--TWhite));
     }
 
     .checkbox-native:checked + .checkbox-custom {
-      background-color: rgba(226, 17, 25, 0.12);
+      background-color: color-mix(in srgb, var(--TRed) 12%, var(--TWhite));
 
       .checkbox-icon svg path {
         fill: var(--TRed);

@@ -3,6 +3,7 @@ package consultation
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 	"unicode"
@@ -34,16 +35,21 @@ func (s scenarios) historyForecast(ctx context.Context, plan string, now time.Ti
 	return replyTo("answer", text, "calculator", "demo-v1", "Калькулятор выгоды", "/calculator"), true, nil
 }
 
+var proPlanMention = regexp.MustCompile(`(?:^|[^а-яё])(?:(?:тариф[а-яё]*|подписк[а-яё]*|стоит|цен[а-яё]*)\s+про(?:$|[^а-яё])|[«"„]про[»"“]|про\s+(?:и\s+(?:стандарт|ультра|бизнес)|отлич[а-яё]*\s+от)|(?:стандарт|ультра|бизнес)\s+(?:и|от)\s+про(?:$|[^а-яё])|от\s+про[?.!]*$)`)
+
 func comparisonPlans(question string) map[string]bool {
 	result := make(map[string]bool)
+	if proPlanMention.MatchString(question) {
+		result["pro"] = true
+	}
 	for _, word := range strings.FieldsFunc(question, func(r rune) bool {
 		return !unicode.IsLetter(r)
 	}) {
 		switch word {
 		case "стандарт", "стандарта":
 			result["standard"] = true
-		case "про":
-			result["pro"] = true
+		case "бизнес", "бизнеса":
+			result["business"] = true
 		case "ультра", "ультры", "ультру":
 			result["ultra"] = true
 		}

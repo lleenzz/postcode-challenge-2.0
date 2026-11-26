@@ -36,3 +36,40 @@ func TestGroundedAnswerUsesOnlyLocalApplicablePassages(t *testing.T) {
 		t.Fatalf("unexpected grounding: %s, %+v", status, result)
 	}
 }
+
+func TestBusinessOfferKeepsAudienceWhenProIsPreposition(t *testing.T) {
+	var rules []rule
+	if err := json.Unmarshal(knowledge, &rules); err != nil {
+		t.Fatal(err)
+	}
+	provider := func(context.Context, string) classification { return classification{Intent: "offer"} }
+	result, err := (scenarios{}).respond(t.Context(), rules, provider, request{
+		Context: "business", Question: "Расскажи про условия подписки",
+	})
+	if err != nil || len(result.Sources) != 1 || result.Sources[0].URL != "/terms#company-rules" {
+		t.Fatalf("expected corporate offer, got %+v, %v", result, err)
+	}
+}
+
+func TestCrossAudienceComparisonExplainsLimit(t *testing.T) {
+	result, err := (scenarios{}).respond(t.Context(), nil, nil, request{
+		Context: "public", Question: "Чем отличаются Стандарт и Бизнес?",
+	})
+	if err != nil || result.Kind != "insufficient_data" || len(result.Sources) != 1 || result.Sources[0].URL != "/terms#company-rules" {
+		t.Fatalf("expected cross-audience comparison explanation, got %+v, %v", result, err)
+	}
+}
+
+func TestProPlanMentions(t *testing.T) {
+	for question, want := range map[string]bool{
+		"расскажи про условия подписки": false,
+		"сколько стоит тариф про":       true,
+		"чем про отличается от ультра":  true,
+		"сравни «про» и «ультра»":       true,
+		"сравни ультра и про":           true,
+	} {
+		if got := comparisonPlans(question)["pro"]; got != want {
+			t.Errorf("%q: Про recognized = %t, want %t", question, got, want)
+		}
+	}
+}

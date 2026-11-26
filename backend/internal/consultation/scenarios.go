@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"postcode-challenge/backend/internal/auth"
@@ -129,20 +128,15 @@ func date(value *time.Time) string {
 
 func ruleContext(input request, now time.Time) (string, string, string) {
 	q := strings.ToLower(input.Question)
+	mentioned := comparisonPlans(q)
 	audience, plan := "b2c", ""
-	if input.Context == "business" && len(comparisonPlans(q)) == 0 || has(q, "бизнес", "корпоратив", "фулфилмент", "сотрудник") {
+	switch {
+	case mentioned["business"], input.Context == "business" && len(mentioned) == 0,
+		has(q, "корпоратив", "фулфилмент", "сотрудник"):
 		audience, plan = "b2b", "business"
-	}
-	for _, token := range strings.FieldsFunc(q, func(r rune) bool { return !unicode.IsLetter(r) }) {
-		switch token {
-		case "стандарт", "стандарта":
-			plan = "standard"
-		case "про":
-			if plan == "" && has(q, "тариф про", "подписка про", "стоит про", "цену про", "цена про") {
-				plan = "pro"
-			}
-		case "ультра", "ультры", "ультру":
-			plan = "ultra"
+	case len(mentioned) == 1:
+		for code := range mentioned {
+			plan = code
 		}
 	}
 	if input.PreviousAnnual && plan == "" && quantityPattern.MatchString(q) {
@@ -242,7 +236,10 @@ func (s scenarios) respond(ctx context.Context, rules []rule, provider classifyI
 		if len(compared) < 2 {
 			return replyTo("clarification", "Какие два тарифа сравнить?", "", "", "", ""), nil
 		}
-		plans, err := calc.ConsultationPlans(ctx, s.pool, audience)
+		if compared["business"] {
+			return replyTo("insufficient_data", "«Бизнес» — корпоративный тариф со стоимостью, которая зависит от числа сотрудников. Консультант сравнивает личные тарифы между собой. Условия для компании доступны в разделе корпоративного тарифа.", "", "demo-v1", "Условия для бизнеса", "/terms#company-rules"), nil
+		}
+		plans, err := calc.ConsultationPlans(ctx, s.pool, "b2c")
 		if err != nil {
 			return answer{}, err
 		}

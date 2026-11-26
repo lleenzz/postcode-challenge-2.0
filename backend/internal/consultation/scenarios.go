@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"postcode-challenge/backend/internal/auth"
@@ -27,9 +26,11 @@ var serviceCode = map[string]string{
 }
 
 var (
-	quantityPattern  = regexp.MustCompile(`(?i)(?:^|[\s,;])([0-9]{1,6}|один|одна|одно|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять)\s*(посыл[а-яё]*|отправлен[а-яё]*|упаков[а-яё]*|конверт[а-яё]*|(?:вызов[а-яё]*\s+)?кур[ьъ]ер[а-яё]*|переадрес[а-яё]*|возврат[а-яё]*|фулфилмент[а-яё]*|газет[а-яё]*|журнал[а-яё]*|сотрудник[а-яё]*)`)
-	operationPattern = regexp.MustCompile(`(?i)(?:операци[а-яё]*|заказ[а-яё]*|чек[а-яё]*|сч[её]т[а-яё]*)\s*(?:номер\s*|[№#]\s*)?([0-9]{1,19})(?:[^0-9]|$)`)
-	monthPattern     = regexp.MustCompile(`\b[2-9][0-9]{3}-(?:0[1-9]|1[0-2])\b`)
+	quantityPattern      = regexp.MustCompile(`(?i)(?:^|[\s,;])([0-9]{1,6}|один|одна|одно|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять)\s*(посыл[а-яё]*|отправлен[а-яё]*|упаков[а-яё]*|конверт[а-яё]*|(?:вызов[а-яё]*\s+)?кур(?:[ьъ]ер|еьер|ьир)[а-яё]*|переадрес[а-яё]*|возврат[а-яё]*|фулфилмент[а-яё]*|газет[а-яё]*|журнал[а-яё]*|сотрудник[а-яё]*)`)
+	operationPattern     = regexp.MustCompile(`(?i)(?:операци[а-яё]*|заказ[а-яё]*|чек[а-яё]*|сч[её]т[а-яё]*)\s*(?:номер\s*|[№#]\s*)?([0-9]{1,19})(?:[^0-9]|$)`)
+	annualPattern        = regexp.MustCompile(`(?i)(?:^|[^а-яё])(?:на год|за год|в год|годов[а-яё]*|12 месяц[а-яё]*|двенадцать месяц[а-яё]*)(?:[^а-яё]|$)`)
+	monthlyVolumePattern = regexp.MustCompile(`(?i)(?:в месяц|за месяц|каждый месяц|ежемесячно)`)
+	monthPattern         = regexp.MustCompile(`\b[2-9][0-9]{3}-(?:0[1-9]|1[0-2])\b`)
 )
 
 func has(text string, words ...string) bool {
@@ -39,6 +40,11 @@ func has(text string, words ...string) bool {
 		}
 	}
 	return false
+}
+
+func calculatorQuestion(q string) bool {
+	return has(q, "выгод", "эконом", "окуп") &&
+		has(q, "подпис", "премиум", "тариф", "посыл", "курьер", "переадрес")
 }
 
 func quantities(text string) (map[string]int, int, bool) {
@@ -58,7 +64,7 @@ func quantities(text string) (map[string]int, int, bool) {
 			code = "shipping_discount"
 		case has(service, "упаков", "конверт"):
 			code = "packaging_discount"
-		case has(service, "курьер", "куръер"):
+		case strings.HasPrefix(service, "кур") || strings.Contains(service, " кур"):
 			code = "courier_discount"
 		case has(service, "переадрес", "возврат"):
 			code = "free_redirect"
@@ -120,8 +126,51 @@ func date(value *time.Time) string {
 	return value.In(time.FixedZone("MSK", 3*3600)).Format("02.01.2006")
 }
 
-func (s scenarios) respond(ctx context.Context, rules []rule, provider classifyIntent, input request) (answer, error) {
+func ruleContext(input request, now time.Time) (string, string, string) {
 	q := strings.ToLower(input.Question)
+	mentioned := comparisonPlans(q)
+	audience, plan := "b2c", ""
+	switch {
+	case mentioned["business"], input.Context == "business" && len(mentioned) == 0,
+		has(q, "корпоратив", "фулфилмент", "сотрудник"):
+		audience, plan = "b2b", "business"
+	case len(mentioned) == 1:
+		for code := range mentioned {
+			plan = code
+		}
+	}
+	if input.PreviousAnnual && plan == "" && quantityPattern.MatchString(q) {
+		plan = input.PreviousPlan
+		if plan == "business" {
+			audience = "b2b"
+		}
+	}
+	on := now.In(time.FixedZone("MSK", 3*3600)).Format("2006-01-02")
+	if month, explicit := requestedMonth(q, now); input.Context == "public" && explicit && month < on[:7] && has(q, "тариф", "стоил", "услови") {
+		on = month + "-01"
+	}
+	return audience, plan, on
+}
+
+func (s scenarios) respond(ctx context.Context, rules []rule, provider classifyIntent, input request) (answer, error) {
+	model, query, response := interpret(ctx, provider, input)
+	if response != nil {
+		return *response, nil
+	}
+	q := strings.ToLower(input.Question)
+	now := time.Now()
+	annual := model.Period == "year" || annualPattern.MatchString(q)
+	compared := comparisonPlans(q)
+	if len(compared) >= 2 && !has(q, "выгод", "эконом", "окуп") && has(q, "отлич", "разниц", "сравн", "различ") {
+		model.Intent = "compare"
+	}
+	explicitMonthly := monthlyVolumePattern.MatchString(q)
+	continuation := input.Previous == "calculator" && input.PreviousAnnual && quantityPattern.MatchString(q) &&
+		(model.Intent == "" || model.Intent == "calculator" || model.Intent == "unclear")
+	annual = annual || continuation
+	if calculatorQuestion(q) || continuation {
+		model.Intent = "calculator"
+	}
 	var operation int64
 	if match := operationPattern.FindStringSubmatch(q); len(match) != 0 {
 		if value, err := strconv.ParseInt(match[1], 10, 64); err == nil {
@@ -129,43 +178,74 @@ func (s scenarios) respond(ctx context.Context, rules []rule, provider classifyI
 		}
 	}
 	if input.Context == "business" {
-		return s.business(ctx, q, input, operation, provider)
+		switch model.Intent {
+		case "", "account", "report", "operations", "invoices", "limits":
+			return s.business(ctx, q, input, operation, model)
+		}
 	}
-	month, hasPeriod := requestedMonth(q, time.Now())
+	month, hasPeriod := requestedMonth(q, now)
+	if !hasPeriod && (model.Period == "current_month" || model.Period == "previous_month") {
+		hasPeriod = true
+		if model.Period == "previous_month" {
+			month, _ = requestedMonth("прошлый месяц", time.Now())
+		}
+	}
+	if hasPeriod && input.Context == "personal" && (input.Previous == "points" || input.Previous == "benefits") &&
+		(model.Intent == "unclear" || model.Intent == "account" || model.Intent == "") {
+		model.Intent = input.Previous
+	}
+	if hasPeriod && input.Context == "business" && model.Intent == "unclear" &&
+		(input.Previous == "report" || input.Previous == "invoices" || input.Previous == "operations") {
+		return s.business(ctx, q, input, operation, model)
+	}
 	personalTopic := hasPeriod || has(q, "мой", "моя", "мои", "у меня", "балл", "лимит", "льгот", "бонус", "семь", "статус", "остат", "операци", "кэшб", "начисл", "сгор")
 	publicTopic := has(q, "отмен", "отмин", "отключ", "выгод", "калькулят", "сравни")
-	if input.Context == "personal" && (operation > 0 || personalTopic && !publicTopic) {
+	if input.Context == "personal" && (operation > 0 || model.Intent == "account" || model.Intent == "operations" ||
+		model.Intent == "points" || model.Intent == "benefits" || model.Intent == "" && personalTopic && !publicTopic) {
+		points := model.Intent == "points" || model.Intent == "" && (has(q, "балл", "кэшб") || input.Previous == "points")
 		if hasPeriod && operation == 0 {
-			return s.personalPeriod(ctx, month, has(q, "балл", "кэшб") || input.Previous == "points")
+			return s.personalPeriod(ctx, month, points)
+		}
+		if points && operation == 0 {
+			return s.personalReply(ctx, "баллы", 0)
 		}
 		return s.personalReply(ctx, q, operation)
 	}
-	audience, plan := "b2c", ""
-	if has(q, "бизнес", "корпоратив", "фулфилмент") {
-		audience, plan = "b2b", "business"
-	}
-	for _, token := range strings.FieldsFunc(q, func(r rune) bool { return !unicode.IsLetter(r) }) {
-		switch token {
-		case "стандарт":
-			plan = "standard"
-		case "про":
-			if plan == "" && has(q, "тариф про", "подписка про", "стоит про", "цену про", "цена про") {
-				plan = "pro"
-			}
-		case "ультра":
-			plan = "ultra"
-		}
-	}
-	ruleDate := time.Now().UTC().Format("2006-01-02")
-	historicalTerms := input.Context == "public" && hasPeriod && month < ruleDate[:7] && has(q, "тариф", "стоил", "услови")
-	if historicalTerms {
-		ruleDate = month + "-01"
-	}
+	audience, plan, ruleDate := ruleContext(input, now)
+	historicalTerms := ruleDate[:7] < now.In(time.FixedZone("MSK", 3*3600)).Format("2006-01")
 	rules = applicableRules(rules, audience, plan, ruleDate)
 	if historicalTerms && len(rules) == 0 {
 		return replyTo("insufficient_data", "В базе знаний нет правил за "+month+".", "", "", "", ""), nil
 	}
-	if input.Context == "public" && operation == 0 && !has(q, "мои ", "моя ", "мой ", "у меня", "балл", "остаток") {
+	if annual && model.Intent == "calculator" {
+		volumes, seats, valid := quantities(q)
+		wantHistory := valid && len(volumes) == 0 && seats == 0 && input.Context == "personal" && audience == "b2c"
+		if wantHistory {
+			forecast, available, err := s.historyForecast(ctx, plan, now)
+			if err != nil || available {
+				return forecast, err
+			}
+		}
+		result, err := s.annualComparison(ctx, q, audience, plan, explicitMonthly, continuation)
+		if err == nil && wantHistory {
+			result.Text += "\nВ вашей истории недостаточно данных за три завершённых месяца."
+		}
+		return result, err
+	}
+	if model.Intent == "compare" && !historicalTerms {
+		if len(compared) < 2 {
+			return replyTo("clarification", "Какие два тарифа сравнить?", "", "", "", ""), nil
+		}
+		if compared["business"] {
+			return replyTo("insufficient_data", "«Бизнес» — корпоративный тариф со стоимостью, которая зависит от числа сотрудников. Консультант сравнивает личные тарифы между собой. Условия для компании доступны в разделе корпоративного тарифа.", "", "demo-v1", "Условия для бизнеса", "/terms#company-rules"), nil
+		}
+		plans, err := calc.ConsultationPlans(ctx, s.pool, "b2c")
+		if err != nil {
+			return answer{}, err
+		}
+		return compareTariffs(plans, compared), nil
+	}
+	if (model.Intent == "calculator" || model.Intent == "" && input.Context == "public") && operation == 0 && !has(q, "мои ", "моя ", "мой ", "у меня", "балл", "остаток") {
 		volumes, seats, valid := quantities(q)
 		if !valid {
 			return replyTo("clarification", "Укажите до 10 000 единиц каждой услуги за месяц.", "calculator", "", "", ""), nil
@@ -197,15 +277,17 @@ func (s scenarios) respond(ctx context.Context, rules []rule, provider classifyI
 			return replyTo("answer", body, "calculator", "demo-v1", "Калькулятор выгоды", "/calculator"), nil
 		}
 	}
-	result := consult(ctx, rules, provider, input)
-	if input.Context == "personal" {
-		switch result.Topic {
-		case "points":
-			return s.personalReply(ctx, "баллы", 0)
-		case "benefits":
-			return s.personalReply(ctx, "льготы", 0)
+	if model.Intent == "" || model.Intent == "offer" || model.Intent == "unclear" {
+		switch {
+		case has(q, "на какой срок", "сколько времени", "долго действует", "срок подписки", "сколько действует") && has(q, "подпис", "тариф", "премиум"):
+			model.Intent = "duration"
+		case has(q, "цен", "стоит", "стоимост", "сколько плачу") && has(q, "тариф", "подпис", "премиум", "стандарт", "ультра"):
+			model.Intent = "price"
+		case has(q, "вид", "вариант", "какие тариф", "какие подпис") && has(q, "тариф", "подпис"):
+			model.Intent = "plans"
 		}
 	}
+	result := resolveConsultation(rules, model, query, input.Context)
 	if len(result.Sources) > 0 && result.Sources[0].ID == "calculator" {
 		result.Kind = "clarification"
 		if result.Service == "" {
@@ -227,18 +309,109 @@ func (s scenarios) respond(ctx context.Context, rules []rule, provider classifyI
 			result.Text = "Какой объём услуг за месяц рассчитать? Например, «5 посылок и 2 вызова курьера»."
 		}
 	}
-	if !historicalTerms && len(result.Sources) > 0 && result.Sources[0].ID == "offer" && has(q, "цен", "стоит", "стоимост", "сколько") {
+	if !historicalTerms && len(result.Sources) > 0 && result.Sources[0].ID == "offer" &&
+		(model.Intent == "price" || model.Intent == "plans") {
 		quote, err := calc.ConsultationQuote(ctx, s.pool, audience, nil, 0)
 		if err != nil {
 			return answer{}, err
 		}
-		for _, tariff := range quote.Plans {
-			if plan == "" || tariff.Code == plan {
-				result.Text += "\n" + tariff.Name + " — " + rub(tariff.Price) + " в месяц."
-			}
+		if annual && model.Intent == "price" {
+			result.Text = annualPrices(quote.Plans, plan)
+		} else {
+			result.Text = tariffAnswer(quote.Plans, model.Intent, plan)
 		}
 	}
 	return result, nil
+}
+
+func (s scenarios) annualComparison(ctx context.Context, question, audience, plan string, monthly, continuing bool) (answer, error) {
+	volumes, seats, valid := quantities(question)
+	result := replyTo("clarification", "", "calculator", "demo-v1", "Калькулятор выгоды", "/calculator")
+	result.Annual, result.Plan = true, plan
+	if !valid {
+		result.Text = "Укажите до 10 000 единиц каждой услуги за месяц."
+		return result, nil
+	}
+	if monthly || continuing && !annualPattern.MatchString(question) {
+		if len(volumes) > 0 || seats > 0 {
+			if seats > 0 || volumes["po_box_or_fulfillment"] > 0 {
+				audience = "b2b"
+			}
+			if audience == "b2b" && (volumes["free_redirect"] > 0 || volumes["press_discount"] > 0) {
+				result.Text = "Какие услуги нужно учесть для корпоративного тарифа?"
+				return result, nil
+			}
+			quote, err := calc.ConsultationQuote(ctx, s.pool, audience, volumes, seats)
+			if err != nil {
+				return answer{}, err
+			}
+			result.Kind, result.Annual, result.Plan = "answer", false, ""
+			result.Text = annualSavings(quote, plan)
+			return result, nil
+		}
+	}
+	quote, err := calc.ConsultationQuote(ctx, s.pool, audience, nil, 0)
+	if err != nil {
+		return answer{}, err
+	}
+	result.Text = annualPrices(quote.Plans, plan) +
+		"\nЧтобы посчитать вашу выгоду за год, укажите обычный объём услуг за месяц. Например, «5 посылок и 2 вызова курьера»."
+	return result, nil
+}
+
+func annualPrices(plans []calc.Estimate, code string) string {
+	var lines []string
+	for _, plan := range plans {
+		if code == "" || plan.Code == code {
+			lines = append(lines, fmt.Sprintf("%s — %s за 12 месяцев.", plan.Name, rub(plan.Price*12)))
+		}
+	}
+	if len(lines) == 0 {
+		return "В текущем каталоге нет данных об этом тарифе."
+	}
+	return strings.Join(lines, "\n") + "\nОценка за 12 ежемесячных платежей по текущим демонстрационным ценам."
+}
+
+func annualSavings(quote calc.Quote, code string) string {
+	return savingsLines(quote, code, 12) + "\nПрогноз при одинаковом объёме услуг каждый месяц. Цены и лимиты демонстрационные."
+}
+
+func savingsLines(quote calc.Quote, code string, multiplier int64) string {
+	var lines []string
+	for _, plan := range quote.Plans {
+		if code != "" && plan.Code != code {
+			continue
+		}
+		net := "подписка окупается без дополнительной экономии"
+		if plan.Net > 0 {
+			net = "экономия после оплаты " + rub(plan.Net*multiplier)
+		} else if plan.Net < 0 {
+			net = "подписка дороже полученных льгот на " + rub(-plan.Net*multiplier)
+		}
+		lines = append(lines, fmt.Sprintf("%s — подписка %s за год, льготы на %s, %s.", plan.Name, rub(plan.Price*multiplier), rub(plan.Total*multiplier), net))
+	}
+	if len(lines) == 0 {
+		return "В текущем каталоге нет данных об этом тарифе."
+	}
+	return strings.Join(lines, "\n")
+}
+
+func tariffAnswer(plans []calc.Estimate, intent, code string) string {
+	items := make([]string, 0, len(plans))
+	for _, plan := range plans {
+		if intent == "plans" {
+			items = append(items, plan.Name)
+		} else if code == "" || plan.Code == code {
+			items = append(items, plan.Name+" — "+rub(plan.Price)+" в месяц.")
+		}
+	}
+	if len(items) == 0 {
+		return "В текущем каталоге нет данных об этом тарифе."
+	}
+	if intent == "plans" {
+		return "Доступные тарифы: «" + strings.Join(items, "», «") + "»."
+	}
+	return strings.Join(items, "\n") + "\nЦены демонстрационные."
 }
 
 var decisions = map[string]string{
@@ -368,7 +541,7 @@ func (s scenarios) personalPeriod(ctx context.Context, month string, points bool
 	return replyTo("answer", body, "benefits", "demo-v1", "История использования", "/profile/history"), nil
 }
 
-func (s scenarios) business(ctx context.Context, q string, input request, operation int64, provider classifyIntent) (answer, error) {
+func (s scenarios) business(ctx context.Context, q string, input request, operation int64, model classification) (answer, error) {
 	if input.Company == 0 {
 		return replyTo("clarification", "Какую компанию проверить? Выберите её в корпоративном кабинете.", "", "", "", ""), nil
 	}
@@ -390,20 +563,14 @@ func (s scenarios) business(ctx context.Context, q string, input request, operat
 	default:
 		topic = "unknown"
 	}
-	if provider != nil && (topic == "unknown" || !followUp && has(q, "месяц")) {
-		text, _ := classifierText(q)
-		if text != "" {
-			model := provider(ctx, text)
-			if topic == "unknown" {
-				switch model.Intent {
-				case "report", "operations", "limits", "invoices":
-					topic = model.Intent
-				}
-			}
-			if !followUp && model.Period == "previous_month" {
-				month, _ = requestedMonth("прошлый месяц", time.Now())
-			}
+	switch model.Intent {
+	case "report", "operations", "limits", "invoices":
+		if !followUp || input.Previous == "" {
+			topic = model.Intent
 		}
+	}
+	if !followUp && model.Period == "previous_month" {
+		month, _ = requestedMonth("прошлый месяц", time.Now())
 	}
 	result, err := corp.Consultation(ctx, s.pool, input.Company, auth.CustomerID(ctx), topic, month, operation)
 	if err != nil {

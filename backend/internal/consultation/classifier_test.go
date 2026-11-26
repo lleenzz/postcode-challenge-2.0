@@ -8,7 +8,39 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"postcode-challenge/backend/internal/calc"
 )
+
+func consult(ctx context.Context, rules []rule, provider classifyIntent, input request) answer {
+	model, query, response := interpret(ctx, provider, input)
+	if response != nil {
+		return *response
+	}
+	return resolveConsultation(rules, model, query, input.Context)
+}
+
+func TestModelDecidesBeforeLocalHeuristics(t *testing.T) {
+	var rules []rule
+	if err := json.Unmarshal(knowledge, &rules); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		question, model, kind, source string
+	}{
+		{"Сколько стоит телефон?", "off_topic", "out_of_scope", ""},
+		{"Как туда попасть?", "login", "answer", "login"},
+		{"Премиум, где найти?", "unclear", "clarification", ""},
+	} {
+		t.Run(tc.question, func(t *testing.T) {
+			provider := func(context.Context, string) classification { return classification{Intent: tc.model} }
+			result, err := (scenarios{}).respond(context.Background(), rules, provider, request{Question: tc.question, Context: "public"})
+			if err != nil || result.Kind != tc.kind || tc.source != "" && (len(result.Sources) != 1 || result.Sources[0].ID != tc.source) {
+				t.Fatalf("unexpected result: %+v, %v", result, err)
+			}
+		})
+	}
+}
 
 func TestConsultationSendsOnlyCanonicalVocabulary(t *testing.T) {
 	var rules []rule
@@ -51,8 +83,10 @@ func TestClassifierResponse(t *testing.T) {
 		status                     int
 	}{
 		{"valid", `{"intent":"offer"}`, "offer", "classified", 200},
+		{"out of scope", `{"intent":"off_topic"}`, "off_topic", "classified", 200},
 		{"quota", `{}`, "", "unavailable", 503},
-		{"invalid period", `{"intent":"report","period":"year"}`, "", "invalid_response", 200},
+		{"invalid period", `{"intent":"report","period":"century"}`, "", "invalid_response", 200},
+		{"unknown passage", `{"intent":"offer","passages":[1]}`, "", "invalid_response", 200},
 		{"extra field", `{"intent":"offer","text":"untrusted answer"}`, "", "invalid_response", 200},
 		{"unknown intent", `{"intent":"read_ledger"}`, "", "invalid_response", 200},
 		{"malformed", `{"intent":`, "", "invalid_response", 200},
@@ -119,6 +153,39 @@ func TestDecisionRequiresRecordedRuleVersion(t *testing.T) {
 	for _, version := range []string{"", "old-unknown"} {
 		if result := decision("bonus_applied", version); !strings.Contains(result, "Точная причина неизвестна") {
 			t.Fatalf("version %q produced an unsupported explanation: %q", version, result)
+		}
+	}
+}
+
+func TestTariffAnswerStartsWithRequestedFact(t *testing.T) {
+	plans := []calc.Estimate{{Code: "standard", Name: "Стандарт", Price: 2900}, {Code: "pro", Name: "Про", Price: 14900}}
+	if got := tariffAnswer(plans, "plans", ""); got != "Доступные тарифы: «Стандарт», «Про»." {
+		t.Fatalf("unexpected plan list: %q", got)
+	}
+	if got := tariffAnswer(plans, "price", "pro"); got != "Про — 149,00 ₽ в месяц.\nЦены демонстрационные." {
+		t.Fatalf("unexpected price: %q", got)
+	}
+}
+
+func TestAnnualQuoteUsesMonthlyCatalogFacts(t *testing.T) {
+	quote := calc.Quote{Plans: []calc.Estimate{{Code: "standard", Name: "Стандарт", Price: 2900, Total: 5000, Net: 2100}}}
+	if result := annualPrices(quote.Plans, ""); !strings.Contains(result, "348,00 ₽ за 12 месяцев") {
+		t.Fatalf("unexpected annual price: %s", result)
+	}
+	if result := annualSavings(quote, "standard"); !strings.Contains(result, "льготы на 600,00 ₽, экономия после оплаты 252,00 ₽") {
+		t.Fatalf("unexpected annual net savings: %s", result)
+	}
+}
+
+func TestConsultationKeepsCalculatorInputsAfterOffTopicPrediction(t *testing.T) {
+	provider := func(context.Context, string) classification { return classification{Intent: "off_topic"} }
+	for _, input := range []request{
+		{Question: "Какую выгоду дают посылки?"},
+		{Question: "5 посылок и 2 вызова курьера", Previous: "calculator", PreviousAnnual: true},
+	} {
+		model, _, refusal := interpret(context.Background(), provider, input)
+		if refusal != nil || model.Intent != "calculator" {
+			t.Fatalf("calculator input was rejected: %+v, %+v", model, refusal)
 		}
 	}
 }

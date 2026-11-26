@@ -33,7 +33,7 @@ func TestEndpoint(t *testing.T) {
 		{"cancellation", `{"context":"public","question":"Как отменить подписку?"}`, "answer", "cancellation", 200},
 		{"paraphrase", `{"context":"public","question":"Как отключить продление?"}`, "answer", "cancellation", 200},
 		{"go to login", `{"context":"public","question":"Какой остаток баллов?"}`, "insufficient_data", "login", 200},
-		{"unknown", `{"context":"public","question":"Что дальше?"}`, "clarification", "", 200},
+		{"unknown", `{"context":"public","question":"Как приготовить борщ?"}`, "out_of_scope", "", 200},
 		{"personal", `{"context":"personal","question":"Какой остаток баллов?"}`, "", "", 401},
 		{"business", `{"context":"business","question":"Сводка отчёта"}`, "", "", 401},
 		{"unknown field", `{"context":"public","question":"Сводка","unexpected":1}`, "", "", 400},

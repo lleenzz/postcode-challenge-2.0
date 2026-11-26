@@ -9,10 +9,12 @@ import { useConsultationCompany } from './company'
 type Scope = 'public' | 'personal' | 'business'
 
 interface Answer {
-  kind: 'answer' | 'clarification' | 'insufficient_data'
+  kind: 'answer' | 'clarification' | 'insufficient_data' | 'out_of_scope'
   text: string
   topic?: string
   service?: string
+  annual?: boolean
+  plan?: string
   operation_id?: number
   sources: { id: string; version: string; title: string; url: string }[]
 }
@@ -57,7 +59,7 @@ function Chat({ scope, company }: { scope: Scope; company?: { id: number; name: 
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token },
-        body: JSON.stringify({ question: text, context: scope, company_id: company?.id, previous_topic: previousTopic, previous_service: previousTopic === 'calculator' ? last?.service : undefined }),
+        body: JSON.stringify({ question: text, context: scope, company_id: company?.id, previous_topic: previousTopic, previous_service: previousTopic === 'calculator' ? last?.service : undefined, previous_annual: previousTopic === 'calculator' ? last?.annual : undefined, previous_plan: previousTopic === 'calculator' ? last?.plan : undefined }),
       })
       if (!response.ok) {
         throw new Error(response.status === 401

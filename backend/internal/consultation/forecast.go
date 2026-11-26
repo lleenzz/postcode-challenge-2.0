@@ -1,0 +1,86 @@
+package consultation
+
+import (
+	"context"
+	"fmt"
+	"regexp"
+	"strings"
+	"time"
+	"unicode"
+
+	"postcode-challenge/backend/internal/auth"
+	"postcode-challenge/backend/internal/calc"
+)
+
+func (s scenarios) historyForecast(ctx context.Context, plan string, now time.Time) (answer, bool, error) {
+	local := now.In(time.FixedZone("MSK", 3*3600))
+	end := time.Date(local.Year(), local.Month(), 1, 0, 0, 0, 0, local.Location())
+	start := end.AddDate(0, -3, 0)
+	months, err := s.personal.ConsultationVolumes(ctx, auth.CustomerID(ctx), start, end)
+	if err != nil {
+		return answer{}, false, err
+	}
+	for _, month := range months {
+		if len(month) == 0 {
+			return answer{}, false, nil
+		}
+	}
+	quote, err := calc.ConsultationForecast(ctx, s.pool, months)
+	if err != nil {
+		return answer{}, false, err
+	}
+	text := savingsLines(quote, plan, 1)
+	text += fmt.Sprintf("\nПрогноз на год по вашим операциям за %s — %s. Повторяем объёмы этих трёх месяцев четыре раза, применяя лимиты отдельно в каждом месяце. Учитываются только записанные операции по услугам калькулятора. Цены и лимиты демонстрационные.",
+		start.Format("01.2006"), end.AddDate(0, -1, 0).Format("01.2006"))
+	return replyTo("answer", text, "calculator", "demo-v1", "Калькулятор выгоды", "/calculator"), true, nil
+}
+
+var proPlanMention = regexp.MustCompile(`(?:^|[^а-яё])(?:(?:тариф[а-яё]*|подписк[а-яё]*|стоит|цен[а-яё]*)\s+про(?:$|[^а-яё])|[«"„]про[»"“]|про\s+(?:и\s+(?:стандарт|ультра|бизнес)|отлич[а-яё]*\s+от)|(?:стандарт|ультра|бизнес)\s+(?:и|от)\s+про(?:$|[^а-яё])|от\s+про[?.!]*$)`)
+
+func comparisonPlans(question string) map[string]bool {
+	result := make(map[string]bool)
+	if proPlanMention.MatchString(question) {
+		result["pro"] = true
+	}
+	for _, word := range strings.FieldsFunc(question, func(r rune) bool {
+		return !unicode.IsLetter(r)
+	}) {
+		switch word {
+		case "стандарт", "стандарта":
+			result["standard"] = true
+		case "бизнес", "бизнеса":
+			result["business"] = true
+		case "ультра", "ультры", "ультру":
+			result["ultra"] = true
+		}
+	}
+	return result
+}
+
+func compareTariffs(plans []calc.Plan, selected map[string]bool) answer {
+	var lines []string
+	for _, plan := range plans {
+		if len(selected) >= 2 && !selected[plan.Code] {
+			continue
+		}
+		var benefits []string
+		for _, benefit := range plan.Benefits {
+			detail := benefit.Name
+			if benefit.Percent > 0 {
+				detail += fmt.Sprintf(" — %d%%", benefit.Percent)
+			}
+			if benefit.FreeCalls != nil && benefit.AfterFree != nil {
+				detail = fmt.Sprintf("%s — %d%% для первых %d, затем %d%%", benefit.Name, benefit.Percent, *benefit.FreeCalls, *benefit.AfterFree)
+			}
+			if benefit.Count != nil {
+				detail += fmt.Sprintf(", до %d в месяц", *benefit.Count)
+			}
+			if benefit.Cap != nil {
+				detail += ", лимит " + rub(*benefit.Cap) + " в месяц"
+			}
+			benefits = append(benefits, detail)
+		}
+		lines = append(lines, fmt.Sprintf("«%s» — %s в месяц. %s", plan.Name, rub(plan.Price), strings.Join(benefits, ", ")))
+	}
+	return replyTo("answer", strings.Join(lines, "\n")+"\nЦены и лимиты демонстрационные.", "offer", "demo-v1", "Тарифы и льготы", "/#plans-title")
+}

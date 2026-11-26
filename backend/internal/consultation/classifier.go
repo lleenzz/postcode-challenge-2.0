@@ -21,14 +21,37 @@ var identifiers = regexp.MustCompile(`(?i)(?:https?://|www\.)[^\s]+|[^\s@]+@[^\s
 // Words sent to the classifier are chosen from this vocabulary. Unknown
 // words, including names and identifiers missed by the regexp, stay in Go.
 var vocabulary = map[string]string{
+	"почта": "почта", "почты": "почта", "премиум": "премиум", "приложение": "приложение",
+	"кабинет": "кабинет", "кабинете": "кабинет", "личный": "личный", "профиль": "профиль",
+	"стандарт": "стандарт", "ультра": "ультра", "компания": "компания", "бизнес": "бизнес",
+	"войти": "войти", "вход": "вход", "зарегистрироваться": "зарегистрироваться", "регистрация": "регистрация",
+	"аккаунт": "аккаунт", "пароль": "пароль", "забыл": "забыл", "восстановить": "восстановить",
+	"подключить": "подключить", "оформить": "оформить", "включить": "включить", "подключиться": "подключить",
+	"пауза": "пауза", "заморозить": "заморозить", "приостановить": "приостановить", "возобновить": "возобновить",
+	"делиться": "делиться", "поделиться": "поделиться", "семейный": "семейный", "семейная": "семейный", "родственник": "родственник",
+	"добавить": "добавить", "пригласить": "пригласить", "сотрудников": "сотрудник", "работников": "сотрудник",
+	"руководитель": "руководитель", "бухгалтер": "бухгалтер", "администратор": "администратор",
+	"туда": "туда", "попасть": "попасть", "зайти": "войти", "авторизоваться": "войти",
+	"сделать": "сделать", "узнать": "узнать", "найти": "найти", "посмотреть": "посмотреть", "где": "где",
+	"чем": "чем", "про": "про", "отличается": "отличается", "разница": "разница", "отличаются": "отличаются", "различия": "разница", "подороже": "подороже", "дешевле": "дешевле",
+	"кешбэк": "кэшбэк", "кэшбек": "кэшбэк", "кэшбэк": "кэшбэк", "кешбек": "кэшбэк",
+	"вернут": "вернут", "вернулось": "вернулось", "сгорят": "сгорят", "почему": "почему",
+	"платить": "платить", "плачу": "плачу", "платёж": "платёж", "платеж": "платёж", "оплата": "оплата",
+	"демо": "демо", "настоящие": "настоящие", "деньги": "деньги", "карта": "карта",
+	"отследить": "отслеживание", "отслеживание": "отслеживание", "трек": "отслеживание",
+	"погода": "погода", "погоду": "погода", "рецепт": "рецепт", "фильм": "фильм",
+	"футбол": "футбол", "анекдот": "анекдот", "стихотворение": "стихотворение", "телефон": "телефон",
+
+	"год": "год", "года": "год", "годовая": "годовая", "годовой": "годовой", "ежемесячно": "ежемесячно",
+	"виды": "виды", "видов": "виды", "варианты": "варианты", "есть": "есть",
 	"тариф": "тариф", "тарифы": "тарифы", "тарифа": "тариф",
 	"цена": "цена", "цене": "цена", "стоит": "стоит", "стоимость": "стоимость",
-	"сколько": "сколько", "какие": "какие", "условия": "условия", "условиях": "условия",
+	"сколько": "сколько", "какие": "какие", "условия": "условия", "срок": "срок", "действует": "действует", "период": "период", "спишут": "спишут", "автоматически": "автоматически", "условиях": "условия",
 	"подписка": "подписка", "подписки": "подписка", "подписку": "подписку",
 	"отменить": "отменить", "отминить": "отменить", "атменить": "отменить",
 	"отмена": "отмена", "отключить": "отключить", "продление": "продление",
 	"списание": "списание", "автопродление": "продление", "отказаться": "отказаться",
-	"выгода": "выгода", "выгодно": "выгодно", "экономия": "экономия", "сэкономлю": "сэкономлю",
+	"выгода": "выгода", "выгодно": "выгодно", "выгодго": "выгодно", "выгодна": "выгодно", "окупается": "окупается", "окупится": "окупается", "экономия": "экономия", "сэкономлю": "сэкономлю",
 	"калькулятор": "калькулятор", "посылка": "посылка", "посылок": "посылок",
 	"посылки": "посылки", "письма": "письма", "отправление": "отправление",
 	"отправка": "отправка", "доставка": "доставка", "доставку": "доставку",
@@ -42,7 +65,7 @@ var vocabulary = map[string]string{
 	"траты": "траты", "потратили": "потратили", "потратил": "потратил", "расходы": "расходы",
 	"оплаченные": "оплаченные", "оплатили": "оплатили", "потрачено": "потрачено",
 	"счета": "счёт", "сводка": "сводка", "отчеты": "отчёт", "лимиты": "лимит",
-	"курьер": "курьер", "курьера": "курьер", "куръер": "курьер", "конверт": "конверт",
+	"курьер": "курьер", "курьера": "курьер", "куръер": "курьер", "куреьер": "курьер", "курьир": "курьер", "конверт": "конверт",
 	"упаковка": "упаковка", "переадресация": "переадресация", "фулфилмент": "фулфилмент",
 	"газета": "газета", "пресса": "пресса", "бонусы": "бонусы", "сэкономили": "сэкономили", "привилегии": "льготы", "преференции": "льготы",
 }
@@ -52,12 +75,12 @@ func classifierText(question string) (string, string) {
 	words := strings.FieldsFunc(strings.ReplaceAll(strings.ToLower(withoutIDs), "ё", "е"), func(r rune) bool {
 		return !unicode.IsLetter(r)
 	})
-	safe := make([]string, 0, min(len(words), 40))
+	safe := make([]string, 0, min(len(words), 24))
 	for _, word := range words {
 		if value := vocabulary[word]; value != "" {
 			safe = append(safe, value)
 		}
-		if len(safe) == 40 {
+		if len(safe) == 24 {
 			break
 		}
 	}
@@ -65,14 +88,16 @@ func classifierText(question string) (string, string) {
 }
 
 type classification struct {
-	Intent  string `json:"intent"`
-	Period  string `json:"period,omitempty"`
-	Service string `json:"service,omitempty"`
+	Intent   string `json:"intent"`
+	Period   string `json:"period,omitempty"`
+	Service  string `json:"service,omitempty"`
+	Passages []int  `json:"passages,omitempty"`
+	grounded []excerpt
 }
 
 type classifyIntent func(context.Context, string) classification
 
-func newClassifier(log zerolog.Logger) classifyIntent {
+func newClassifier(log zerolog.Logger) func([]rule) classifyIntent {
 	client := &http.Client{
 		Timeout: 4 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error {
@@ -80,16 +105,22 @@ func newClassifier(log zerolog.Logger) classifyIntent {
 		},
 		Transport: &http.Transport{MaxIdleConnsPerHost: 2, IdleConnTimeout: 30 * time.Second},
 	}
-	return func(ctx context.Context, text string) classification {
-		start := time.Now()
-		intent, result := classify(ctx, client, classifierURL, text)
-		log.Debug().Str("result", result).Dur("duration", time.Since(start)).Msg("consultation classifier")
-		return intent
+	return func(rules []rule) classifyIntent {
+		return func(ctx context.Context, text string) classification {
+			start := time.Now()
+			passages := retrieve(rules, text)
+			intent, result := classify(ctx, client, classifierURL, text, passages...)
+			log.Debug().Str("result", result).Dur("duration", time.Since(start)).Msg("consultation classifier")
+			return intent
+		}
 	}
 }
 
-func classify(ctx context.Context, client *http.Client, url, text string) (classification, string) {
-	body, err := json.Marshal(map[string]string{"text": text})
+func classify(ctx context.Context, client *http.Client, url, text string, passages ...excerpt) (classification, string) {
+	body, err := json.Marshal(struct {
+		Text     string    `json:"text"`
+		Passages []excerpt `json:"passages,omitempty"`
+	}{text, passages})
 	if err != nil {
 		return classification{}, "encode_error"
 	}
@@ -113,17 +144,28 @@ func classify(ctx context.Context, client *http.Client, url, text string) (class
 		return classification{}, "invalid_response"
 	}
 	switch result.Intent {
-	case "offer", "cancellation", "calculator", "account", "report", "operations", "invoices", "limits", "points", "benefits", "unclear":
+	case "offer", "cancellation", "calculator", "account", "report", "operations", "invoices", "limits", "points", "benefits", "points_rules", "benefits_rules", "plans", "compare", "duration", "price", "signup", "login", "password", "activation", "pause", "family", "employees", "payment", "off_topic", "unclear":
 	default:
 		return classification{}, "invalid_response"
 	}
 	switch result.Period {
-	case "", "current_month", "previous_month":
+	case "", "current_month", "previous_month", "year":
 	default:
 		return classification{}, "invalid_response"
 	}
 	switch result.Service {
 	case "", "shipping", "packaging", "courier", "redirect", "press", "fulfillment":
+		if len(result.Passages) > 4 {
+			return classification{}, "invalid_response"
+		}
+		seen := make(map[int]bool)
+		for _, index := range result.Passages {
+			if index < 1 || index > len(passages) || seen[index] {
+				return classification{}, "invalid_response"
+			}
+			seen[index] = true
+			result.grounded = append(result.grounded, passages[index-1])
+		}
 		return result, "classified"
 	default:
 		return classification{}, "invalid_response"

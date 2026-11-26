@@ -119,3 +119,39 @@ func (s *Service) ConsultationPeriod(ctx context.Context, user int64, start, end
 	) own`, user, start, end).Scan(&result.Operations, &result.Saved)
 	return result, err
 }
+
+// ConsultationVolumes returns only the caller's recorded usage of calculator
+// services, grouped by completed Moscow calendar month.
+func (s *Service) ConsultationVolumes(ctx context.Context, user int64, start, end time.Time) ([3]map[string]int, error) {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	var months [3]map[string]int
+	rows, err := s.Pool.Query(ctx, `SELECT to_char(u.occurred_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM'), b.code,
+		least(sum(u.quantity), 10000)::int
+		FROM usage_history u JOIN bonus_activations a ON a.id=u.activation_id
+		JOIN bonuses b ON b.id=a.bonus_id
+		WHERE u.user_id=$1 AND u.occurred_at >= $2 AND u.occurred_at < $3
+		AND b.code IN ('shipping_discount','packaging_discount','courier_discount','free_redirect','press_discount')
+		GROUP BY 1, 2`, user, start, end)
+	if err != nil {
+		return months, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var month, code string
+		var count int
+		if err := rows.Scan(&month, &code, &count); err != nil {
+			return months, err
+		}
+		for i := range months {
+			if month == start.AddDate(0, i, 0).Format("2006-01") {
+				if months[i] == nil {
+					months[i] = make(map[string]int)
+				}
+				months[i][code] = count
+				break
+			}
+		}
+	}
+	return months, rows.Err()
+}

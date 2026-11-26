@@ -46,6 +46,8 @@ type answer struct {
 	Topic     string   `json:"topic,omitempty"`
 	Operation int64    `json:"operation_id,omitempty"`
 	Service   string   `json:"service,omitempty"`
+	Annual    bool     `json:"annual,omitempty"`
+	Plan      string   `json:"plan,omitempty"`
 }
 
 func Routes(r chi.Router, pool *pgxpool.Pool, domain *subscription.Service, providerEnabled bool, log zerolog.Logger) error {
@@ -53,13 +55,18 @@ func Routes(r chi.Router, pool *pgxpool.Pool, domain *subscription.Service, prov
 	if err := json.Unmarshal(knowledge, &rules); err != nil {
 		return fmt.Errorf("load consultation rules: %w", err)
 	}
-	var provider classifyIntent
+	var provider func([]rule) classifyIntent
 	if providerEnabled {
 		provider = newClassifier(log)
 	}
 	service := scenarios{pool: pool, personal: domain}
 	handler := endpoint(auth.RequireCustomer(pool), func(ctx context.Context, input request) (answer, error) {
-		return service.respond(ctx, rules, provider, input)
+		var classify classifyIntent
+		if provider != nil {
+			audience, plan, on := ruleContext(input, time.Now())
+			classify = provider(applicableRules(rules, audience, plan, on))
+		}
+		return service.respond(ctx, rules, classify, input)
 	})
 	r.With(auth.LimitPublic(30, time.Minute), auth.ProtectMutation).Post("/consultation", handler)
 	return nil
@@ -71,6 +78,8 @@ type request struct {
 	Company         int64  `json:"company_id,omitempty"`
 	Previous        string `json:"previous_topic,omitempty"`
 	PreviousService string `json:"previous_service,omitempty"`
+	PreviousAnnual  bool   `json:"previous_annual,omitempty"`
+	PreviousPlan    string `json:"previous_plan,omitempty"`
 }
 
 type requestKey struct{}
@@ -113,7 +122,8 @@ func endpoint(requireCustomer func(http.Handler) http.Handler, resolve func(cont
 			return
 		}
 		if input.Company < 0 || input.Company != 0 && input.Context != "business" ||
-			!validTopic(input.Previous) ||
+			!validTopic(input.Previous) || input.PreviousAnnual && input.Previous != "calculator" ||
+			input.PreviousPlan != "" && (!input.PreviousAnnual || !validQuotePlan(input.PreviousPlan)) ||
 			input.PreviousService != "" && (input.Previous != "calculator" || serviceCode[input.PreviousService] == "") {
 			invalid(w, 400, "invalid_request", "Invalid consultation context")
 			return
@@ -130,29 +140,71 @@ func endpoint(requireCustomer func(http.Handler) http.Handler, resolve func(cont
 	}
 }
 
-func consult(ctx context.Context, rules []rule, provider classifyIntent, input request) answer {
+func interpret(ctx context.Context, provider classifyIntent, input request) (classification, string, *answer) {
 	text, withoutIDs := classifierText(input.Question)
-	if text == "" && withoutIDs != input.Question {
-		return answer{Kind: "clarification", Text: "Переформулируйте вопрос без персональных данных и номеров операций.", Sources: []source{}}
+	if text == "" && withoutIDs != input.Question && strings.TrimSpace(withoutIDs) == "" &&
+		(input.Previous != "calculator" || input.PreviousService == "") {
+		result := replyTo("clarification", "Переформулируйте вопрос без персональных данных и номеров операций.", "", "", "", "")
+		return classification{}, withoutIDs, &result
 	}
-	local := search(rules, withoutIDs+" "+text, input.Context)
-	if provider == nil || text == "" || local.Kind == "insufficient_data" {
-		return local
+	var model classification
+	if provider != nil && text != "" {
+		model = provider(ctx, text)
 	}
-	model := provider(ctx, text)
+	q := strings.ToLower(input.Question)
+	if model.Intent == "off_topic" && (calculatorQuestion(q) ||
+		input.Previous == "calculator" && input.PreviousAnnual && quantityPattern.MatchString(q)) {
+		model.Intent = "calculator"
+	}
+	if model.Intent == "off_topic" {
+		result := outsideScope()
+		return model, withoutIDs, &result
+	}
+	return model, withoutIDs + " " + text, nil
+}
+
+func outsideScope() answer {
+	return replyTo("out_of_scope", "Я помогаю с приложением «Почта Премиум». Могу подсказать по подписке, калькулятору выгоды и работе кабинетов. Задайте вопрос об одном из этих разделов.", "", "", "", "")
+}
+
+func resolveConsultation(rules []rule, model classification, query, scope string) answer {
 	switch model.Intent {
 	case "account", "points", "benefits", "report", "operations", "invoices", "limits":
-		if input.Context == "personal" && (model.Intent == "points" || model.Intent == "benefits") {
+		if scope == "personal" && (model.Intent == "points" || model.Intent == "benefits") {
 			return answer{Topic: model.Intent}
 		}
-		return accountAnswer(input.Context)
+		return accountAnswer(scope)
+	case "unclear":
+		return replyTo("clarification", "Уточните, пожалуйста, что вы хотите узнать или сделать в «Почте Премиум»?", "", "", "", "")
+	}
+	if result, ok := groundedAnswer(rules, model); ok {
+		return result
+	}
+	id := model.Intent
+	if id == "price" || id == "plans" || id == "duration" {
+		id = "offer"
 	}
 	for _, candidate := range rules {
-		if candidate.ID == model.Intent {
-			return answer{Kind: "answer", Text: candidate.Text, Sources: []source{candidate.source}, Service: model.Service}
+		if candidate.ID == id {
+			text := candidate.Text
+			if model.Intent == "duration" {
+				if first, _, ok := strings.Cut(text, ". "); ok {
+					text = first + "."
+				}
+			}
+			return answer{Kind: "answer", Text: text, Sources: []source{candidate.source}, Service: model.Service}
 		}
 	}
-	return local
+	return search(rules, query, scope)
+}
+
+func validQuotePlan(code string) bool {
+	switch code {
+	case "standard", "pro", "ultra", "business":
+		return true
+	default:
+		return false
+	}
 }
 
 func validTopic(topic string) bool {
@@ -189,7 +241,7 @@ func accountAnswer(scope string) answer {
 
 func search(rules []rule, question, scope string) answer {
 	query := strings.ToLower(question)
-	for _, keyword := range []string{"мой ", "моя ", "мои ", "моей ", "у меня", "операци", "остаток", "балл", "отчёт", "отчет", "счёт", "счет"} {
+	for _, keyword := range []string{"мой ", "моя ", "мои ", "моей ", "у меня", "остаток", "остатки", "операци", "отчёт", "отчет", "счёт", "счет"} {
 		if strings.Contains(query, keyword) {
 			return accountAnswer(scope)
 		}
@@ -208,7 +260,7 @@ func search(rules []rule, question, scope string) answer {
 		}
 	}
 	if bestScore == 0 {
-		return answer{Kind: "clarification", Text: "Что вас интересует: условия тарифа, отмена подписки или расчёт выгоды?", Sources: []source{}}
+		return outsideScope()
 	}
 	return answer{Kind: "answer", Text: best.Text, Sources: []source{best.source}}
 }

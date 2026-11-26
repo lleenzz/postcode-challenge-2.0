@@ -6,7 +6,7 @@ from urllib.error import HTTPError
 from pydantic import ValidationError
 
 from app import ClassifyRequest
-from gigachat import CHAT_URL, OAUTH_URL, GigaChat
+from gigachat import CHAT_URL, OAUTH_URL, GigaChat, Intent
 
 
 class ProviderTest(unittest.TestCase):
@@ -23,9 +23,14 @@ class ProviderTest(unittest.TestCase):
             self.assertEqual(headers["Authorization"], "Bearer demo-token")
             payload = json.loads(data)
             self.assertEqual(payload["messages"][1], {"role": "user", "content": "отменить подписку"})
-            self.assertEqual(payload["max_tokens"], 96)
+            self.assertEqual(payload["max_tokens"], 160)
             self.assertNotIn("functions", payload)
-            return {"choices": [{"message": {"content": '{"intent":"cancellation"}'}}]}
+            self.assertIn('{"intent":"offer"', payload["messages"][0]["content"])
+            self.assertNotIn("additionalProperties", payload["messages"][0]["content"])
+            content = '{"intent":"cancellation"}'
+            if len(calls) == 3:
+                content = f"```json\n{content}\n```"
+            return {"choices": [{"message": {"content": content}}]}
 
         provider = GigaChat("demo", "GIGACHAT_API_PERS", post)
         self.assertEqual(provider.classify("отменить подписку").intent, "cancellation")
@@ -34,12 +39,36 @@ class ProviderTest(unittest.TestCase):
         self.assertEqual(provider.classify("отменить подписку").intent, "cancellation")
         self.assertEqual(calls, [OAUTH_URL, CHAT_URL, CHAT_URL])
 
+    def test_grounded_request(self):
+        def post(url, _headers, data):
+            if url == OAUTH_URL:
+                return {"access_token": "demo-token", "expires_at": int(time.time() + 1800)}
+            payload = json.loads(data)
+            self.assertEqual(json.loads(payload["messages"][1]["content"]), {
+                "question": "срок подписка",
+                "passages": {"1": "Подписка оформляется на месяц."},
+            })
+            return {"choices": [{"message": {"content": '{"intent":"offer","passages":[1]}'}}]}
+
+        result = GigaChat("demo", "GIGACHAT_API_PERS", post).classify(
+            "срок подписка", ["Подписка оформляется на месяц."]
+        )
+        self.assertEqual(result.passages, [1])
+
+    def test_subscription_duration_is_not_a_report_period(self):
+        duration = Intent.model_validate_json('{"intent":"duration","period":"month","passages":[1]}')
+        self.assertEqual(duration.period, "")
+        self.assertEqual(duration.passages, [1])
+        with self.assertRaises(ValidationError):
+            Intent.model_validate_json('{"intent":"report","period":"month"}')
+
     def test_provider_failure_and_invalid_model_output(self):
         failures = [
             TimeoutError("private payload"),
             HTTPError(CHAT_URL, 402, "quota", {}, None),
             HTTPError(CHAT_URL, 429, "limit", {}, None),
             '{"intent":"refund","amount":42}',
+            '```json\n{"properties":{"intent":{"enum":["offer"]}},"type":"object"}\n```',
             '{"intent":"offer","url":"https://invalid.example"}',
         ]
         for failure in failures:

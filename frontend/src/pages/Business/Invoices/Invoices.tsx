@@ -1,3 +1,6 @@
-import CabinetSection from '../../shared/CabinetSection/CabinetSection'
+import { CompanyFinance, InvoiceList } from '../Finance'
 import './Invoices.scss'
-export default function Invoices() { return <CabinetSection title="Счета" description="Счета и их статусы появятся после реализации корпоративного биллинга." /> }
+
+export default function Invoices() {
+  return <CompanyFinance title="Счета">{(path, user) => <InvoiceList key={`${user}:${path}`} path={path} user={user} />}</CompanyFinance>
+}

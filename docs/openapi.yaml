@@ -471,6 +471,166 @@ paths:
           description: Company unavailable
         '409':
           description: Budget exceeded or key reused with different inputs
+  /api/business/companies/{companyID}/invoices:
+    parameters:
+      - name: companyID
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+    get:
+      summary: List invoices
+      responses:
+        '200': {description: Success}
+        '403': {description: Insufficient company role}
+        '404': {description: Company or resource unavailable}
+    post:
+      summary: Issue or retrieve current monthly invoice
+      parameters:
+        - $ref: '#/components/parameters/MutationCSRF'
+      responses:
+        '201': {description: Success}
+        '403': {description: Insufficient company role}
+        '404': {description: Company or resource unavailable}
+  /api/business/companies/{companyID}/invoices/{invoiceID}/html:
+    parameters:
+      - name: companyID
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+      - name: invoiceID
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+    get:
+      summary: Render a demo invoice as HTML
+      responses:
+        '200': {description: Success}
+        '403': {description: Insufficient company role}
+        '404': {description: Company or resource unavailable}
+  /api/business/companies/{companyID}/invoices/{invoiceID}/pay:
+    parameters:
+      - name: companyID
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+      - name: invoiceID
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+    post:
+      summary: Simulate payment once
+      parameters:
+        - $ref: '#/components/parameters/MutationCSRF'
+        - $ref: '#/components/parameters/MutationIdempotency'
+      responses:
+        '200': {description: Success}
+        '403': {description: Insufficient company role}
+        '404': {description: Company or resource unavailable}
+  /api/business/companies/{companyID}/invoices/{invoiceID}/webhook:
+    parameters:
+      - name: companyID
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+      - name: invoiceID
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+    post:
+      summary: Send a signed paid-invoice event to the configured receiver
+      parameters:
+        - $ref: '#/components/parameters/MutationCSRF'
+      responses:
+        '204': {description: Success}
+        '403': {description: Insufficient company role}
+        '404': {description: Company or resource unavailable}
+  /api/business/companies/{companyID}/reports:
+    parameters:
+      - name: companyID
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+    get:
+      summary: Report by employee for a month, as JSON, CSV or XLSX
+      parameters:
+        - {name: month, in: query, schema: {type: string, example: '2026-11'}}
+        - {name: offset, in: query, schema: {type: integer, minimum: 0}}
+        - {name: format, in: query, schema: {type: string, enum: [csv, xlsx]}}
+      responses:
+        '200': {description: Success}
+        '403': {description: Insufficient company role}
+        '404': {description: Company or resource unavailable}
+  /api/business/companies/{companyID}/keys:
+    parameters:
+      - name: companyID
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+    get:
+      summary: List key metadata
+      responses:
+        '200': {description: Success}
+        '403': {description: Insufficient company role}
+        '404': {description: Company or resource unavailable}
+    post:
+      summary: Create a key and return its secret once
+      parameters:
+        - $ref: '#/components/parameters/MutationCSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [scope]
+              properties:
+                scope: {type: string, enum: ['reports:read', 'invoices:read', 'webhooks:read']}
+      responses:
+        '201': {description: Success}
+        '403': {description: Insufficient company role}
+        '404': {description: Company or resource unavailable}
+  /api/business/companies/{companyID}/keys/{keyID}:
+    parameters:
+      - name: companyID
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+      - name: keyID
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+    delete:
+      summary: Revoke a company key
+      parameters:
+        - $ref: '#/components/parameters/MutationCSRF'
+      responses:
+        '204': {description: Success}
+        '403': {description: Insufficient company role}
+        '404': {description: Company or resource unavailable}
+  /api/business/v1/business/reports:
+    get:
+      summary: 'Read company reports (scope reports:read)'
+      security:
+        - CorporateBearer: []
+      responses:
+        '200': {description: Company-scoped response}
+        '401': {description: Missing, revoked or insufficiently scoped key}
+  /api/business/v1/business/invoices:
+    get:
+      summary: 'Read company invoices (scope invoices:read)'
+      security:
+        - CorporateBearer: []
+      responses:
+        '200': {description: Company-scoped response}
+        '401': {description: Missing, revoked or insufficiently scoped key}
+  /api/business/v1/business/webhook-events:
+    get:
+      summary: 'Read company webhook-events (scope webhooks:read)'
+      security:
+        - CorporateBearer: []
+      responses:
+        '200': {description: Company-scoped response}
+        '401': {description: Missing, revoked or insufficiently scoped key}
   /api/companies/{companyID}:
     get:
       operationId: companyForMember
@@ -1613,6 +1773,9 @@ components:
               quantity: {type: integer, minimum: 1, maximum: 10}
               spend_minor: {type: integer, format: int64, minimum: 0}
   securitySchemes:
+    CorporateBearer:
+      type: http
+      scheme: bearer
     SessionCookie:
       type: apiKey
       in: cookie

@@ -2,8 +2,13 @@ package corp
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"errors"
 	"fmt"
+	"github.com/go-chi/chi/v5"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"sync"
 	"testing"
@@ -209,6 +214,77 @@ func TestCompanyRegistrationPostgres(t *testing.T) {
 	}
 	if accepted != 1 || declined != 1 {
 		t.Fatalf("company budget race: accepted %d, declined %d", accepted, declined)
+	}
+	otherCompany, err := repo.create(ctx, outsider, registration{Name: "Other corporate tenant", INN: "7707083893", KPP: "773601001"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _, _ = pool.Exec(ctx, "DELETE FROM companies WHERE id=$1", otherCompany.ID) }()
+	var bill invoice
+	var report []reportRow
+	var bearerToken string
+	var keyID int64
+	err = repo.staffTransaction(ctx, company.ID, founder, true, func(tx pgx.Tx) error {
+		var err error
+		bill, err = issueInvoice(ctx, tx, company.ID)
+		if err != nil {
+			return err
+		}
+		repeat, err := issueInvoice(ctx, tx, company.ID)
+		if err != nil || repeat.ID != bill.ID {
+			return fmt.Errorf("invoice reissue: %+v, %w", repeat, err)
+		}
+		if _, err := fetchInvoice(ctx, tx, otherCompany.ID, bill.ID); !errors.Is(err, errCompanyHidden) {
+			return fmt.Errorf("foreign invoice: %w", err)
+		}
+		if _, err := payInvoice(ctx, tx, otherCompany.ID, bill.ID, "foreign-receipt"); !errors.Is(err, errCompanyHidden) {
+			return fmt.Errorf("foreign invoice payment: %w", err)
+		}
+		bill, err = payInvoice(ctx, tx, company.ID, bill.ID, "receipt")
+		if err != nil {
+			return err
+		}
+		period, ok := reportPeriod("")
+		if !ok {
+			return errors.New("invalid default month")
+		}
+		report, err = reportRows(ctx, tx, company.ID, period, 0, 20)
+		if err != nil {
+			return err
+		}
+		keyID, bearerToken, err = createKey(ctx, tx, company.ID, "webhooks:read")
+		return err
+	})
+	if err != nil || bill.Status != "paid" || bill.Amount != 149000 || len(report) != 2 {
+		t.Fatalf("billing and report: %+v, %+v, %v", bill, report, err)
+	}
+	workbook, err := reportWorkbook(reportCells(report))
+	if err != nil || len(workbook) < 4 || string(workbook[:2]) != "PK" {
+		t.Fatalf("XLSX export: %v", err)
+	}
+	router := chi.NewRouter()
+	partnerRoutes(router, repo)
+	request := func(path string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodGet, "/v1/business"+path, nil)
+		r.Header.Set("Authorization", "Bearer "+bearerToken)
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, r)
+		return w
+	}
+	if wrongScope := request("/invoices"); wrongScope.Code != 401 {
+		t.Fatalf("unexpected access outside scope: %d", wrongScope.Code)
+	}
+	event := request("/webhook-events")
+	signingKey := sha256.Sum256([]byte("postpremium-webhook-v1:" + bearerToken))
+	if event.Code != 200 || event.Header().Get("X-Webhook-Signature") !=
+		signature(base64.RawURLEncoding.EncodeToString(signingKey[:]), event.Header().Get("X-Webhook-Timestamp"), event.Body.Bytes()) {
+		t.Fatalf("signed events: http %d, %s", event.Code, event.Body)
+	}
+	if _, err := apiPool.Exec(ctx, "UPDATE api_keys SET revoked_at=now() WHERE company_id=$1 AND id=$2", company.ID, keyID); err != nil {
+		t.Fatal(err)
+	}
+	if revoked := request("/webhook-events"); revoked.Code != 401 {
+		t.Fatalf("unexpected access with revoked key: %d", revoked.Code)
 	}
 	if err := repo.changeEmployee(ctx, company.ID, founder, employee, ""); err != nil {
 		t.Fatal(err)

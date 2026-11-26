@@ -185,6 +185,10 @@ func staffRoutes(router chi.Router, repo repository) {
 		})
 		limitRoutes(r, repo)
 		usageRoutes(r, repo)
+		invoiceRoutes(r, repo)
+		reportRoutes(r, repo)
+		keyRoutes(r, repo)
+		webhookRoutes(r, repo)
 		r.Get("/employees", func(w http.ResponseWriter, r *http.Request) {
 			company, _ := positiveID(chi.URLParam(r, "companyID"))
 			var after int64

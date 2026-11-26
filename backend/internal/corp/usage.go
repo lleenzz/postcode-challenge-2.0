@@ -116,7 +116,7 @@ func (repo repository) recordUsage(ctx context.Context, company, actor int64, ke
 		gross := item.Price * int64(quantity)
 		var rate, remainingCap int64
 		err = tx.QueryRow(ctx, `SELECT pb.discount_percent,greatest(0,pb.monthly_cap_kopecks-coalesce((
-			SELECT sum(u.saved_minor) FROM company_usage u WHERE u.company_id=$1 AND u.service=$3 AND `+currentCompanyMonth+`
+			SELECT sum(u.saved_minor-u.extra_saved_minor) FROM company_usage u WHERE u.company_id=$1 AND u.service=$3 AND `+currentCompanyMonth+`
 			),0))::bigint
 			FROM plan_bonuses pb JOIN plans p ON p.id=pb.plan_id JOIN bonuses b ON b.id=pb.bonus_id
 			WHERE p.code='business' AND p.enabled AND b.code=$2 AND pb.discount_percent IS NOT NULL
@@ -125,13 +125,22 @@ func (repo repository) recordUsage(ctx context.Context, company, actor int64, ke
 			return err
 		}
 		receipt.Saved = min(gross*rate/100, remainingCap)
+		selected, spent, err := companyExtraUsage(ctx, tx, company)
+		if err != nil {
+			return err
+		}
+		var extra int64
+		if selected == item.Code {
+			extra = min(gross-receipt.Saved, companyExtraFor(selected).Discount*int64(quantity), max(0, companyExtraCap-spent))
+		}
+		receipt.Saved += extra
 		receipt.Charged = gross - receipt.Saved
 		if receipt.Charged > budget.Company || budget.Department != nil && receipt.Charged > *budget.Department ||
 			budget.Employee != nil && receipt.Charged > *budget.Employee {
 			return errLimitExceeded
 		}
-		return tx.QueryRow(ctx, `INSERT INTO company_usage(company_id,user_id,department,request_key,service,quantity,amount_minor,saved_minor)
-			VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`, company, actor, budget.name, key, item.Code, quantity, receipt.Charged, receipt.Saved).Scan(&receipt.ID)
+		return tx.QueryRow(ctx, `INSERT INTO company_usage(company_id,user_id,department,request_key,service,quantity,amount_minor,saved_minor,extra_saved_minor)
+			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`, company, actor, budget.name, key, item.Code, quantity, receipt.Charged, receipt.Saved, extra).Scan(&receipt.ID)
 	})
 	return receipt, err
 }

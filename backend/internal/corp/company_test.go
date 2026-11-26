@@ -6,7 +6,6 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"github.com/go-chi/chi/v5"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -191,6 +191,16 @@ func TestCompanyRegistrationPostgres(t *testing.T) {
 		budget.Employee == nil || *budget.Employee != 0 {
 		t.Fatalf("remaining budget: %+v, %v", budget, err)
 	}
+	if _, err := repo.extraChoice(ctx, company.ID, outsider, ""); !errors.Is(err, errCompanyHidden) {
+		t.Fatalf("foreign corporate choice: %v", err)
+	}
+	if _, err := repo.extraChoice(ctx, company.ID, employee, "packaging"); !errors.Is(err, errCompanyForbidden) {
+		t.Fatalf("employee changed corporate choice: %v", err)
+	}
+	if state, err := repo.extraChoice(ctx, company.ID, founder, "packaging"); err != nil || state["selected"] != "packaging" {
+		t.Fatalf("corporate choice: %v, %v", state, err)
+	}
+
 	results := make(chan error, 2)
 	var group sync.WaitGroup
 	for i := range 2 {
@@ -215,6 +225,13 @@ func TestCompanyRegistrationPostgres(t *testing.T) {
 	if accepted != 1 || declined != 1 {
 		t.Fatalf("company budget race: accepted %d, declined %d", accepted, declined)
 	}
+	if state, err := repo.extraChoice(ctx, company.ID, employee, ""); err != nil || state["remaining_minor"] != companyExtraCap-1500 {
+		t.Fatalf("shared remaining discount: %v, %v", state, err)
+	}
+	if _, err := repo.extraChoice(ctx, company.ID, founder, "courier"); !errors.Is(err, errCompanyChoiceLocked) {
+		t.Fatalf("changed corporate choice after use: %v", err)
+	}
+
 	otherCompany, err := repo.create(ctx, outsider, registration{Name: "Other corporate tenant", INN: "7707083893", KPP: "773601001"})
 	if err != nil {
 		t.Fatal(err)

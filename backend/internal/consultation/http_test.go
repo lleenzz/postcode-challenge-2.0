@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/rs/zerolog"
 )
 
 func TestEndpoint(t *testing.T) {
@@ -20,7 +21,7 @@ func TestEndpoint(t *testing.T) {
 			w.WriteHeader(http.StatusUnauthorized)
 		})
 	}
-	handler := endpoint(rules, deny, deny)
+	handler := endpoint(rules, nil, deny, deny)
 	for _, tc := range []struct {
 		name, body, kind, source string
 		status                   int
@@ -60,7 +61,7 @@ func TestEndpoint(t *testing.T) {
 
 func TestRoutesRequireCSRF(t *testing.T) {
 	router := chi.NewRouter()
-	if err := Routes(router, nil); err != nil {
+	if err := Routes(router, nil, false, zerolog.Nop()); err != nil {
 		t.Fatal(err)
 	}
 	req := httptest.NewRequest(http.MethodPost, "/consultation", strings.NewReader(`{"context":"public","question":"Условия тарифа"}`))

@@ -99,7 +99,7 @@ func run(ctx context.Context, log zerolog.Logger, args []string) error {
 		demand.Routes(r, pool)
 		routesErr = calc.Routes(r, pool)
 		if routesErr == nil {
-			routesErr = consultation.Routes(r, pool)
+			routesErr = consultation.Routes(r, pool, os.Getenv("CONSULTATION_AI_ENABLED") == "1", log)
 		}
 	})
 	if routesErr != nil {

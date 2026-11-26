@@ -24,6 +24,13 @@ test:backend-unit:
     - make test
 
 
+test:consultation-provider:
+  stage: test
+  image: python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
+  script:
+    - pip install -r ai-service/requirements.txt
+    - python -m unittest discover -s ai-service
+
 test:subscription-postgres:
   stage: test
   image: golang:1.26.11

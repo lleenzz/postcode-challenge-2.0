@@ -51,6 +51,11 @@ jobs:
           go-version: '1.26.11'
           cache-dependency-path: backend/go.sum
       - run: make test
+      - name: Test GigaChat classifier
+        run: |
+          python3 -m venv "$RUNNER_TEMP/consultation-python"
+          "$RUNNER_TEMP/consultation-python/bin/pip" install -r ai-service/requirements.txt
+          "$RUNNER_TEMP/consultation-python/bin/python" -m unittest discover -s ai-service
       - name: Test migrations and seed against PostgreSQL
         working-directory: backend
         env:

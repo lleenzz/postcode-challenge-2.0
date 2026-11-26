@@ -14,6 +14,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/rs/zerolog"
 	"postcode-challenge/backend/internal/auth"
 )
 
@@ -39,12 +40,16 @@ type answer struct {
 	Sources []source `json:"sources"`
 }
 
-func Routes(r chi.Router, pool *pgxpool.Pool) error {
+func Routes(r chi.Router, pool *pgxpool.Pool, providerEnabled bool, log zerolog.Logger) error {
 	var rules []rule
 	if err := json.Unmarshal(knowledge, &rules); err != nil {
 		return fmt.Errorf("load consultation rules: %w", err)
 	}
-	handler := endpoint(rules, auth.RequireCustomer(pool),
+	var provider classifyIntent
+	if providerEnabled {
+		provider = newClassifier(log)
+	}
+	handler := endpoint(rules, provider, auth.RequireCustomer(pool),
 		auth.RequireRoles(pool, "customer", "company_admin", "company_user", "platform_admin"))
 	r.With(auth.LimitPublic(30, time.Minute), auth.ProtectMutation).Post("/consultation", handler)
 	return nil
@@ -57,7 +62,7 @@ type request struct {
 
 type requestKey struct{}
 
-func endpoint(rules []rule, personal, business func(http.Handler) http.Handler) http.HandlerFunc {
+func endpoint(rules []rule, provider classifyIntent, personal, business func(http.Handler) http.Handler) http.HandlerFunc {
 	send := func(w http.ResponseWriter, status int, value any) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(status)
@@ -68,7 +73,7 @@ func endpoint(rules []rule, personal, business func(http.Handler) http.Handler) 
 	}
 	respond := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		input, _ := r.Context().Value(requestKey{}).(request)
-		send(w, 200, search(rules, input.Question, input.Context))
+		send(w, 200, consult(r.Context(), rules, provider, input))
 	})
 	personalHandler, businessHandler := personal(respond), business(respond)
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -103,18 +108,43 @@ func endpoint(rules []rule, personal, business func(http.Handler) http.Handler) 
 	}
 }
 
+func consult(ctx context.Context, rules []rule, provider classifyIntent, input request) answer {
+	text, withoutIDs := classifierText(input.Question)
+	if text == "" && withoutIDs != input.Question {
+		return answer{"clarification", "Переформулируйте вопрос без персональных данных и номеров операций.", []source{}}
+	}
+	local := search(rules, withoutIDs+" "+text, input.Context)
+	if provider == nil || text == "" || local.Kind == "insufficient_data" {
+		return local
+	}
+	intent := provider(ctx, text)
+	if intent == "account" {
+		return accountAnswer(input.Context)
+	}
+	for _, candidate := range rules {
+		if candidate.ID == intent {
+			return answer{"answer", candidate.Text, []source{candidate.source}}
+		}
+	}
+	return local
+}
+
+func accountAnswer(scope string) answer {
+	if scope == "public" {
+		return answer{"insufficient_data", "Войдите в кабинет, чтобы перейти к данным аккаунта.", []source{
+			{"login", "demo-v1", "Войти", "/auth/login"},
+		}}
+	}
+	return answer{"insufficient_data", "Данные аккаунта пока недоступны в чате. Посмотрите их в кабинете.", []source{
+		{"cabinet", "demo-v1", "Открыть кабинет", map[string]string{"personal": "/profile", "business": "/business"}[scope]},
+	}}
+}
+
 func search(rules []rule, question, scope string) answer {
 	query := strings.ToLower(question)
 	for _, keyword := range []string{"мой ", "моя ", "мои ", "моей ", "у меня", "операци", "остаток", "балл", "отчёт", "отчет", "счёт", "счет"} {
 		if strings.Contains(query, keyword) {
-			if scope == "public" {
-				return answer{"insufficient_data", "Войдите в кабинет, чтобы перейти к данным аккаунта.", []source{
-					{"login", "demo-v1", "Войти", "/auth/login"},
-				}}
-			}
-			return answer{"insufficient_data", "Данные аккаунта пока недоступны в чате. Посмотрите их в кабинете.", []source{
-				{"cabinet", "demo-v1", "Открыть кабинет", map[string]string{"personal": "/profile", "business": "/business"}[scope]},
-			}}
+			return accountAnswer(scope)
 		}
 	}
 	var best rule

@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import Button from '../../../components/Button/Button'
 import { activateBenefit, loadBenefits } from '../../../api/subscription'
@@ -27,7 +28,7 @@ export default function Benefits() {
             {benefit.limit != null && <p>Осталось {benefit.remaining} из {benefit.limit} за период.</p>}
             {benefit.remaining_cap_minor != null && <p>Остаток денежного лимита {money(benefit.remaining_cap_minor)}.</p>}
             {benefit.is_assumption && <p>Условия являются допущением.</p>}
-            {!benefit.active && <Button text={activation.isPending ? 'Активируем…' : 'Активировать'} variant="btn-outline" disabled={!benefit.available || activation.isPending} onClick={() => activation.mutate(benefit.id)} />}
+            {benefit.code === 'cashback_points' ? <Link to="/profile/cashback">Перейти к кэшбэку</Link> : !benefit.active && <Button text={activation.isPending ? 'Активируем…' : 'Активировать'} variant="btn-outline" disabled={!benefit.available || activation.isPending} onClick={() => activation.mutate(benefit.id)} />}
           </article>
         ))}
         {benefits.isSuccess && benefits.data.items.length === 0 && <p>Доступных бонусов нет.</p>}

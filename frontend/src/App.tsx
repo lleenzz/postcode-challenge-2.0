@@ -14,6 +14,7 @@ const Terms = lazy(() => import('./pages/Landing/Terms'))
 const DemandMetrics = lazy(() => import('./pages/Landing/DemandMetrics'))
 const Profile = lazy(() => import('./pages/Profile/Profile'))
 const ProfileOverview = lazy(() => import('./pages/Profile/Overview/Overview'))
+const Cashback = lazy(() => import("./pages/Profile/Cashback"))
 const Subscription = lazy(() => import('./pages/Profile/Subscription/Subscription'))
 const Benefits = lazy(() => import('./pages/Profile/Benefits/Benefits'))
 const History = lazy(() => import('./pages/Profile/History/History'))
@@ -47,6 +48,7 @@ function App() {
           <Route index element={<ProfileOverview />} />
           <Route path="subscription" element={<Subscription />} />
           <Route path="benefits" element={<Benefits />} />
+          <Route path="cashback" element={<Cashback />} />
           <Route path="history" element={<History />} />
           <Route path="payments" element={<Payments />} />
           <Route path="settings" element={<Settings />} />

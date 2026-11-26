@@ -56,6 +56,10 @@ func exportProfileData(pool *pgxpool.Pool) http.HandlerFunc {
 			'subscription_events', coalesce((SELECT jsonb_agg(jsonb_build_object('event',e.event_type,'occurred_at',e.occurred_at) ORDER BY e.id) FROM subscription_events e JOIN subscriptions s ON s.id=e.subscription_id WHERE s.user_id=u.id),'[]'::jsonb),
 			'funnel_events', coalesce((SELECT jsonb_agg(jsonb_build_object('event',f.event_type,'plan',f.plan_code,'occurred_at',f.occurred_at) ORDER BY f.id) FROM funnel_events f WHERE f.user_id=u.id),'[]'::jsonb),
 			'payments', coalesce((SELECT jsonb_agg(jsonb_build_object('amount_minor',p.amount_kopecks,'currency',p.currency,'status',p.status,'kind',p.kind,'created_at',p.created_at) ORDER BY p.id) FROM payments_mock p WHERE p.user_id=u.id),'[]'::jsonb),
+			'cashback_orders', coalesce((SELECT jsonb_agg(jsonb_build_object('id',o.id,'service',o.service,'quantity',o.quantity,
+				'total_minor',o.total,'spent_minor',o.spent,'earned_minor',o.earned,'paid_at',o.paid_at,
+				'expires_at',o.expires_at,'refunded_at',o.refunded_at) ORDER BY o.id)
+				FROM cashback_orders o WHERE o.user_id=u.id),'[]'::jsonb),
 			'usage', coalesce((SELECT jsonb_agg(jsonb_build_object('bonus',b.code,'quantity',h.quantity,'saved_minor',h.saved_kopecks,'occurred_at',h.occurred_at) ORDER BY h.id) FROM usage_history h JOIN bonus_activations a ON a.id=h.activation_id JOIN subscriptions s ON s.id=a.subscription_id JOIN bonuses b ON b.id=a.bonus_id WHERE s.user_id=u.id),'[]'::jsonb)
 		) FROM users u CROSS JOIN audited WHERE u.id=$1`, user).Scan(&body)
 		if err != nil {

@@ -38,7 +38,7 @@ func (s *Service) Benefit(ctx context.Context, user, id int64, use bool, key str
 		var pending bool
 		err = tx.QueryRow(ctx, `SELECT pb.monthly_count_limit,pb.discount_percent,pb.monthly_cap_kopecks,pb.params_json ? 'pending_terms',
 			(pb.params_json->>'free_calls')::integer,(pb.params_json->>'discount_after_free_calls')::integer
-			FROM plan_bonuses pb WHERE pb.plan_id=$1 AND pb.bonus_id=$2`, sub.PlanID, id).Scan(&limit, &percent, &cap, &pending, &freeCalls, &subsequentPercent)
+			FROM plan_bonuses pb JOIN bonuses b ON b.id=pb.bonus_id WHERE pb.plan_id=$1 AND pb.bonus_id=$2 AND b.code<>'cashback_points'`, sub.PlanID, id).Scan(&limit, &percent, &cap, &pending, &freeCalls, &subsequentPercent)
 		if errors.Is(err, pgx.ErrNoRows) || err == nil && pending {
 			return failure(404, "BONUS_NOT_AVAILABLE", "Unknown bonus or terms are pending"), nil
 		}

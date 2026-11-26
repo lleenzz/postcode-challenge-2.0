@@ -28,6 +28,7 @@ func Routes(r chi.Router, s *Service) {
 	})
 	r.Group(func(r chi.Router) {
 		r.Use(auth.RequireCustomer(s.Pool))
+		cashbackRoutes(r, s)
 		r.Get("/subscription/summary", func(w http.ResponseWriter, r *http.Request) {
 			result, err := s.summary(r.Context(), auth.CustomerID(r.Context()))
 			send(w, result, err)

@@ -1777,7 +1777,7 @@ paths:
               schema: {$ref: '#/components/schemas/SubscriptionExtras'}
   /api/subscription/extras/selection:
     post:
-      summary: Set personal extra benefits before the first use in the period
+      summary: Set personal extra benefits before the first use or after a plan change clears the selection
       security: [{SessionCookie: []}]
       parameters:
         - $ref: '#/components/parameters/MutationCSRF'
@@ -1951,7 +1951,7 @@ paths:
       security: [{SessionCookie: []}]
       responses:
         '200':
-          description: Current or last subscription and its period summary. Without a subscription, returns only subscription set to null.
+          description: Current or last personal subscription and savings. Family discounts are included for the recipient in the source subscription’s current period, including when the recipient has no personal subscription. With neither a personal subscription nor family savings, returns only subscription set to null.
           content:
             application/json:
               schema:
@@ -1959,7 +1959,8 @@ paths:
                 required: [subscription]
                 properties:
                   subscription: {type: object, nullable: true}
-                  saved_minor: {type: integer, format: int64, description: Used bonus discounts}
+                  saved_minor: {type: integer, format: int64, description: Used bonus discounts including family discounts}
+                  family_saved_minor: {type: integer, format: int64, description: Family discounts received in the source subscriptions’ current periods}
                   net_minor: {type: integer, format: int64, description: Bonus discounts minus the tariff amount (legacy)}
                   spent_points_minor: {type: integer, format: int64, description: Points spent on non-refunded orders in the subscription period}
                   points_balance_minor: {type: integer, format: int64, description: Current spendable balance}

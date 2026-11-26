@@ -4,7 +4,8 @@ import { readJson } from './http'
 const base = '/api'
 
 type Summary = { subscription: null } | {
-  subscription: Subscription
+  subscription: Subscription | null
+  family_saved_minor: number
   saved_minor: number
   net_minor: number
   spent_points_minor: number

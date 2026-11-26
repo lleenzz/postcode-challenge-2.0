@@ -109,12 +109,56 @@ func TestFamilyPoolPostgres(t *testing.T) {
 	if got["saved_minor"] != float64(9500) {
 		t.Fatalf("family budget was exceeded: %v", got)
 	}
+	memberSummary := member.want("GET", "/subscription/summary", "", nil, 200)
+	memberSavings := memberSummary["saved_minor"]
+	if memberSummary["subscription"] != nil || memberSavings != memberSummary["family_saved_minor"] ||
+		memberSummary["period_tariff_minor"] != float64(0) || memberSummary["points_balance_minor"] != float64(5000) {
+		t.Fatalf("incorrect family-only summary: %v", memberSummary)
+	}
+	ownerSummary := owner.want("GET", "/subscription/summary", "", nil, 200)
+	if ownerSummary["saved_minor"].(float64)+memberSavings.(float64) != 12500 ||
+		ownerSummary["points_balance_minor"] != float64(0) {
+		t.Fatalf("family usage was lost or counted twice: owner %v member %v", ownerSummary, memberSummary)
+	}
+	provisionExtraPlan(t, member, "pro")
+	if got := member.want("GET", "/subscription/summary", "", nil, 200); got["saved_minor"] != memberSavings ||
+		got["subscription"].(map[string]any)["plan_code"] != "pro" || got["period_tariff_minor"] == float64(0) {
+		t.Fatalf("family savings missing alongside personal subscription: %v", got)
+	}
 	owner.want("POST", path+"/remove", "", map[string]any{"member_id": member.user}, 200)
-	if got := member.want("GET", extras, "", nil, 200); got["shared"] != false || got["slots"] != float64(0) {
+	if got := member.want("GET", extras, "", nil, 200); got["shared"] != false || got["slots"] != float64(1) {
 		t.Fatalf("family access not removed: %v", got)
 	}
 	member.want("POST", extras+"/redeem", "former-member", map[string]any{"code": "returns"}, 409)
 	if got := member.want("GET", "/cashback", "", nil, 200); got["balance_minor"] != float64(5000) {
 		t.Fatalf("leaving does not revoke personal cashback: %v", got)
+	}
+}
+
+func TestPlanChangeReconcilesExtrasPostgres(t *testing.T) {
+	f := setup(t)
+	provisionExtraPlan(t, f, "ultra")
+	extras := "/subscription/extras"
+	f.want("POST", extras+"/selection", "", map[string]any{"codes": []string{"packaging", "courier"}}, 200)
+	order := map[string]any{"code": "packaging"}
+	first := f.want("POST", extras+"/redeem", "packaging", order, 200)
+
+	quote := f.want("GET", "/subscription/plan/quote?plan_code=pro", "", nil, 200)
+	f.want("POST", "/subscription/plan", "downgrade", PlanChange{
+		Plan: "pro", Quote: quote["quote"].(string), Accepted: true,
+	}, 200)
+	state := f.want("GET", extras, "", nil, 200)
+	if fmt.Sprint(state["selected"]) != "[packaging]" || fmt.Sprint(state["used"]) != "[packaging]" ||
+		state["remaining_minor"] != float64(7000) {
+		t.Fatalf("incorrect Pro choices or usage: %v", state)
+	}
+	var choices int
+	if err := f.db.QueryRow(t.Context(), `SELECT count(*) FROM subscription_extra_choices c
+		JOIN subscriptions s ON s.id=c.subscription_id WHERE s.user_id=$1`, f.user).Scan(&choices); err != nil || choices != 1 {
+		t.Fatalf("unexpected stored choice count %d: %v", choices, err)
+	}
+	f.want("POST", extras+"/redeem", "courier", map[string]any{"code": "courier"}, 409)
+	if replay := f.want("POST", extras+"/redeem", "packaging", order, 200); replay["operation_id"] != first["operation_id"] {
+		t.Fatalf("historical redemption changed: %v", replay)
 	}
 }

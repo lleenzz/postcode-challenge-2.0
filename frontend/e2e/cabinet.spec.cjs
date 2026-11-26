@@ -308,6 +308,11 @@ test('Ultra: общий выбор семьи и предложение Почт
       expect((await consult(member, base, 'personal', `Дополнительная операция №${operation}`)).text).toContain('Применена выбранная льгота')
       expect((await consult(page, base, 'personal', `Дополнительная операция №${operation}`)).kind).toBe('insufficient_data')
     }
+    await member.getByRole('link', { name: 'Обзор', exact: true }).click()
+    await expect(member.getByRole('heading', { name: 'Моя выгода' })).toBeVisible()
+    await expect(member.getByText(/Семейные скидки за текущие периоды 30,00/)).toBeVisible()
+    await expect(member.getByText(/Стоимость тарифа для расчёта/)).toHaveCount(0)
+    await member.getByRole('link', { name: 'Бонусы', exact: true }).click()
     await page.reload()
     await expect(page.getByRole('button', { name: 'Использовано · Упаковка' })).toBeDisabled()
     const remove = page.getByRole('button', { name: /Отключить участника/ })
@@ -326,7 +331,7 @@ test('Ultra: общий выбор семьи и предложение Почт
     await checkout.click()
     await expect(page.getByText('Предложение использовано в этом периоде.')).toBeVisible()
     await page.getByRole('link', { name: 'Обзор', exact: true }).click()
-    await expect(page.getByText(/Скидки по бонусам 50,00/)).toBeVisible()
+    await expect(page.getByText(/Скидки по личным бонусам 50,00/)).toBeVisible()
   } finally {
     await memberContext.close()
   }

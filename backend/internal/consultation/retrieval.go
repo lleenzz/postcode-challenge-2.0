@@ -36,9 +36,16 @@ func retrieve(rules []rule, query string) []excerpt {
 }
 
 func groundedAnswer(rules []rule, model classification) (answer, bool) {
+	ruleID := model.Intent
+	if ruleID == "duration" {
+		ruleID = "offer"
+	}
 	var sentences []string
 	var sources []source
 	for _, passage := range model.grounded {
+		if passage.rule.ID != ruleID {
+			continue
+		}
 		// Require the exact source version and eligibility for this turn.
 		if !slices.ContainsFunc(rules, func(r rule) bool {
 			return r.source == passage.rule.source && r.EffectiveFrom == passage.rule.EffectiveFrom && r.EffectiveTo == passage.rule.EffectiveTo

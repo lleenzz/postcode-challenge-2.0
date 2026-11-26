@@ -73,3 +73,31 @@ func TestProPlanMentions(t *testing.T) {
 		}
 	}
 }
+
+func TestPreorderAnswersWithoutModel(t *testing.T) {
+	var rules []rule
+	if err := json.Unmarshal(knowledge, &rules); err != nil {
+		t.Fatal(err)
+	}
+	provider := func(context.Context, string) classification {
+		t.Fatal("preorder must be answered locally")
+		return classification{}
+	}
+	for _, question := range []string{"Что такое предзапись?", "Спишут ли деньги после предзаписи?", "Как оставить пред-запись?"} {
+		result, err := (scenarios{}).respond(t.Context(), rules, provider, request{Context: "public", Question: question})
+		if err != nil || len(result.Sources) != 1 || result.Sources[0].URL != "/#preorder" || !strings.Contains(result.Text, "не приводит к списаниям") {
+			t.Fatalf("%q: %+v, %v", question, result, err)
+		}
+	}
+}
+
+func TestGroundingRejectsUnrelatedApplicableRule(t *testing.T) {
+	pause := rule{source: source{ID: "pause"}, Text: "Пауза."}
+	cancel := rule{source: source{ID: "cancellation"}, Text: "Отмена."}
+	result := resolveConsultation([]rule{pause, cancel}, classification{
+		Intent: "cancellation", grounded: []excerpt{{Text: pause.Text, rule: pause}},
+	}, "отмена", "public")
+	if result.Text != cancel.Text {
+		t.Fatalf("wrong rule for cancellation: %+v", result)
+	}
+}

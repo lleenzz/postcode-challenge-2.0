@@ -31,6 +31,7 @@ var (
 	annualPattern        = regexp.MustCompile(`(?i)(?:^|[^а-яё])(?:на год|за год|в год|годов[а-яё]*|12 месяц[а-яё]*|двенадцать месяц[а-яё]*)(?:[^а-яё]|$)`)
 	monthlyVolumePattern = regexp.MustCompile(`(?i)(?:в месяц|за месяц|каждый месяц|ежемесячно)`)
 	monthPattern         = regexp.MustCompile(`\b[2-9][0-9]{3}-(?:0[1-9]|1[0-2])\b`)
+	preorderQuestion     = regexp.MustCompile(`(?:^|[^а-яё])пред[ -]?запис[а-яё]*`)
 )
 
 func has(text string, words ...string) bool {
@@ -153,11 +154,18 @@ func ruleContext(input request, now time.Time) (string, string, string) {
 }
 
 func (s scenarios) respond(ctx context.Context, rules []rule, provider classifyIntent, input request) (answer, error) {
+	q := strings.ToLower(input.Question)
+	if preorderQuestion.MatchString(q) {
+		for _, candidate := range applicableRules(rules, "", "", time.Now().In(time.FixedZone("MSK", 3*3600)).Format("2006-01-02")) {
+			if candidate.ID == "preorder" {
+				return answer{Kind: "answer", Text: candidate.Text, Sources: []source{candidate.source}}, nil
+			}
+		}
+	}
 	model, query, response := interpret(ctx, provider, input)
 	if response != nil {
 		return *response, nil
 	}
-	q := strings.ToLower(input.Question)
 	now := time.Now()
 	annual := model.Period == "year" || annualPattern.MatchString(q)
 	compared := comparisonPlans(q)

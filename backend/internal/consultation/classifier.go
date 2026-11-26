@@ -99,7 +99,8 @@ type classifyIntent func(context.Context, string) classification
 
 func newClassifier(log zerolog.Logger) func([]rule) classifyIntent {
 	client := &http.Client{
-		Timeout: 4 * time.Second,
+		// A cold call makes two requests: OAuth and completion (3 seconds each).
+		Timeout: 7 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		},

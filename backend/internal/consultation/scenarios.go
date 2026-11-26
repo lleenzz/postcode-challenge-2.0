@@ -215,6 +215,14 @@ func (s scenarios) respond(ctx context.Context, rules []rule, provider classifyI
 			return replyTo("answer", body, "calculator", "demo-v1", "Калькулятор выгоды", "/calculator"), nil
 		}
 	}
+	if model.Intent == "" || model.Intent == "offer" || model.Intent == "unclear" {
+		switch {
+		case has(q, "цен", "стоит", "стоимост", "сколько плачу") && has(q, "тариф", "подпис", "премиум", "стандарт", "ультра"):
+			model.Intent = "price"
+		case has(q, "вид", "вариант", "какие тариф", "какие подпис") && has(q, "тариф", "подпис"):
+			model.Intent = "plans"
+		}
+	}
 	result := resolveConsultation(rules, model, query, input.Context)
 	if len(result.Sources) > 0 && result.Sources[0].ID == "calculator" {
 		result.Kind = "clarification"
@@ -237,18 +245,33 @@ func (s scenarios) respond(ctx context.Context, rules []rule, provider classifyI
 			result.Text = "Какой объём услуг за месяц рассчитать? Например, «5 посылок и 2 вызова курьера»."
 		}
 	}
-	if !historicalTerms && len(result.Sources) > 0 && result.Sources[0].ID == "offer" && (model.Intent == "price" || has(q, "цен", "стоит", "стоимост", "сколько")) {
+	if !historicalTerms && len(result.Sources) > 0 && result.Sources[0].ID == "offer" &&
+		(model.Intent == "price" || model.Intent == "plans") {
 		quote, err := calc.ConsultationQuote(ctx, s.pool, audience, nil, 0)
 		if err != nil {
 			return answer{}, err
 		}
-		for _, tariff := range quote.Plans {
-			if plan == "" || tariff.Code == plan {
-				result.Text += "\n" + tariff.Name + " — " + rub(tariff.Price) + " в месяц."
-			}
-		}
+		result.Text = tariffAnswer(quote.Plans, model.Intent, plan)
 	}
 	return result, nil
+}
+
+func tariffAnswer(plans []calc.Estimate, intent, code string) string {
+	items := make([]string, 0, len(plans))
+	for _, plan := range plans {
+		if intent == "plans" {
+			items = append(items, plan.Name)
+		} else if code == "" || plan.Code == code {
+			items = append(items, plan.Name+" — "+rub(plan.Price)+" в месяц.")
+		}
+	}
+	if len(items) == 0 {
+		return "В текущем каталоге нет данных об этом тарифе."
+	}
+	if intent == "plans" {
+		return "Доступные тарифы: «" + strings.Join(items, "», «") + "»."
+	}
+	return strings.Join(items, "\n") + "\nЦены демонстрационные."
 }
 
 var decisions = map[string]string{

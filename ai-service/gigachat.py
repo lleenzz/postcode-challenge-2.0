@@ -23,7 +23,7 @@ log = logging.getLogger("consultation")
 class Intent(BaseModel):
     model_config = ConfigDict(extra="forbid")
     intent: Literal["offer", "cancellation", "calculator", "account", "report", "operations",
-                    "invoices", "limits", "points", "benefits", "price", "signup", "login",
+                    "invoices", "limits", "points", "benefits", "plans", "price", "signup", "login",
                     "password", "activation", "pause", "family", "employees", "payment", "off_topic", "unclear"]
     period: Literal["", "current_month", "previous_month"] = ""
     service: Literal["", "shipping", "packaging", "courier", "redirect", "press", "fulfillment"] = ""
@@ -36,7 +36,7 @@ SYSTEM = (
     "отправлений или других сервисах помечай off_topic, даже если есть слово «цена». "
     'Верни один JSON-объект с результатом, например {"intent":"offer","period":"","service":""}. '
     "Все три значения — строки. Для intent выбери одну метку. "
-    "offer: состав, условия или отличия тарифов; price: стоимость подписки; "
+    "plans: список доступных тарифов или видов подписки; price: стоимость подписки; offer: условия или состав тарифа; "
     "cancellation: отмена или отключение продления; pause: приостановка или возобновление; "
     "signup: регистрация; login: вход; password: восстановление пароля; activation: подключение тарифа; "
     "family: как поделиться льготами с семьёй; employees: управление сотрудниками; "
@@ -45,7 +45,7 @@ SYSTEM = (
     "report: сводка расходов; operations: история операций; invoices: счета; limits: лимиты компании; "
     "points: мои баллы или кэшбэк; benefits: мои льготы; "
     "unclear: похоже на вопрос о приложении, но нужно уточнение. "
-    "Например, «сколько плачу премиум» — price, «сколько стоит телефон» — off_topic. "
+    "Например, «какие виды подписка есть» — plans, «сколько плачу премиум» — price, «сколько стоит телефон» — off_topic. "
     'Допустимые period: "", "current_month", "previous_month". '
     'Допустимые service: "", "shipping", "packaging", "courier", "redirect", "press", "fulfillment". '
     "Заполняй period и service, только если они указаны в вопросе."

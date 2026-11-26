@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"postcode-challenge/backend/internal/calc"
 )
 
 func consult(ctx context.Context, rules []rule, provider classifyIntent, input request) answer {
@@ -151,5 +153,15 @@ func TestDecisionRequiresRecordedRuleVersion(t *testing.T) {
 		if result := decision("bonus_applied", version); !strings.Contains(result, "Точная причина неизвестна") {
 			t.Fatalf("version %q produced an unsupported explanation: %q", version, result)
 		}
+	}
+}
+
+func TestTariffAnswerStartsWithRequestedFact(t *testing.T) {
+	plans := []calc.Estimate{{Code: "standard", Name: "Стандарт", Price: 2900}, {Code: "pro", Name: "Про", Price: 14900}}
+	if got := tariffAnswer(plans, "plans", ""); got != "Доступные тарифы: «Стандарт», «Про»." {
+		t.Fatalf("unexpected plan list: %q", got)
+	}
+	if got := tariffAnswer(plans, "price", "pro"); got != "Про — 149,00 ₽ в месяц.\nЦены демонстрационные." {
+		t.Fatalf("unexpected price: %q", got)
 	}
 }

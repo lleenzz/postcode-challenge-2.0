@@ -42,6 +42,7 @@ var vocabulary = map[string]string{
 	"погода": "погода", "погоду": "погода", "рецепт": "рецепт", "фильм": "фильм",
 	"футбол": "футбол", "анекдот": "анекдот", "стихотворение": "стихотворение", "телефон": "телефон",
 
+	"виды": "виды", "видов": "виды", "варианты": "варианты", "есть": "есть",
 	"тариф": "тариф", "тарифы": "тарифы", "тарифа": "тариф",
 	"цена": "цена", "цене": "цена", "стоит": "стоит", "стоимость": "стоимость",
 	"сколько": "сколько", "какие": "какие", "условия": "условия", "условиях": "условия",
@@ -134,7 +135,7 @@ func classify(ctx context.Context, client *http.Client, url, text string) (class
 		return classification{}, "invalid_response"
 	}
 	switch result.Intent {
-	case "offer", "cancellation", "calculator", "account", "report", "operations", "invoices", "limits", "points", "benefits", "price", "signup", "login", "password", "activation", "pause", "family", "employees", "payment", "off_topic", "unclear":
+	case "offer", "cancellation", "calculator", "account", "report", "operations", "invoices", "limits", "points", "benefits", "plans", "price", "signup", "login", "password", "activation", "pause", "family", "employees", "payment", "off_topic", "unclear":
 	default:
 		return classification{}, "invalid_response"
 	}

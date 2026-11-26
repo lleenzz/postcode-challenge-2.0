@@ -163,7 +163,7 @@ func resolveConsultation(rules []rule, model classification, query, scope string
 		return replyTo("clarification", "Уточните, пожалуйста, что вы хотите узнать или сделать в «Почте Премиум»?", "", "", "", "")
 	}
 	id := model.Intent
-	if id == "price" {
+	if id == "price" || id == "plans" {
 		id = "offer"
 	}
 	for _, candidate := range rules {

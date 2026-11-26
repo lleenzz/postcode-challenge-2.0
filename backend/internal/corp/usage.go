@@ -1,0 +1,173 @@
+package corp
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"regexp"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
+	"postcode-challenge/backend/internal/auth"
+)
+
+var errLimitExceeded = errors.New("corporate spending limit exceeded")
+var errUsageReplay = errors.New("corporate request differs from original")
+var usageKey = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,128}$`)
+
+type usageItem struct {
+	Code  string `json:"code"`
+	Name  string `json:"name"`
+	Price int64  `json:"price_minor"`
+	bonus string
+}
+
+var usageCatalog = []usageItem{
+	{"shipping", "Отправление", 100000, "shipping_discount"},
+	{"packaging", "Упаковка", 10000, "packaging_discount"},
+	{"courier", "Сбор партии курьером", 35000, "courier_discount"},
+}
+
+type usageInput struct {
+	Service  string `json:"service"`
+	Quantity int    `json:"quantity"`
+}
+
+type usageReceipt struct {
+	ID      int64 `json:"id"`
+	Charged int64 `json:"charged_minor"`
+	Saved   int64 `json:"saved_minor"`
+}
+
+type usageBudget struct {
+	Company    int64  `json:"company_remaining_minor"`
+	Department *int64 `json:"department_remaining_minor"`
+	Employee   *int64 `json:"employee_remaining_minor"`
+	name       *string
+}
+
+const currentCompanyMonth = `occurred_at >= date_trunc('month',now(),'Europe/Moscow')`
+
+func requireCorporateBuyer(ctx context.Context, tx pgx.Tx, company, actor int64) error {
+	var role string
+	err := tx.QueryRow(ctx, "SELECT role FROM company_members WHERE company_id=$1 AND user_id=$2", company, actor).Scan(&role)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return errCompanyHidden
+	}
+	if err == nil && role == "company_accountant" {
+		return errCompanyForbidden
+	}
+	return err
+}
+
+func companyBudget(ctx context.Context, tx pgx.Tx, company, actor int64) (usageBudget, error) {
+	var budget usageBudget
+	err := tx.QueryRow(ctx, `SELECT greatest(0,coalesce(p.monthly_minor,0)-spend.company_spent),e.department,
+		CASE WHEN d.name IS NOT NULL THEN greatest(0,d.monthly_minor-spend.department_spent) END,
+		CASE WHEN e.user_id IS NOT NULL THEN greatest(0,e.monthly_minor-spend.employee_spent) END
+		FROM company_members m LEFT JOIN company_limit_pools p ON p.company_id=m.company_id
+		LEFT JOIN company_employee_limits e ON e.company_id=m.company_id AND e.user_id=m.user_id
+		LEFT JOIN company_departments d ON d.company_id=m.company_id AND d.name=e.department
+		CROSS JOIN LATERAL (
+			SELECT coalesce(sum(u.amount_minor),0)::bigint AS company_spent,
+				coalesce(sum(u.amount_minor) FILTER (WHERE u.department=e.department),0)::bigint AS department_spent,
+				coalesce(sum(u.amount_minor) FILTER (WHERE u.user_id=m.user_id),0)::bigint AS employee_spent
+			FROM company_usage u WHERE u.company_id=m.company_id AND `+currentCompanyMonth+`
+		) spend WHERE m.company_id=$1 AND m.user_id=$2`, company, actor).Scan(&budget.Company, &budget.name, &budget.Department, &budget.Employee)
+	return budget, err
+}
+
+func (repo repository) usageOverview(ctx context.Context, company, actor int64) (usageBudget, error) {
+	var budget usageBudget
+	err := repo.staffTransaction(ctx, company, actor, false, func(tx pgx.Tx) error {
+		if err := requireCorporateBuyer(ctx, tx, company, actor); err != nil {
+			return err
+		}
+		var err error
+		budget, err = companyBudget(ctx, tx, company, actor)
+		return err
+	})
+	return budget, err
+}
+
+func (repo repository) recordUsage(ctx context.Context, company, actor int64, key string, item usageItem, quantity int) (usageReceipt, error) {
+	var receipt usageReceipt
+	err := repo.staffTransaction(ctx, company, actor, false, func(tx pgx.Tx) error {
+		if err := requireCorporateBuyer(ctx, tx, company, actor); err != nil {
+			return err
+		}
+		var same bool
+		err := tx.QueryRow(ctx, `SELECT id,amount_minor,saved_minor,service=$4 AND quantity=$5
+			FROM company_usage WHERE company_id=$1 AND user_id=$2 AND request_key=$3`,
+			company, actor, key, item.Code, quantity).Scan(&receipt.ID, &receipt.Charged, &receipt.Saved, &same)
+		if err == nil {
+			if !same {
+				return errUsageReplay
+			}
+			return nil
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		budget, err := companyBudget(ctx, tx, company, actor)
+		if err != nil {
+			return err
+		}
+		gross := item.Price * int64(quantity)
+		var rate, remainingCap int64
+		err = tx.QueryRow(ctx, `SELECT pb.discount_percent,greatest(0,pb.monthly_cap_kopecks-coalesce((
+			SELECT sum(u.saved_minor) FROM company_usage u WHERE u.company_id=$1 AND u.service=$3 AND `+currentCompanyMonth+`
+			),0))::bigint
+			FROM plan_bonuses pb JOIN plans p ON p.id=pb.plan_id JOIN bonuses b ON b.id=pb.bonus_id
+			WHERE p.code='business' AND p.enabled AND b.code=$2 AND pb.discount_percent IS NOT NULL
+				AND pb.monthly_cap_kopecks IS NOT NULL`, company, item.bonus, item.Code).Scan(&rate, &remainingCap)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		receipt.Saved = min(gross*rate/100, remainingCap)
+		receipt.Charged = gross - receipt.Saved
+		if receipt.Charged > budget.Company || budget.Department != nil && receipt.Charged > *budget.Department ||
+			budget.Employee != nil && receipt.Charged > *budget.Employee {
+			return errLimitExceeded
+		}
+		return tx.QueryRow(ctx, `INSERT INTO company_usage(company_id,user_id,department,request_key,service,quantity,amount_minor,saved_minor)
+			VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`, company, actor, budget.name, key, item.Code, quantity, receipt.Charged, receipt.Saved).Scan(&receipt.ID)
+	})
+	return receipt, err
+}
+
+func usageRoutes(r chi.Router, repo repository) {
+	r.Get("/usage", func(w http.ResponseWriter, r *http.Request) {
+		company, _ := positiveID(chi.URLParam(r, "companyID"))
+		budget, err := repo.usageOverview(r.Context(), company, auth.CustomerID(r.Context()))
+		staffResult(w, 200, map[string]any{"budget": budget, "catalog": usageCatalog, "is_assumption": true}, err)
+	})
+	r.Post("/usage", func(w http.ResponseWriter, r *http.Request) {
+		key := r.Header.Get("Idempotency-Key")
+		var input usageInput
+		if !usageKey.MatchString(key) || !decodeStaff(w, r, &input) || input.Quantity < 1 || input.Quantity > 10 {
+			fail(w, 400, "invalid_usage", "Provide a service, quantity and Idempotency-Key")
+			return
+		}
+		var item usageItem
+		for _, candidate := range usageCatalog {
+			if candidate.Code == input.Service {
+				item = candidate
+			}
+		}
+		if item.Code == "" {
+			fail(w, 400, "invalid_usage", "Unknown service")
+			return
+		}
+		company, _ := positiveID(chi.URLParam(r, "companyID"))
+		receipt, err := repo.recordUsage(r.Context(), company, auth.CustomerID(r.Context()), key, item, input.Quantity)
+		switch {
+		case errors.Is(err, errLimitExceeded):
+			fail(w, 409, "limit_exceeded", "Corporate spending limit exceeded")
+		case errors.Is(err, errUsageReplay):
+			fail(w, 409, "idempotency_key_reused", "Request differs from original")
+		default:
+			staffResult(w, 201, receipt, err)
+		}
+	})
+}

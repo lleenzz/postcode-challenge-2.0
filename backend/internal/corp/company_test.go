@@ -3,7 +3,9 @@ package corp
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
+	"sync"
 	"testing"
 	"time"
 
@@ -155,6 +157,58 @@ func TestCompanyRegistrationPostgres(t *testing.T) {
 	got, err = repo.readLimits(ctx, company.ID, founder)
 	if err != nil || got.Version != 1 || len(got.Employees) != 1 || got.Employees[0].User != employee {
 		t.Fatalf("failed update must roll back: %+v, %v", got, err)
+	}
+	if _, err := repo.usageOverview(ctx, company.ID, employee); !errors.Is(err, errCompanyForbidden) {
+		t.Fatalf("accountant cannot use services: %v", err)
+	}
+	if err := repo.changeEmployee(ctx, company.ID, founder, employee, "company_user"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.recordUsage(ctx, company.ID, outsider, "outside", usageCatalog[1], 1); !errors.Is(err, errCompanyHidden) {
+		t.Fatalf("foreign operation: %v", err)
+	}
+	receipt, err := repo.recordUsage(ctx, company.ID, employee, "packaging", usageCatalog[1], 1)
+	if err != nil || receipt.Charged != 8000 || receipt.Saved != 2000 {
+		t.Fatalf("receipt: %+v, %v", receipt, err)
+	}
+	replay, err := repo.recordUsage(ctx, company.ID, employee, "packaging", usageCatalog[1], 1)
+	if err != nil || replay != receipt {
+		t.Fatalf("replay: %+v, %v", replay, err)
+	}
+	if _, err := repo.recordUsage(ctx, company.ID, employee, "packaging", usageCatalog[1], 2); !errors.Is(err, errUsageReplay) {
+		t.Fatalf("different request with same key: %v", err)
+	}
+	if _, err := repo.recordUsage(ctx, company.ID, employee, "second", usageCatalog[1], 1); !errors.Is(err, errLimitExceeded) {
+		t.Fatalf("employee limit: %v", err)
+	}
+	budget, err := repo.usageOverview(ctx, company.ID, employee)
+	if err != nil || budget.Company != 12000 || budget.Department == nil || *budget.Department != 4000 ||
+		budget.Employee == nil || *budget.Employee != 0 {
+		t.Fatalf("remaining budget: %+v, %v", budget, err)
+	}
+	results := make(chan error, 2)
+	var group sync.WaitGroup
+	for i := range 2 {
+		group.Go(func() {
+			_, err := repo.recordUsage(ctx, company.ID, founder, fmt.Sprintf("concurrent-%d", i), usageCatalog[1], 1)
+			results <- err
+		})
+	}
+	group.Wait()
+	close(results)
+	var accepted, declined int
+	for err := range results {
+		switch {
+		case err == nil:
+			accepted++
+		case errors.Is(err, errLimitExceeded):
+			declined++
+		default:
+			t.Fatal(err)
+		}
+	}
+	if accepted != 1 || declined != 1 {
+		t.Fatalf("company budget race: accepted %d, declined %d", accepted, declined)
 	}
 	if err := repo.changeEmployee(ctx, company.ID, founder, employee, ""); err != nil {
 		t.Fatal(err)

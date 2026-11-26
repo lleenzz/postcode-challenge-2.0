@@ -173,7 +173,7 @@ paths:
       summary: Pay a mock order and apply cashback atomically
       parameters:
         - $ref: '#/components/parameters/MutationCSRF'
-        - $ref: '#/components/parameters/CashbackIdempotency'
+        - $ref: '#/components/parameters/MutationIdempotency'
       requestBody:
         $ref: '#/components/requestBodies/CashbackOrder'
       responses:
@@ -186,7 +186,7 @@ paths:
       summary: Fully refund an own mock order and reverse its cashback
       parameters:
         - $ref: '#/components/parameters/MutationCSRF'
-        - $ref: '#/components/parameters/CashbackIdempotency'
+        - $ref: '#/components/parameters/MutationIdempotency'
         - name: id
           in: path
           required: true
@@ -432,6 +432,45 @@ paths:
           description: Company or employee unavailable
         '409':
           description: Outdated revision
+  /api/business/companies/{companyID}/usage:
+    parameters:
+      - name: companyID
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+    get:
+      summary: Get demo services and remaining company, department and personal budgets
+      responses:
+        '200':
+          description: Current-month balances and demo service prices in minor units
+        '403':
+          description: Accountant access is read-only for billing and reports
+        '404':
+          description: Company unavailable
+    post:
+      summary: Record a demo service using company budgets
+      parameters:
+        - $ref: '#/components/parameters/MutationCSRF'
+        - $ref: '#/components/parameters/MutationIdempotency'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [service, quantity]
+              properties:
+                service: {type: string, enum: [shipping, packaging, courier]}
+                quantity: {type: integer, minimum: 1, maximum: 10}
+      responses:
+        '201':
+          description: Operation ID, charged amount and savings
+        '403':
+          description: Accountant cannot perform demo operations
+        '404':
+          description: Company unavailable
+        '409':
+          description: Budget exceeded or key reused with different inputs
   /api/companies/{companyID}:
     get:
       operationId: companyForMember
@@ -1584,7 +1623,7 @@ components:
       in: header
       required: true
       schema: {type: string}
-    CashbackIdempotency:
+    MutationIdempotency:
       name: Idempotency-Key
       in: header
       required: true

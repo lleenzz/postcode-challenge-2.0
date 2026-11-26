@@ -63,7 +63,10 @@ export default function Cashback() {
       return readJson<Overview>(response)
     },
   })
-  const invalidate = () => client.invalidateQueries({ queryKey: ['cashback', session.data?.id] })
+  const invalidate = () => Promise.all([
+    client.invalidateQueries({ queryKey: ['cashback', session.data?.id] }),
+    client.invalidateQueries({ queryKey: ['subscription', 'summary'] }),
+  ])
   const quote = useMutation({
     mutationFn: () => post<Quote>('/quote', { service, quantity: 1, spend_minor: usePoints ? overview.data?.balance_minor ?? 0 : 0 }),
     onSuccess: (value) => setPreview({ quote: value, key: crypto.randomUUID() }),

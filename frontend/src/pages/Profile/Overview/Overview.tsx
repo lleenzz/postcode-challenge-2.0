@@ -35,10 +35,22 @@ export default function Overview() {
           <p>{money(sub.price_minor_snapshot)} в месяц</p>
           {sub.pause_until && <p>Автовозобновление {date(sub.pause_until)}</p>}
           {!sub.pause_until && sub.access_until && <p>{sub.status === 'active' || sub.status === 'trial' ? 'Следующее списание' : 'Доступ до'} {date(sub.access_until)}</p>}
-          <p>Экономия за период {money(summary.data.saved_minor)}</p>
-          <p>Выгода с учётом тарифа {money(summary.data.net_minor)}</p>
-          <p>Суммируем экономию по использованным бонусам за период и вычитаем стоимость тарифа. Для триала и ожидающей оплаты стоимость равна нулю.</p>
           <Link to="/profile/subscription">Управлять подпиской</Link>
+        </article>
+        <article className="cabinet-data__card">
+          <h3>Моя выгода</h3>
+          {sub.period_start && sub.current_period_end && <p>Период с {date(sub.period_start)} до {date(sub.current_period_end)}</p>}
+          <p>Сэкономили за период <strong>{money(summary.data.total_savings_minor)}</strong></p>
+          <ul>
+            <li>Скидки по бонусам {money(summary.data.saved_minor)}</li>
+            <li>Оплачено баллами {money(summary.data.spent_points_minor)}</li>
+            <li>Стоимость тарифа для расчёта {money(summary.data.period_tariff_minor)}</li>
+          </ul>
+          <p>Выгода с учётом тарифа <strong>{money(summary.data.net_savings_minor)}</strong></p>
+          <p>Доступно баллов {money(summary.data.points_balance_minor)}</p>
+          {summary.data.points_next_expiry && <p>Ближайшее сгорание {date(summary.data.points_next_expiry)}</p>}
+          <Link to="/profile/cashback">Посмотреть баллы</Link>{' · '}
+          <Link to="/calculator">Рассчитать прогноз выгоды</Link>
         </article>
         <article className="cabinet-data__card">
           <h3>Остатки бонусов</h3>

@@ -1658,7 +1658,22 @@ paths:
       security: [{SessionCookie: []}]
       responses:
         '200':
-          description: Success
+          description: Current or last subscription and its period summary. Without a subscription, returns only subscription set to null.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [subscription]
+                properties:
+                  subscription: {type: object, nullable: true}
+                  saved_minor: {type: integer, format: int64, description: Used bonus discounts}
+                  net_minor: {type: integer, format: int64, description: Bonus discounts minus the tariff amount (legacy)}
+                  spent_points_minor: {type: integer, format: int64, description: Points spent on non-refunded orders in the subscription period}
+                  points_balance_minor: {type: integer, format: int64, description: Current spendable balance}
+                  points_next_expiry: {type: string, format: date-time, nullable: true}
+                  period_tariff_minor: {type: integer, format: int64, description: Tariff price used as the comparison baseline}
+                  total_savings_minor: {type: integer, format: int64, description: Bonus discounts plus redeemed points}
+                  net_savings_minor: {type: integer, format: int64, description: Total savings minus the tariff amount}
         '400': {description: Invalid request}
         '401': {description: Authentication required}
         '403': {description: Access denied}

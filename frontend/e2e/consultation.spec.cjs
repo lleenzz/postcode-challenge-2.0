@@ -84,3 +84,15 @@ test('чат учитывает год и объёмы из следующего
   await send.click()
   await expect(dialog.getByText(/подписка 348,00 ₽ за год/)).toContainText('Прогноз при одинаковом объёме услуг каждый месяц')
 })
+
+test('чат показывает различия выбранных тарифов', async ({ page }) => {
+  await page.goto(process.env.CABINET_TEST_URL ?? 'https://localhost:8443')
+  await page.getByRole('button', { name: 'Консультант' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Консультант' })
+  await dialog.getByLabel('Ваш вопрос').fill('Чем Про отличается от Ультра?')
+  await dialog.getByRole('button', { name: 'Отправить' }).click()
+  const comparison = dialog.getByText(/«Про» — 149,00 ₽ в месяц/)
+  await expect(comparison).toContainText('«Ультра» — 399,00 ₽ в месяц')
+  await expect(comparison).toContainText(/курьер/i)
+  await expect(dialog.getByRole('link', { name: 'Тарифы и льготы' })).toHaveAttribute('href', '/#plans-title')
+})

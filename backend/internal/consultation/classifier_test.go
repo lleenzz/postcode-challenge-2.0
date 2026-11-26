@@ -86,6 +86,7 @@ func TestClassifierResponse(t *testing.T) {
 		{"out of scope", `{"intent":"off_topic"}`, "off_topic", "classified", 200},
 		{"quota", `{}`, "", "unavailable", 503},
 		{"invalid period", `{"intent":"report","period":"century"}`, "", "invalid_response", 200},
+		{"unknown passage", `{"intent":"offer","passages":[1]}`, "", "invalid_response", 200},
 		{"extra field", `{"intent":"offer","text":"untrusted answer"}`, "", "invalid_response", 200},
 		{"unknown intent", `{"intent":"read_ledger"}`, "", "invalid_response", 200},
 		{"malformed", `{"intent":`, "", "invalid_response", 200},

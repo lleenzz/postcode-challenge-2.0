@@ -55,13 +55,18 @@ func Routes(r chi.Router, pool *pgxpool.Pool, domain *subscription.Service, prov
 	if err := json.Unmarshal(knowledge, &rules); err != nil {
 		return fmt.Errorf("load consultation rules: %w", err)
 	}
-	var provider classifyIntent
+	var provider func([]rule) classifyIntent
 	if providerEnabled {
 		provider = newClassifier(log)
 	}
 	service := scenarios{pool: pool, personal: domain}
 	handler := endpoint(auth.RequireCustomer(pool), func(ctx context.Context, input request) (answer, error) {
-		return service.respond(ctx, rules, provider, input)
+		var classify classifyIntent
+		if provider != nil {
+			audience, plan, on := ruleContext(input, time.Now())
+			classify = provider(applicableRules(rules, audience, plan, on))
+		}
+		return service.respond(ctx, rules, classify, input)
 	})
 	r.With(auth.LimitPublic(30, time.Minute), auth.ProtectMutation).Post("/consultation", handler)
 	return nil
@@ -172,13 +177,22 @@ func resolveConsultation(rules []rule, model classification, query, scope string
 	case "unclear":
 		return replyTo("clarification", "Уточните, пожалуйста, что вы хотите узнать или сделать в «Почте Премиум»?", "", "", "", "")
 	}
+	if result, ok := groundedAnswer(rules, model); ok {
+		return result
+	}
 	id := model.Intent
-	if id == "price" || id == "plans" {
+	if id == "price" || id == "plans" || id == "duration" {
 		id = "offer"
 	}
 	for _, candidate := range rules {
 		if candidate.ID == id {
-			return answer{Kind: "answer", Text: candidate.Text, Sources: []source{candidate.source}, Service: model.Service}
+			text := candidate.Text
+			if model.Intent == "duration" {
+				if first, _, ok := strings.Cut(text, ". "); ok {
+					text = first + "."
+				}
+			}
+			return answer{Kind: "answer", Text: text, Sources: []source{candidate.source}, Service: model.Service}
 		}
 	}
 	return search(rules, query, scope)
@@ -227,7 +241,7 @@ func accountAnswer(scope string) answer {
 
 func search(rules []rule, question, scope string) answer {
 	query := strings.ToLower(question)
-	for _, keyword := range []string{"мой ", "моя ", "мои ", "моей ", "у меня", "операци", "остаток", "балл", "отчёт", "отчет", "счёт", "счет"} {
+	for _, keyword := range []string{"мой ", "моя ", "мои ", "моей ", "у меня", "остаток", "остатки", "операци", "отчёт", "отчет", "счёт", "счет"} {
 		if strings.Contains(query, keyword) {
 			return accountAnswer(scope)
 		}

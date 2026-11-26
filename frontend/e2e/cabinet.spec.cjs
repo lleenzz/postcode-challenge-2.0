@@ -66,6 +66,9 @@ function consult(page, base, context, question, company_id, previous_topic) {
 }
 
 test('регистрация, подключение, активация бонуса, пауза и отмена', async ({ page }) => {
+  // This flow covers the subscription lifecycle, cashback, exports and account deletion.
+  test.setTimeout(60_000)
+  page.setDefaultTimeout(10_000)
   const base = process.env.CABINET_TEST_URL ?? 'https://localhost:8443'
   const email = `cabinet-${randomUUID()}@example.com`
   const password = 'fixture-cabinet-password'

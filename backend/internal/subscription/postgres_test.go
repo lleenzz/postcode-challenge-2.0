@@ -400,6 +400,17 @@ func TestPlanChangeAndMoneyCapPostgres(t *testing.T) {
 	if result["saved_minor"] != float64(5000) || result["remaining_cap_minor"] != float64(0) {
 		t.Fatal(result)
 	}
+	var operationID int64
+	if err := f.db.QueryRow(t.Context(), "SELECT id FROM usage_history WHERE user_id=$1 AND idempotency_key=$2", f.user, "discount-2").Scan(&operationID); err != nil {
+		t.Fatal(err)
+	}
+	explanation, found, err := f.service.ConsultationOperation(t.Context(), f.user, operationID, "usage")
+	if err != nil || !found || explanation.Decision != "bonus_cap" || explanation.Version != "demo-v1" || explanation.Saved != 5000 {
+		t.Fatalf("unexpected operation explanation: %+v, found=%t, err=%v", explanation, found, err)
+	}
+	if _, found, err := f.service.ConsultationOperation(t.Context(), other.user, operationID, "usage"); err != nil || found {
+		t.Fatalf("foreign operation lookup: found=%t, err=%v", found, err)
+	}
 	f.want("POST", bonus+"/use", "over-cap", body, 409)
 	preview = f.want("GET", "/subscription/plan/quote?plan_code=ultra", "", nil, 200)
 	f.want("POST", "/subscription/plan", "ultra", PlanChange{Plan: "ultra", Quote: preview["quote"].(string), Accepted: true}, 200)

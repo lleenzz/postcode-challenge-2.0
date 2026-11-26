@@ -20,6 +20,7 @@ import (
 
 	"postcode-challenge/backend/internal/auth"
 	"postcode-challenge/backend/internal/calc"
+	"postcode-challenge/backend/internal/corp"
 	"postcode-challenge/backend/internal/demand"
 	"postcode-challenge/backend/internal/health"
 	"postcode-challenge/backend/internal/subscription"
@@ -86,6 +87,7 @@ func run(ctx context.Context, log zerolog.Logger, args []string) error {
 	router.Mount("/api/auth", auth.Routes(pool))
 	router.Mount("/api/profile", auth.ProfileRoutes(pool))
 	router.Mount("/api/companies", auth.CompanyRoutes(pool))
+	router.Mount("/api/business", corp.Routes(pool))
 	domain := subscription.New(pool)
 	domain.Events = demand.RecordSubscription
 	domain.Attribute = demand.Attribute

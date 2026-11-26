@@ -56,6 +56,8 @@ services:
       PGUSER: postpremium_api
       PGSSLMODE: disable
       USE_RUNTIME_PASSWORD: "1"
+      CORP_WEBHOOK_URL: ${CORP_WEBHOOK_URL:-}
+      CORP_WEBHOOK_SECRET: ${CORP_WEBHOOK_SECRET:-}
     volumes:
       - runtime-auth:/var/lib/postpremium-auth:ro
     depends_on:

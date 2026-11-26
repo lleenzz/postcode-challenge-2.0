@@ -102,3 +102,91 @@ test('регистрация, подключение, активация бон�
   await deletion.getByRole('button', { name: 'Удалить окончательно' }).click()
   await expect(page).toHaveURL(/\/auth\/login/)
 })
+
+test('компания: сотрудник, лимит, расход, счёт и отчёт', async ({ page, browser }) => {
+  const base = process.env.CABINET_TEST_URL ?? 'https://localhost:8443'
+  const employeeContext = await browser.newContext({ ignoreHTTPSErrors: true })
+  const employee = await employeeContext.newPage()
+  const founderEmail = `corp-admin-${randomUUID()}@example.com`
+  const employeeEmail = `corp-user-${randomUUID()}@example.com`
+  const password = 'fixture-corporate-password'
+
+  async function signup(target, email) {
+    await target.goto(new URL('/auth/register', base).href)
+    await target.getByLabel('E-mail', { exact: true }).fill(email)
+    await target.getByLabel('Пароль', { exact: true }).fill(password)
+    await target.getByLabel('Подтвердите пароль', { exact: true }).fill(password)
+    await target.getByText('Я даю согласие на обработку моего email для создания аккаунта и входа в Почта Премиум.', { exact: true }).click()
+    await target.getByRole('button', { name: 'Создать аккаунт' }).click()
+    await expect(target).toHaveURL(/\/auth\/login/)
+    await target.getByLabel('E-mail', { exact: true }).fill(email)
+    await target.getByLabel('Пароль', { exact: true }).fill(password)
+    await target.getByRole('button', { name: 'Войти', exact: true }).click()
+    await expect(target).toHaveURL(/\/profile(?:\/|$)/)
+  }
+
+  try {
+    await signup(page, founderEmail)
+    await signup(employee, employeeEmail)
+    const name = `Тестовая компания ${randomUUID()}`
+    const taxBody = '77' + String(parseInt(randomUUID().slice(0, 8), 16) % 10000000).padStart(7, '0')
+    const checksum = [2,4,10,3,5,9,4,6,8].reduce((sum, weight, index) => sum + Number(taxBody[index]) * weight, 0) % 11 % 10
+    await page.goto(new URL('/business/company', base).href)
+    await page.getByLabel('Наименование').fill(name)
+    await page.getByLabel('ИНН', { exact: true }).fill(taxBody + checksum)
+    await page.getByLabel(/КПП/).fill('773601001')
+    await page.getByRole('button', { name: 'Подключить компанию' }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'подключена' })).toBeVisible()
+    await page.getByRole('link', { name: 'Сотрудники', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Сотрудники', exact: true })).toBeVisible()
+    await page.getByRole('combobox', { name: 'Компания', exact: true }).selectOption({ label: name })
+    const companyID = await page.getByRole('combobox', { name: 'Компания', exact: true }).inputValue()
+    await page.getByLabel('Электронная почта').fill(employeeEmail)
+    await page.getByRole('button', { name: 'Создать приглашение' }).click()
+    const code = page.locator('code')
+    await expect(code).toBeVisible()
+    await employee.goto(new URL('/business/employees', base).href)
+    await employee.getByLabel('Номер компании').fill(companyID)
+    await employee.getByLabel('Код приглашения').fill(await code.innerText())
+    await employee.getByRole('button', { name: 'Принять приглашение' }).click()
+    await expect(employee.getByText('Изменения сохранены.')).toBeVisible()
+
+    await page.getByRole('link', { name: 'Лимиты', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Лимиты компании', exact: true })).toBeVisible()
+    await page.getByRole('combobox', { name: 'Компания', exact: true }).selectOption({ label: name })
+    await page.getByLabel(/Общий месячный пул/).fill('200')
+    await page.getByRole('combobox', { name: 'Сотрудник', exact: true }).selectOption({ label: employeeEmail })
+    await page.getByLabel(/Лимит сотрудника/).fill('100')
+    await page.getByRole('button', { name: 'Добавить или обновить лимит' }).click()
+    const saved = page.waitForResponse(response => response.url().endsWith('/limits') && response.request().method() === 'PUT')
+    await page.getByRole('button', { name: 'Сохранить лимиты' }).click()
+    expect((await saved).status()).toBe(204)
+
+    await employee.getByRole('link', { name: 'Обзор', exact: true }).click()
+    await expect(employee.getByRole('heading', { name: 'Корпоративный кабинет', exact: true })).toBeVisible()
+    await employee.getByRole('combobox', { name: 'Компания', exact: true }).selectOption({ label: name })
+    await employee.getByLabel('Услуга').selectOption('packaging')
+    await employee.getByRole('button', { name: 'Записать пробную операцию' }).click()
+    await expect(employee.getByRole('status').filter({ hasText: 'Расход' })).toContainText(/80,00.*Экономия.*20,00/)
+
+    await page.getByRole('link', { name: 'Счета', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Счета', exact: true })).toBeVisible()
+    await page.getByRole('combobox', { name: 'Компания', exact: true }).selectOption({ label: name })
+    await page.getByRole('button', { name: 'Выставить счёт за текущий месяц' }).click()
+    await page.getByRole('button', { name: 'Имитировать оплату' }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'оплачен' })).toBeVisible()
+    const invoice = await page.request.get(new URL(await page.getByRole('link', { name: 'Открыть HTML-счёт' }).getAttribute('href'), base).href)
+    expect(await invoice.text()).toContain('Демонстрационный счёт')
+    await page.getByRole('link', { name: 'Отчёты', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Отчёты', exact: true })).toBeVisible()
+    await page.getByRole('combobox', { name: 'Компания', exact: true }).selectOption({ label: name })
+    await expect(page.getByRole('row').filter({ hasText: /80,00/ })).toContainText(/20,00/)
+    for (const [format, filename] of [['CSV', 'company-usage.csv'], ['XLSX', 'company-usage.xlsx']]) {
+      const download = page.waitForEvent('download')
+      await page.getByRole('link', { name: `Скачать ${format}` }).click()
+      expect((await download).suggestedFilename()).toBe(filename)
+    }
+  } finally {
+    await employeeContext.close()
+  }
+})

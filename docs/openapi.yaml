@@ -160,7 +160,7 @@ paths:
     post:
       summary: Calculate a mock order without changing the balance
       parameters:
-        - $ref: '#/components/parameters/CashbackCSRF'
+        - $ref: '#/components/parameters/MutationCSRF'
       requestBody:
         $ref: '#/components/requestBodies/CashbackOrder'
       responses:
@@ -172,8 +172,8 @@ paths:
     post:
       summary: Pay a mock order and apply cashback atomically
       parameters:
-        - $ref: '#/components/parameters/CashbackCSRF'
-        - $ref: '#/components/parameters/CashbackIdempotency'
+        - $ref: '#/components/parameters/MutationCSRF'
+        - $ref: '#/components/parameters/MutationIdempotency'
       requestBody:
         $ref: '#/components/requestBodies/CashbackOrder'
       responses:
@@ -185,8 +185,8 @@ paths:
     post:
       summary: Fully refund an own mock order and reverse its cashback
       parameters:
-        - $ref: '#/components/parameters/CashbackCSRF'
-        - $ref: '#/components/parameters/CashbackIdempotency'
+        - $ref: '#/components/parameters/MutationCSRF'
+        - $ref: '#/components/parameters/MutationIdempotency'
         - name: id
           in: path
           required: true
@@ -198,6 +198,439 @@ paths:
           description: Order unavailable for this account
         '409':
           description: Refund already recorded or conflicting retry
+
+  /api/business/plan:
+    get:
+      summary: Get business seat pricing and the configured bonus limits
+      responses:
+        '200':
+          description: Business plan
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [name, price_kopecks, seats_included, extra_seat_price_kopecks, is_assumption, limits]
+                properties:
+                  name: {type: string}
+                  price_kopecks: {type: integer, format: int64}
+                  seats_included: {type: integer}
+                  extra_seat_price_kopecks: {type: integer, format: int64}
+                  is_assumption: {type: boolean}
+                  limits:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name: {type: string}
+                        count_limit: {type: integer, nullable: true}
+                        monthly_cap_kopecks: {type: integer, format: int64, nullable: true}
+                        discount_percent: {type: integer, nullable: true}
+                        storage_days: {type: integer, nullable: true}
+                        is_assumption: {type: boolean}
+        '401':
+          description: Session required
+  /api/business/companies:
+    get:
+      summary: List companies for the authenticated account
+      parameters:
+        - name: after
+          in: query
+          schema: {type: integer, format: int64, minimum: 0}
+          description: Last company ID from the previous page. Page size is 20.
+      responses:
+        '200':
+          description: Company memberships
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BusinessCompany'
+        '400':
+          description: Invalid cursor
+        '401':
+          description: Session required
+    post:
+      summary: Register a legal entity or entrepreneur and grant the founder the company_admin role
+      parameters:
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, inn, kpp]
+              properties:
+                name: {type: string, minLength: 1, maxLength: 150}
+                inn: {type: string, pattern: '^([0-9]{10}|[0-9]{12})$'}
+                kpp: {type: string, pattern: '^([0-9]{9})?$', description: Empty for entrepreneurs}
+      responses:
+        '201':
+          description: Company created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BusinessCompany'
+        '400':
+          description: Invalid company details
+        '401':
+          description: Session required
+        '403':
+          description: Invalid CSRF token or account role
+        '409':
+          description: Company with this INN already registered
+  /api/business/companies/{companyID}/employees:
+    parameters:
+      - name: companyID
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+    get:
+      summary: 'List company employees with an exclusive after cursor'
+      parameters:
+        - name: after
+          in: query
+          schema: {type: integer, format: int64, minimum: 1}
+      responses:
+        '200':
+          description: Success
+        '403':
+          description: Access denied
+        '404':
+          description: Company or resource unavailable
+  /api/business/companies/{companyID}/employees/{employeeID}:
+    parameters:
+      - name: companyID
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+      - name: employeeID
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+    patch:
+      summary: 'Change employee role'
+      parameters:
+        - $ref: '#/components/parameters/MutationCSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role: {type: string}
+      responses:
+        '204':
+          description: Success
+        '403':
+          description: Access denied
+        '404':
+          description: Company or resource unavailable
+    delete:
+      summary: 'Remove company access'
+      parameters:
+        - $ref: '#/components/parameters/MutationCSRF'
+      responses:
+        '204':
+          description: Success
+        '403':
+          description: Access denied
+        '404':
+          description: Company or resource unavailable
+  /api/business/companies/{companyID}/invites:
+    parameters:
+      - name: companyID
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+    post:
+      summary: 'Create a seven-day email-bound invitation; returns token'
+      parameters:
+        - $ref: '#/components/parameters/MutationCSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, role]
+              properties:
+                email: {type: string}
+                role: {type: string}
+      responses:
+        '201':
+          description: Success
+        '403':
+          description: Access denied
+        '404':
+          description: Company or resource unavailable
+  /api/business/companies/{companyID}/invites/accept:
+    parameters:
+      - name: companyID
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+    post:
+      summary: 'Accept invitation as its recipient'
+      parameters:
+        - $ref: '#/components/parameters/MutationCSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: {type: string}
+      responses:
+        '204':
+          description: Success
+        '403':
+          description: Access denied
+        '404':
+          description: Company or resource unavailable
+  /api/business/companies/{companyID}/limits:
+    parameters:
+      - name: companyID
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+    get:
+      summary: Get company, department and employee monthly limits as an administrator
+      responses:
+        '200':
+          description: Current limits and revision, zero before first save
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompanyLimits'
+        '404':
+          description: Company unavailable for this account
+    put:
+      summary: Replace company limits using the current revision
+      parameters:
+        - $ref: '#/components/parameters/MutationCSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompanyLimits'
+      responses:
+        '204':
+          description: Limits saved
+        '400':
+          description: Invalid limits
+        '404':
+          description: Company or employee unavailable
+        '409':
+          description: Outdated revision
+  /api/business/companies/{companyID}/usage:
+    parameters:
+      - name: companyID
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+    get:
+      summary: Get demo services and remaining company, department and personal budgets
+      responses:
+        '200':
+          description: Current-month balances and demo service prices in minor units
+        '403':
+          description: Accountant access is read-only for billing and reports
+        '404':
+          description: Company unavailable
+    post:
+      summary: Record a demo service using company budgets
+      parameters:
+        - $ref: '#/components/parameters/MutationCSRF'
+        - $ref: '#/components/parameters/MutationIdempotency'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [service, quantity]
+              properties:
+                service: {type: string, enum: [shipping, packaging, courier]}
+                quantity: {type: integer, minimum: 1, maximum: 10}
+      responses:
+        '201':
+          description: Operation ID, charged amount and savings
+        '403':
+          description: Accountant cannot perform demo operations
+        '404':
+          description: Company unavailable
+        '409':
+          description: Budget exceeded or key reused with different inputs
+  /api/business/companies/{companyID}/invoices:
+    parameters:
+      - name: companyID
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+    get:
+      summary: List invoices
+      responses:
+        '200': {description: Success}
+        '403': {description: Insufficient company role}
+        '404': {description: Company or resource unavailable}
+    post:
+      summary: Issue or retrieve current monthly invoice
+      parameters:
+        - $ref: '#/components/parameters/MutationCSRF'
+      responses:
+        '201': {description: Success}
+        '403': {description: Insufficient company role}
+        '404': {description: Company or resource unavailable}
+  /api/business/companies/{companyID}/invoices/{invoiceID}/html:
+    parameters:
+      - name: companyID
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+      - name: invoiceID
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+    get:
+      summary: Render a demo invoice as HTML
+      responses:
+        '200': {description: Success}
+        '403': {description: Insufficient company role}
+        '404': {description: Company or resource unavailable}
+  /api/business/companies/{companyID}/invoices/{invoiceID}/pay:
+    parameters:
+      - name: companyID
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+      - name: invoiceID
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+    post:
+      summary: Simulate payment once
+      parameters:
+        - $ref: '#/components/parameters/MutationCSRF'
+        - $ref: '#/components/parameters/MutationIdempotency'
+      responses:
+        '200': {description: Success}
+        '403': {description: Insufficient company role}
+        '404': {description: Company or resource unavailable}
+  /api/business/companies/{companyID}/invoices/{invoiceID}/webhook:
+    parameters:
+      - name: companyID
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+      - name: invoiceID
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+    post:
+      summary: Send a signed paid-invoice event to the configured receiver
+      parameters:
+        - $ref: '#/components/parameters/MutationCSRF'
+      responses:
+        '204': {description: Success}
+        '403': {description: Insufficient company role}
+        '404': {description: Company or resource unavailable}
+  /api/business/companies/{companyID}/reports:
+    parameters:
+      - name: companyID
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+    get:
+      summary: Report by employee for a month, as JSON, CSV or XLSX
+      parameters:
+        - {name: month, in: query, schema: {type: string, example: '2026-11'}}
+        - {name: offset, in: query, schema: {type: integer, minimum: 0}}
+        - {name: format, in: query, schema: {type: string, enum: [csv, xlsx]}}
+      responses:
+        '200': {description: Success}
+        '403': {description: Insufficient company role}
+        '404': {description: Company or resource unavailable}
+  /api/business/companies/{companyID}/keys:
+    parameters:
+      - name: companyID
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+    get:
+      summary: List key metadata
+      responses:
+        '200': {description: Success}
+        '403': {description: Insufficient company role}
+        '404': {description: Company or resource unavailable}
+    post:
+      summary: Create a key and return its secret once
+      parameters:
+        - $ref: '#/components/parameters/MutationCSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [scope]
+              properties:
+                scope: {type: string, enum: ['reports:read', 'invoices:read', 'webhooks:read']}
+      responses:
+        '201': {description: Success}
+        '403': {description: Insufficient company role}
+        '404': {description: Company or resource unavailable}
+  /api/business/companies/{companyID}/keys/{keyID}:
+    parameters:
+      - name: companyID
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+      - name: keyID
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+    delete:
+      summary: Revoke a company key
+      parameters:
+        - $ref: '#/components/parameters/MutationCSRF'
+      responses:
+        '204': {description: Success}
+        '403': {description: Insufficient company role}
+        '404': {description: Company or resource unavailable}
+  /api/business/v1/business/reports:
+    get:
+      summary: 'Read company reports (scope reports:read)'
+      security:
+        - CorporateBearer: []
+      responses:
+        '200': {description: Company-scoped response}
+        '401': {description: Missing, revoked or insufficiently scoped key}
+  /api/business/v1/business/invoices:
+    get:
+      summary: 'Read company invoices (scope invoices:read)'
+      security:
+        - CorporateBearer: []
+      responses:
+        '200': {description: Company-scoped response}
+        '401': {description: Missing, revoked or insufficiently scoped key}
+  /api/business/v1/business/webhook-events:
+    get:
+      summary: 'Read company webhook-events (scope webhooks:read)'
+      security:
+        - CorporateBearer: []
+      responses:
+        '200': {description: Company-scoped response}
+        '401': {description: Missing, revoked or insufficiently scoped key}
   /api/companies/{companyID}:
     get:
       operationId: companyForMember
@@ -220,7 +653,7 @@ paths:
                 properties:
                   id: { type: integer, format: int64 }
                   name: { type: string }
-                  role: { enum: [company_admin, company_user] }
+                  role: { enum: [company_admin, company_user, company_accountant] }
         '400': { $ref: '#/components/responses/AuthError' }
         '401': { $ref: '#/components/responses/AuthError' }
         '403': { $ref: '#/components/responses/AuthError' }
@@ -1340,17 +1773,20 @@ components:
               quantity: {type: integer, minimum: 1, maximum: 10}
               spend_minor: {type: integer, format: int64, minimum: 0}
   securitySchemes:
+    CorporateBearer:
+      type: http
+      scheme: bearer
     SessionCookie:
       type: apiKey
       in: cookie
       name: __Host-postpremium-session
   parameters:
-    CashbackCSRF:
+    MutationCSRF:
       name: X-CSRF-Token
       in: header
       required: true
       schema: {type: string}
-    CashbackIdempotency:
+    MutationIdempotency:
       name: Idempotency-Key
       in: header
       required: true
@@ -1392,6 +1828,40 @@ components:
       description: Значение из /api/auth/csrf, запрос также должен передать CSRF-cookie
       schema: { type: string }
   schemas:
+    CompanyLimits:
+      type: object
+      required: [monthly_minor, version, departments, employees]
+      properties:
+        monthly_minor: {type: integer, format: int64, minimum: 0, maximum: 100000000}
+        version: {type: integer, format: int64, minimum: 0}
+        departments:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            required: [name, monthly_minor]
+            properties:
+              name: {type: string, maxLength: 80}
+              monthly_minor: {type: integer, format: int64, minimum: 0}
+        employees:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            required: [user_id, department, monthly_minor]
+            properties:
+              user_id: {type: integer, format: int64, minimum: 1}
+              department: {type: string, description: Empty for unassigned}
+              monthly_minor: {type: integer, format: int64, minimum: 0}
+    BusinessCompany:
+      type: object
+      required: [id, name, inn, kpp, role]
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+        inn: {type: string, description: Empty for legacy companies without tax details}
+        kpp: {type: string, description: Empty for legacy companies without tax details}
+        role: {type: string, enum: [company_admin, company_user, company_accountant]}
     CalcEstimate:
       type: object
       required: [code, name, price_minor, net_minor, total_minor, payback_months, break_even_batches, bonuses, is_assumption]

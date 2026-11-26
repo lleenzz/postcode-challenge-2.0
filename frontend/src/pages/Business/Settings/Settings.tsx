@@ -1,3 +1,6 @@
-import CabinetSection from '../../shared/CabinetSection/CabinetSection'
+import { CompanyFinance, CompanyKeys } from '../Finance'
 import './Settings.scss'
-export default function Settings() { return <CabinetSection title="Настройки компании" description="Настройки доступа и уведомлений появятся вместе с корпоративным API." /> }
+
+export default function Settings() {
+  return <CompanyFinance title="Ключи корпоративного API" admin>{(path, user) => <CompanyKeys key={`${user}:${path}`} path={path} user={user} />}</CompanyFinance>
+}

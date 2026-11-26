@@ -1,3 +1,6 @@
-import CabinetSection from '../../shared/CabinetSection/CabinetSection'
+import { CompanyFinance, CompanyReport } from '../Finance'
 import './Reports.scss'
-export default function Reports() { return <CabinetSection title="Отчёты" description="Отчётность и экспорт данных будут добавлены после реализации API отчётов." /> }
+
+export default function Reports() {
+  return <CompanyFinance title="Отчёты">{(path, user) => <CompanyReport key={`${user}:${path}`} path={path} user={user} />}</CompanyFinance>
+}

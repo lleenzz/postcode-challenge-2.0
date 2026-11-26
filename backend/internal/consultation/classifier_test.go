@@ -175,3 +175,16 @@ func TestAnnualQuoteUsesMonthlyCatalogFacts(t *testing.T) {
 		t.Fatalf("unexpected annual net savings: %s", result)
 	}
 }
+
+func TestConsultationKeepsCalculatorInputsAfterOffTopicPrediction(t *testing.T) {
+	provider := func(context.Context, string) classification { return classification{Intent: "off_topic"} }
+	for _, input := range []request{
+		{Question: "Какую выгоду дают посылки?"},
+		{Question: "5 посылок и 2 вызова курьера", Previous: "calculator", PreviousAnnual: true},
+	} {
+		model, _, refusal := interpret(context.Background(), provider, input)
+		if refusal != nil || model.Intent != "calculator" {
+			t.Fatalf("calculator input was rejected: %+v, %+v", model, refusal)
+		}
+	}
+}

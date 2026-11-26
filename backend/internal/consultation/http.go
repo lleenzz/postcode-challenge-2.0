@@ -146,6 +146,11 @@ func interpret(ctx context.Context, provider classifyIntent, input request) (cla
 	if provider != nil && text != "" {
 		model = provider(ctx, text)
 	}
+	q := strings.ToLower(input.Question)
+	if model.Intent == "off_topic" && (calculatorQuestion(q) ||
+		input.Previous == "calculator" && input.PreviousAnnual && quantityPattern.MatchString(q)) {
+		model.Intent = "calculator"
+	}
 	if model.Intent == "off_topic" {
 		result := outsideScope()
 		return model, withoutIDs, &result

@@ -43,6 +43,11 @@ func has(text string, words ...string) bool {
 	return false
 }
 
+func calculatorQuestion(q string) bool {
+	return has(q, "выгод", "эконом", "окуп") &&
+		has(q, "подпис", "премиум", "тариф", "посыл", "курьер", "переадрес")
+}
+
 func quantities(text string) (map[string]int, int, bool) {
 	result := map[string]int{}
 	seats := 0
@@ -133,8 +138,7 @@ func (s scenarios) respond(ctx context.Context, rules []rule, provider classifyI
 	continuation := input.Previous == "calculator" && input.PreviousAnnual && quantityPattern.MatchString(q) &&
 		(model.Intent == "" || model.Intent == "calculator" || model.Intent == "unclear")
 	annual = annual || continuation
-	asksSavings := has(q, "выгод", "эконом", "окуп")
-	if model.Intent == "calculator" || asksSavings && has(q, "подпис", "премиум", "тариф") || continuation {
+	if calculatorQuestion(q) || continuation {
 		model.Intent = "calculator"
 	}
 	var operation int64

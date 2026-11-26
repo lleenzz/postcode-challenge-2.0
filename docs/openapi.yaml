@@ -33,6 +33,13 @@ paths:
                   format: int64
                   minimum: 1
                 previous_topic: {type: string, enum: [report, invoices, operations, points, benefits, calculator]}
+                previous_annual:
+                  type: boolean
+                  description: Уточнение объёмов для годового расчёта. Требует previous_topic=calculator.
+                previous_plan:
+                  type: string
+                  enum: [standard, pro, ultra, business]
+                  description: Тариф из предыдущего уточнения. Требует previous_annual=true.
                 previous_service:
                   description: Услуга из уточняющего вопроса калькулятора, если previous_topic равен calculator.
                   type: string
@@ -50,6 +57,8 @@ paths:
                   text: {type: string}
                   topic: {type: string}
                   service: {type: string, enum: [shipping, packaging, courier, redirect, press, fulfillment]}
+                  annual: {type: boolean, description: Чат ожидает объёмы услуг для годового расчёта.}
+                  plan: {type: string, enum: [standard, pro, ultra, business]}
                   operation_id: {type: integer, format: int64, minimum: 1}
                   sources:
                     type: array

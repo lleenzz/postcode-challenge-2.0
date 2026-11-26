@@ -46,6 +46,8 @@ type answer struct {
 	Topic     string   `json:"topic,omitempty"`
 	Operation int64    `json:"operation_id,omitempty"`
 	Service   string   `json:"service,omitempty"`
+	Annual    bool     `json:"annual,omitempty"`
+	Plan      string   `json:"plan,omitempty"`
 }
 
 func Routes(r chi.Router, pool *pgxpool.Pool, domain *subscription.Service, providerEnabled bool, log zerolog.Logger) error {
@@ -71,6 +73,8 @@ type request struct {
 	Company         int64  `json:"company_id,omitempty"`
 	Previous        string `json:"previous_topic,omitempty"`
 	PreviousService string `json:"previous_service,omitempty"`
+	PreviousAnnual  bool   `json:"previous_annual,omitempty"`
+	PreviousPlan    string `json:"previous_plan,omitempty"`
 }
 
 type requestKey struct{}
@@ -113,7 +117,8 @@ func endpoint(requireCustomer func(http.Handler) http.Handler, resolve func(cont
 			return
 		}
 		if input.Company < 0 || input.Company != 0 && input.Context != "business" ||
-			!validTopic(input.Previous) ||
+			!validTopic(input.Previous) || input.PreviousAnnual && input.Previous != "calculator" ||
+			input.PreviousPlan != "" && (!input.PreviousAnnual || !validQuotePlan(input.PreviousPlan)) ||
 			input.PreviousService != "" && (input.Previous != "calculator" || serviceCode[input.PreviousService] == "") {
 			invalid(w, 400, "invalid_request", "Invalid consultation context")
 			return
@@ -172,6 +177,15 @@ func resolveConsultation(rules []rule, model classification, query, scope string
 		}
 	}
 	return search(rules, query, scope)
+}
+
+func validQuotePlan(code string) bool {
+	switch code {
+	case "standard", "pro", "ultra", "business":
+		return true
+	default:
+		return false
+	}
 }
 
 func validTopic(topic string) bool {

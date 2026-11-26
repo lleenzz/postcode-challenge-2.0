@@ -42,6 +42,7 @@ var vocabulary = map[string]string{
 	"погода": "погода", "погоду": "погода", "рецепт": "рецепт", "фильм": "фильм",
 	"футбол": "футбол", "анекдот": "анекдот", "стихотворение": "стихотворение", "телефон": "телефон",
 
+	"год": "год", "года": "год", "годовая": "годовая", "годовой": "годовой", "ежемесячно": "ежемесячно",
 	"виды": "виды", "видов": "виды", "варианты": "варианты", "есть": "есть",
 	"тариф": "тариф", "тарифы": "тарифы", "тарифа": "тариф",
 	"цена": "цена", "цене": "цена", "стоит": "стоит", "стоимость": "стоимость",
@@ -140,7 +141,7 @@ func classify(ctx context.Context, client *http.Client, url, text string) (class
 		return classification{}, "invalid_response"
 	}
 	switch result.Period {
-	case "", "current_month", "previous_month":
+	case "", "current_month", "previous_month", "year":
 	default:
 		return classification{}, "invalid_response"
 	}

@@ -25,7 +25,7 @@ class Intent(BaseModel):
     intent: Literal["offer", "cancellation", "calculator", "account", "report", "operations",
                     "invoices", "limits", "points", "benefits", "plans", "price", "signup", "login",
                     "password", "activation", "pause", "family", "employees", "payment", "off_topic", "unclear"]
-    period: Literal["", "current_month", "previous_month"] = ""
+    period: Literal["", "current_month", "previous_month", "year"] = ""
     service: Literal["", "shipping", "packaging", "courier", "redirect", "press", "fulfillment"] = ""
 
 
@@ -41,12 +41,12 @@ SYSTEM = (
     "signup: регистрация; login: вход; password: восстановление пароля; activation: подключение тарифа; "
     "family: как поделиться льготами с семьёй; employees: управление сотрудниками; "
     "payment: как работает демооплата; "
-    "calculator: расчёт выгоды; account: сведения по аккаунту, операциям, лимитам и отчётам; "
+    "calculator: расчёт выгоды, включая запрос одновременно о цене и выгоде; account: сведения по аккаунту, операциям, лимитам и отчётам; "
     "report: сводка расходов; operations: история операций; invoices: счета; limits: лимиты компании; "
     "points: мои баллы или кэшбэк; benefits: мои льготы; "
     "unclear: похоже на вопрос о приложении, но нужно уточнение. "
     "Например, «какие виды подписка есть» — plans, «сколько плачу премиум» — price, «сколько стоит телефон» — off_topic. "
-    'Допустимые period: "", "current_month", "previous_month". '
+    'Допустимые period: "", "current_month", "previous_month", "year". Для прогноза на год используй "year". '
     'Допустимые service: "", "shipping", "packaging", "courier", "redirect", "press", "fulfillment". '
     "Заполняй period и service, только если они указаны в вопросе."
 )

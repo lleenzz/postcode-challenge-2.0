@@ -85,7 +85,7 @@ func TestClassifierResponse(t *testing.T) {
 		{"valid", `{"intent":"offer"}`, "offer", "classified", 200},
 		{"out of scope", `{"intent":"off_topic"}`, "off_topic", "classified", 200},
 		{"quota", `{}`, "", "unavailable", 503},
-		{"invalid period", `{"intent":"report","period":"year"}`, "", "invalid_response", 200},
+		{"invalid period", `{"intent":"report","period":"century"}`, "", "invalid_response", 200},
 		{"extra field", `{"intent":"offer","text":"untrusted answer"}`, "", "invalid_response", 200},
 		{"unknown intent", `{"intent":"read_ledger"}`, "", "invalid_response", 200},
 		{"malformed", `{"intent":`, "", "invalid_response", 200},
@@ -163,5 +163,15 @@ func TestTariffAnswerStartsWithRequestedFact(t *testing.T) {
 	}
 	if got := tariffAnswer(plans, "price", "pro"); got != "Про — 149,00 ₽ в месяц.\nЦены демонстрационные." {
 		t.Fatalf("unexpected price: %q", got)
+	}
+}
+
+func TestAnnualQuoteUsesMonthlyCatalogFacts(t *testing.T) {
+	quote := calc.Quote{Plans: []calc.Estimate{{Code: "standard", Name: "Стандарт", Price: 2900, Total: 5000, Net: 2100}}}
+	if result := annualPrices(quote.Plans, ""); !strings.Contains(result, "348,00 ₽ за 12 месяцев") {
+		t.Fatalf("unexpected annual price: %s", result)
+	}
+	if result := annualSavings(quote, "standard"); !strings.Contains(result, "льготы на 600,00 ₽, экономия после оплаты 252,00 ₽") {
+		t.Fatalf("unexpected annual net savings: %s", result)
 	}
 }

@@ -70,3 +70,17 @@ test('чат вежливо отклоняет посторонний вопро
   await dialog.getByRole('button', { name: 'Отправить' }).click()
   await expect(dialog.getByText(/Я помогаю с приложением «Почта Премиум»/)).toBeVisible()
 })
+
+test('чат учитывает год и объёмы из следующего сообщения', async ({ page }) => {
+  await page.goto(process.env.CABINET_TEST_URL ?? 'https://localhost:8443')
+  await page.getByRole('button', { name: 'Консультант' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Консультант' })
+  const question = dialog.getByLabel('Ваш вопрос')
+  const send = dialog.getByRole('button', { name: 'Отправить' })
+  await question.fill('Посчитай сколько будет стоить подписка Премиум на год и насколько это мне выгодго')
+  await send.click()
+  await expect(dialog.getByText(/348,00 ₽ за 12 месяцев/)).toContainText('укажите обычный объём услуг за месяц')
+  await question.fill('5 посылок и 2 вызова курьера')
+  await send.click()
+  await expect(dialog.getByText(/подписка 348,00 ₽ за год/)).toContainText('Прогноз при одинаковом объёме услуг каждый месяц')
+})

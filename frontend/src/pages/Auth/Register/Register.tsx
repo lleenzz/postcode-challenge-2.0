@@ -6,7 +6,7 @@ import Input from "../../../components/Input/Input";
 import Button from "../../../components/Button/Button";
 import Checkbox from "../../../components/Checkbox/Checkbox";
 import AuthLayout from "../AuthLayout/AuthLayout";
-import { WarningIcon } from "../../../assets/icons/WarningIcon";
+import { AlertCircle } from "lucide-react";
 import "./Register.scss";
 
 const Register: React.FC = () => {
@@ -44,43 +44,65 @@ const Register: React.FC = () => {
 
     return (
         <AuthLayout>
-            <form onSubmit={handleSubmit} className="register-container">
-                <h2 className="authorization-form-title">Регистрация в Почта Премиум</h2>
-                <Input
-                    label="E-mail"
-                    type="email"
-                    placeholder="name@example.ru"
-                    variant="filled"
-                    inputSize="lg"
-                    value={email}
-                    error={isSubmitted && !email.trim()}
-                    onChange={(event) => setEmail(event.target.value)}
-                />
-                <div className="authorization-form-password-group">
+            <form onSubmit={handleSubmit} className="auth-form-inner">
+                {/* Switcher Tab */}
+                <div className="auth-form-tabs">
+                    <Link to={`/auth/login${search}`} className="auth-form-tab">Вход</Link>
+                    <button type="button" className="auth-form-tab active">Регистрация</button>
+                </div>
+
+                <h1 className="auth-form-title">Создание аккаунта</h1>
+                <p className="auth-form-desc">Подключите премиальные услуги Почты России</p>
+
+                <div className="auth-field-group">
                     <Input
-                        label="Пароль"
+                        label="E-mail"
+                        type="email"
+                        placeholder="name@example.ru"
+                        variant="filled"
+                        inputSize="lg"
+                        value={email}
+                        error={isSubmitted && !email.trim()}
+                        onChange={(event) => {
+                            setEmail(event.target.value);
+                            setMessage("");
+                        }}
+                    />
+
+                    <div className="auth-password-wrapper">
+                        <Input
+                            label="Пароль"
+                            type="password"
+                            placeholder="••••••••••••"
+                            variant="filled"
+                            inputSize="lg"
+                            value={password}
+                            autoComplete="new-password"
+                            error={isSubmitted && !validPassword}
+                            onChange={(event) => {
+                                setPassword(event.target.value);
+                                setMessage("");
+                            }}
+                        />
+                        <span className="auth-hint">Пароль должен содержать не менее 12 символов</span>
+                    </div>
+
+                    <Input
+                        label="Подтвердите пароль"
                         type="password"
                         placeholder="••••••••••••"
                         variant="filled"
                         inputSize="lg"
-                        value={password}
-                        autoComplete="new-password"
-                        error={isSubmitted && !validPassword}
-                        onChange={(event) => setPassword(event.target.value)}
+                        value={confirmPassword}
+                        error={isSubmitted && !passwordsMatch}
+                        onChange={(event) => {
+                            setConfirmPassword(event.target.value);
+                            setMessage("");
+                        }}
                     />
-                    <span className="authorization-form-hint">Пароль должен содержать не менее 12 символов</span>
                 </div>
-                <Input
-                    label="Подтвердите пароль"
-                    type="password"
-                    placeholder="••••••••••••"
-                    variant="filled"
-                    inputSize="lg"
-                    value={confirmPassword}
-                    error={isSubmitted && !passwordsMatch}
-                    onChange={(event) => setConfirmPassword(event.target.value)}
-                />
-                <div className="authorization-form-checkbox-wrapper">
+
+                <div className="auth-consent-wrapper">
                     <Checkbox
                         checked={agreed}
                         error={isSubmitted && !agreed}
@@ -88,21 +110,28 @@ const Register: React.FC = () => {
                         label="Я даю согласие на обработку моего email для создания аккаунта и входа в Почта Премиум."
                     />
                 </div>
-                <div className="authorization-form-actions">
-                    <Button text={registration.isPending ? "Создаём аккаунт…" : "Создать аккаунт"} variant="btn-black" type="submit" disabled={registration.isPending} />
-                </div>
+
                 {message && (
-                    <div className="register-form-error" role="alert">
-                        <WarningIcon />
+                    <div className="auth-alert-message error" role="alert">
+                        <AlertCircle size={16} />
                         <span>{message}</span>
                     </div>
                 )}
-                <span className="authorization-form-switch">
-                    Уже есть аккаунт?{" "}
-                    <Link to={`/auth/login${search}`} className="authorization-form-register-link">
+
+                <Button
+                    text={registration.isPending ? "Создаём аккаунт…" : "Создать аккаунт"}
+                    variant="btn-blue"
+                    type="submit"
+                    disabled={registration.isPending}
+                    className="auth-submit-btn"
+                />
+
+                <div className="auth-form-footer">
+                    <span>Уже есть аккаунт?</span>
+                    <Link to={`/auth/login${search}`} className="auth-link">
                         Войти
                     </Link>
-                </span>
+                </div>
             </form>
         </AuthLayout>
     );

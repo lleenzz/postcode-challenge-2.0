@@ -1,20 +1,83 @@
 .cabinet-section {
-  max-width: 760px;
-  &__description { margin-top: 24px; }
-  &__notice { margin-top: 32px; padding: 24px; background: var(--TWhite); border-left: 4px solid var(--TBlue); }
-  &__notice + &__notice { margin-top: 16px; }
-  &__notice p { margin-top: 8px; }
-  &__notice .btn { margin-top: 16px; }
+  max-width: 840px;
+
+  h1 {
+    font-size: 32px;
+    line-height: 38px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--post-black);
+  }
+
+  &__description {
+    margin-top: 8px;
+    font-size: 15px;
+    line-height: 22px;
+    color: var(--metal-dark);
+  }
+
+  &__notice {
+    margin-top: 28px;
+    padding: 22px 24px;
+    background: var(--post-white);
+    border: 1px solid var(--craft-mid);
+    border-left: 4px solid var(--post-blue);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-sm);
+    color: var(--post-black);
+    font-size: 15px;
+    line-height: 22px;
+  }
+
+  &__notice + &__notice {
+    margin-top: 16px;
+  }
+
+  &__notice p {
+    margin-top: 8px;
+  }
+
+  &__notice .btn {
+    margin-top: 16px;
+  }
 }
 
 .cabinet-data {
   display: grid;
   gap: 16px;
-  margin-top: 32px;
+  margin-top: 28px;
 
-  &__card { padding: 24px; background: var(--TWhite); border: 1px solid var(--TSand); border-radius: 4px; }
-  &__card p + p { margin-top: 8px; }
-  &__list { display: grid; gap: 12px; }
-  &__actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
-  &__error { color: var(--TRed); }
+  &__card {
+    padding: 24px;
+    background: var(--post-white);
+    border: 1px solid var(--craft-mid);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-sm);
+    transition: var(--transition-base);
+
+    &:hover {
+      border-color: var(--craft-dark);
+      box-shadow: var(--shadow-card);
+    }
+  }
+
+  &__card p + p {
+    margin-top: 8px;
+  }
+
+  &__list {
+    display: grid;
+    gap: 12px;
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 18px;
+  }
+
+  &__error {
+    color: var(--status-red);
+  }
 }

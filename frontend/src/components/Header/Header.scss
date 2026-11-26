@@ -1,39 +1,192 @@
 .app-header {
   position: sticky;
   top: 0;
-  z-index: 20;
-  min-height: 72px;
-  padding: 16px 40px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-  background-color: var(--TWhite);
-  border-bottom: 1px solid var(--TSand);
-  transition: background-color 0.2s ease, border-color 0.2s ease, backdrop-filter 0.2s ease;
+  z-index: 50;
+  width: 100%;
+  background-color: var(--post-white);
+  border-bottom: 1px solid var(--craft-mid);
+  transition: var(--transition-base);
 
   &.is-scrolled {
-    background-color: color-mix(in srgb, var(--TWhite) 84%, transparent);
-    border-bottom-color: color-mix(in srgb, var(--TSand) 72%, transparent);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
+    background-color: rgba(255, 255, 255, 0.92);
+    border-bottom-color: var(--craft-dark);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    box-shadow: var(--shadow-sm);
   }
 
-  &__brand { display: inline-flex; color: var(--TBlue); white-space: nowrap; }
-  &__controls { margin-left: auto; display: flex; align-items: center; justify-content: flex-end; gap: 24px; min-width: 0; }
-  &__nav { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px 20px; }
-  &__nav a { padding: 4px 0; color: var(--TBlack); }
-  &__nav a.active { color: var(--TBlue); font-weight: 600; }
-  &__nav a:focus-visible, &__brand:focus-visible { outline: 2px solid var(--TBlue); outline-offset: 3px; }
-  &__action { flex: 0 0 auto; }
-
-  @media (max-width: 800px) { padding: 16px 32px; gap: 16px; &__controls { gap: 16px; } &__nav { justify-content: flex-end; gap: 8px 16px; } }
-  @media (max-width: 600px) {
-    min-height: auto;
-    padding: 16px 24px;
-    flex-wrap: wrap;
+  &__container {
+    max-width: 1200px;
+    margin: 0 auto;
+    min-height: 72px;
+    padding: 12px 32px;
+    display: flex;
     align-items: center;
-    &__controls { order: 3; width: 100%; margin-left: 0; justify-content: space-between; gap: 12px; }
-    &__nav { min-width: 0; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
+    justify-content: space-between;
+    gap: 32px;
+  }
+
+  &__brand {
+    display: inline-flex;
+    align-items: center;
+    color: var(--post-blue);
+    white-space: nowrap;
+    text-decoration: none;
+
+    &:focus-visible {
+      outline: 2px solid var(--post-blue);
+      outline-offset: 4px;
+      border-radius: 4px;
+    }
+  }
+
+  &__nav {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+  }
+
+  &__link {
+    padding: 8px 14px;
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--post-black);
+    border-radius: 8px;
+    transition: var(--transition-base);
+    text-decoration: none;
+
+    &:hover {
+      color: var(--post-blue);
+      background-color: var(--craft-light);
+    }
+
+    &.is-active {
+      color: var(--post-blue);
+      background-color: rgba(25, 40, 220, 0.06);
+      font-weight: 600;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--post-blue);
+      outline-offset: 2px;
+    }
+  }
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+
+  &__burger {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 8px;
+    border: 1px solid var(--craft-mid);
+    background: var(--post-white);
+    color: var(--post-black);
+    cursor: pointer;
+    transition: var(--transition-base);
+
+    &:hover {
+      background-color: var(--craft-light);
+      border-color: var(--craft-dark);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--post-blue);
+      outline-offset: 2px;
+    }
+  }
+
+  &__mobile-menu {
+    display: none;
+  }
+
+  @media (max-width: 768px) {
+    &__container {
+      padding: 12px 20px;
+      min-height: 64px;
+      gap: 16px;
+    }
+
+    &__nav {
+      display: none;
+    }
+
+    &__actions .btn {
+      display: none;
+    }
+
+    &__burger {
+      display: flex;
+    }
+
+    &__mobile-menu {
+      display: block;
+      padding: 16px 20px 24px;
+      background-color: var(--post-white);
+      border-top: 1px solid var(--craft-mid);
+      border-bottom: 1px solid var(--craft-dark);
+      box-shadow: var(--shadow-card);
+      animation: menu-slide-down 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    &__mobile-nav {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    &__mobile-link {
+      display: block;
+      padding: 12px 16px;
+      font-size: 16px;
+      font-weight: 500;
+      color: var(--post-black);
+      border-radius: 8px;
+      transition: var(--transition-base);
+      text-decoration: none;
+
+      &:hover,
+      &:active {
+        background-color: var(--craft-light);
+        color: var(--post-blue);
+      }
+
+      &.is-active {
+        background-color: rgba(25, 40, 220, 0.08);
+        color: var(--post-blue);
+        font-weight: 600;
+      }
+    }
+
+    &__mobile-action {
+      margin-top: 16px;
+      padding-top: 16px;
+      border-top: 1px solid var(--craft-mid);
+
+      .btn {
+        display: flex;
+        width: 100%;
+        justify-content: center;
+      }
+    }
+  }
+}
+
+@keyframes menu-slide-down {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }

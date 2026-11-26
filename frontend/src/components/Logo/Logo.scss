@@ -1,21 +1,55 @@
 .product-logo {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   min-width: 36px;
-  padding: 6px 9px;
-  color: var(--TBlack);
   line-height: 1;
 
-  &__mark { display: block; width: 118px; height: auto; }
-  &__divider { width: 1px; height: 28px; background: var(--TGrayPurple); }
-  &__product { font-size: 20px; font-weight: 500; white-space: nowrap; }
+  &__mark {
+    display: block;
+    width: 128px;
+    height: auto;
+  }
+
+  &__divider {
+    width: 1px;
+    height: 22px;
+    background: var(--metal-warm);
+    transition: var(--transition-base);
+  }
+
+  /* Premium badge — deep brand-blue pill with sand border */
+  &__badge {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: #FFFFFF;
+    background: linear-gradient(135deg, #1928DC, #101B9A);
+    padding: 4px 12px;
+    border-radius: 6px;
+    border: 1px solid #C5BAA6;
+    white-space: nowrap;
+    line-height: 1.4;
+  }
+
+  &--dark {
+    .product-logo__mark {
+      filter: brightness(0) invert(1);
+    }
+    .product-logo__divider {
+      background: rgba(255, 255, 255, 0.3);
+    }
+    .product-logo__badge {
+      border-color: rgba(197, 186, 166, 0.5);
+    }
+  }
 
   @media (max-width: 600px) {
     gap: 8px;
-    padding: 4px 6px;
-    &__mark { width: 96px; }
-    &__divider { height: 22px; }
-    &__product { font-size: 16px; }
+    &__mark { width: 100px; }
+    &__divider { height: 18px; }
+    &__badge { font-size: 9px; letter-spacing: 0.14em; padding: 3px 8px; }
   }
 }

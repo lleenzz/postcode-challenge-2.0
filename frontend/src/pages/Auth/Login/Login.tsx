@@ -5,6 +5,7 @@ import { AuthError, authErrorMessage, loadSession, login } from "../../../api/au
 import Input from "../../../components/Input/Input";
 import Button from "../../../components/Button/Button";
 import AuthLayout from "../AuthLayout/AuthLayout";
+import { AlertCircle } from "lucide-react";
 import "./Login.scss";
 
 const Login: React.FC = () => {
@@ -51,63 +52,95 @@ const Login: React.FC = () => {
     if (session.isError) {
         return (
             <AuthLayout>
-                <p role="alert">Не удалось проверить сессию.</p>
-                <Button text="Повторить" variant="btn-black" onClick={() => void session.refetch()} />
+                <div className="auth-alert-message error" role="alert">
+                    <AlertCircle size={16} />
+                    <span>Не удалось проверить сессию.</span>
+                </div>
+                <Button text="Повторить" variant="btn-blue" className="auth-submit-btn" onClick={() => void session.refetch()} />
             </AuthLayout>
         );
     }
 
     if (session.data) return <Navigate to={destination} replace />;
 
-
     return (
         <AuthLayout>
-            <form onSubmit={handleSubmit} className="login-container">
-                <h2 className="authorization-form-title">Вход в Почта Премиум</h2>
-                {location.state?.registered === true && <p role="status">Аккаунт создан. Теперь можно войти.</p>}
-                <Input
-                    label="E-mail"
-                    type="email"
-                    autoComplete="username"
-                    placeholder="name@example.ru"
-                    variant="filled"
-                    inputSize="lg"
-                    value={email}
-                    onChange={(event) => {
-                        setEmail(event.target.value);
-                        setMessage("");
-                    }}
-                    error={Boolean(message && !email.trim())}
-                />
-                <div className="authorization-form-password-group">
+            <form onSubmit={handleSubmit} className="auth-form-inner">
+                {/* Switcher Tab */}
+                <div className="auth-form-tabs">
+                    <button type="button" className="auth-form-tab active">Вход</button>
+                    <Link to={`/auth/register${location.search}`} className="auth-form-tab">Регистрация</Link>
+                </div>
+
+                <h1 className="auth-form-title">Вход в аккаунт</h1>
+                <p className="auth-form-desc">Войдите для доступа к привилегиям подписки</p>
+
+                {location.state?.registered === true && (
+                    <div className="auth-alert-message success" role="status">
+                        Аккаунт создан. Теперь можно войти.
+                    </div>
+                )}
+
+                <div className="auth-field-group">
                     <Input
-                        label="Пароль"
-                        type="password"
-                        autoComplete="current-password"
-                        placeholder="••••••••••••"
+                        label="E-mail"
+                        type="email"
+                        autoComplete="username"
+                        placeholder="name@example.ru"
                         variant="filled"
                         inputSize="lg"
-                        value={password}
+                        value={email}
                         onChange={(event) => {
-                            setPassword(event.target.value);
+                            setEmail(event.target.value);
                             setMessage("");
                         }}
-                        error={Boolean(message && !password)}
+                        error={Boolean(message && !email.trim())}
                     />
-                    <Link to="/auth/forgot-password" className="authorization-form-forgot-link">
-                        Забыли пароль?
-                    </Link>
+
+                    <div className="auth-password-wrapper">
+                        <Input
+                            label="Пароль"
+                            type="password"
+                            autoComplete="current-password"
+                            placeholder="••••••••••••"
+                            variant="filled"
+                            inputSize="lg"
+                            value={password}
+                            onChange={(event) => {
+                                setPassword(event.target.value);
+                                setMessage("");
+                            }}
+                            error={Boolean(message && !password)}
+                        />
+                        <div className="auth-forgot-row">
+                            <Link to="/auth/forgot-password" className="auth-forgot-link">
+                                Забыли пароль?
+                            </Link>
+                        </div>
+                    </div>
                 </div>
-                {message && <span className="register-field-error" role="alert">{message}</span>}
-                <div className="authorization-form-actions">
-                    <Button text={signIn.isPending ? "Входим…" : "Войти"} variant="btn-black" type="submit" disabled={signIn.isPending} />
-                </div>
-                <span className="authorization-form-switch">
-                    Нет аккаунта?{" "}
-                    <Link to={`/auth/register${location.search}`} className="authorization-form-register-link">
+
+                {message && (
+                    <div className="auth-alert-message error" role="alert">
+                        <AlertCircle size={16} />
+                        <span>{message}</span>
+                    </div>
+                )}
+
+                <Button
+                    text={signIn.isPending ? "Входим…" : "Войти"}
+                    variant="btn-blue"
+                    type="submit"
+                    disabled={signIn.isPending}
+                    className="auth-submit-btn"
+                />
+
+                <div className="auth-form-footer">
+                    <span>Нет аккаунта?</span>
+                    <Link to={`/auth/register${location.search}`} className="auth-link">
                         Зарегистрироваться
                     </Link>
-                </span>
+                </div>
             </form>
         </AuthLayout>
     );

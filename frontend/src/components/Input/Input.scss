@@ -1,6 +1,3 @@
-$base-shadow: 0 2px 2px color-mix(in srgb, var(--TBlack) 20%, transparent);
-$focus-shadow: 0 0 0 1px color-mix(in srgb, var(--TLightBlue) 72%, transparent);
-
 .input-container {
   width: 100%;
   max-width: 100%;
@@ -10,272 +7,195 @@ $focus-shadow: 0 0 0 1px color-mix(in srgb, var(--TLightBlue) 72%, transparent);
 
 .input-label {
   display: block;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
   font-weight: 500;
-  font-size: var(--font-size-ui);
-  line-height: var(--line-height-ui);
-
-  @media (max-width: 600px) {
-    font-size: var(--font-size-ui);
-    line-height: var(--line-height-ui);
-    font-weight: 500;
-  }
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--post-black);
 }
 
 .custom-input-wrapper {
   position: relative;
-
   display: flex;
   align-items: center;
-
   width: 100%;
   max-width: 100%;
   min-width: 0;
-
   box-sizing: border-box;
+  padding: 0 16px;
+  border-radius: var(--radius-input);
+  background-color: var(--post-white);
+  border: 1px solid var(--craft-mid);
+  min-height: 48px;
+  height: 48px;
+  transition: var(--transition-base);
 
-  padding: 0 8px;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+  &:hover:not(:has(.text-input:disabled)):not(.is-error) {
+    border-color: var(--craft-dark);
+  }
+
+  &.is-focused:not(.is-error) {
+    border-color: var(--post-blue);
+    box-shadow: 0 0 0 3px rgba(25, 40, 220, 0.12);
+  }
+
+  &.is-error {
+    border-color: var(--status-red);
+    box-shadow: 0 0 0 3px var(--status-red-bg);
+
+    .input-icon {
+      color: var(--status-red);
+    }
+  }
 
   &:has(.text-input:disabled) {
-    background-color: var(--TGray);
-    border-color: var(--TLightGray);
-    box-shadow: none;
+    background-color: var(--metal-cold);
+    border-color: var(--metal-warm);
     cursor: not-allowed;
 
     .text-input,
     .input-icon {
-      color: color-mix(in srgb, var(--TBlack) 48%, transparent);
+      color: var(--metal-dark);
       cursor: not-allowed;
+      opacity: 0.6;
     }
   }
 
-  &.is-error {
-    .input-icon {
-      color: var(--TRed);
-    }
+  &.size-lg,
+  &.lg {
+    min-height: 48px;
+    height: 48px;
+    padding: 0 16px;
   }
 
-  &.variant-outline,
-  &.variant-filled {
-    box-shadow: none;
-    border-radius: 12px;
-    border: 1px solid var(--TLightGray);
-
-    &:not(:has(input:disabled)):not(:has(.text-input:disabled)) {
-      &:hover:not(.is-error) {
-        border-color: var(--TGrayPurple);
-      }
-
-      &.is-focused:not(.is-error) {
-        border-color: var(--TLightBlue);
-        box-shadow: $focus-shadow;
-      }
-    }
-
-    &.is-error {
-      border-color: var(--TRed);
-
-      &:hover,
-      &:active {
-        border-color: var(--TRed);
-        box-shadow: none;
-      }
-    }
+  &.size-md,
+  &.md {
+    min-height: 44px;
+    height: 44px;
+    padding: 0 14px;
   }
 
-  &.variant-outline {
-    background-color: var(--TWhite);
+  &.size-sm,
+  &.sm {
+    min-height: 38px;
+    height: 38px;
+    padding: 0 12px;
   }
 
   &.variant-filled {
-    background-color: color-mix(in srgb, var(--TBlack) 4%, var(--TWhite));
+    background-color: #F6F7F9;
+    border: 1px solid #E9E6DF;
 
-    &.is-focused,
-    &:active,
-    &.is-error {
-      background-color: var(--TWhite);
+    &:hover:not(:has(.text-input:disabled)):not(.is-error) {
+      background-color: #ECEEF2;
+      border-color: var(--craft-dark);
+    }
+
+    &.is-focused {
+      background-color: var(--post-white);
+      border-color: var(--post-blue);
+      box-shadow: 0 0 0 3px rgba(25, 40, 220, 0.12);
     }
   }
 
   &.variant-line {
-    position: relative;
-    background-color: transparent;
-    border-bottom: 1px solid var(--TBlack);
     border-radius: 0;
+    border-width: 0 0 2px 0;
+    padding: 0;
+    background: transparent;
 
-    &::after {
-      content: '';
-      position: absolute;
-      bottom: -1px;
-      left: 0;
-      right: 0;
-      height: 2px;
-      box-shadow: $base-shadow;
-      pointer-events: none;
-    }
-
-    &:not(:has(input:disabled)):not(:has(.text-input:disabled)) {
-      &:hover:not(.is-error),
-      &.is-focused:not(.is-error),
-      &:active:not(.is-error) {
-        border-bottom-color: var(--TBlue);
-        box-shadow: none;
-      }
-    }
-
-    &.is-error {
-      border-bottom-color: var(--TRed);
-
-      &:hover,
-      &:active {
-        border-bottom-color: var(--TRed);
-      }
+    &.is-focused {
+      box-shadow: none;
+      border-color: var(--post-blue);
     }
   }
+}
 
-  &.size-lg {
-    height: 42px;
-    min-height: 42px;
-    max-height: 42px;
-    flex: 0 0 42px;
+.text-input {
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: transparent;
+  outline: none;
+  font-family: inherit;
+  font-size: 15px;
+  color: var(--post-black);
+  padding: 0;
+  box-sizing: border-box;
+
+  &::placeholder {
+    color: var(--metal-dark);
+    opacity: 0.65;
   }
 
-  &.size-md {
-    height: 40px;
+  &.phone-placeholder {
+    color: var(--metal-dark);
+    opacity: 0.65;
   }
-
-  &.size-sm {
-    height: 26px;
-
-    .text-input {
-      font-size: 14px;
-      line-height: 18px;
-    }
-  }
-
 }
 
 .input-icon {
   display: flex;
   align-items: center;
   justify-content: center;
-
+  color: var(--metal-dark);
+  margin-right: 10px;
   flex-shrink: 0;
 
-  color: var(--TBlack);
-
-  &.password-toggle-btn {
-    position: absolute;
-    top: 50%;
-    right: 8px;
-
-    transform: translateY(-50%);
-
-    width: 16px;
-    height: 16px;
-
-    min-width: 16px;
-    min-height: 16px;
-
-    box-sizing: border-box;
-
-    padding: 0;
-    margin: 0;
-
-    display: flex;
-    align-items: center;
-    justify-content: center;
-
-    background: none;
-    border: none;
-    outline: none;
-
+  &.right {
+    margin-right: 0;
+    margin-left: 10px;
     cursor: pointer;
-    color: var(--TBlack);
+  }
 
-    &:focus-visible {
-      outline: 2px solid var(--TBlue);
-      outline-offset: 2px;
-    }
-
-    &:disabled {
-      color: color-mix(in srgb, var(--TBlack) 48%, transparent);
-      cursor: not-allowed;
-    }
-
-    svg {
-      display: block;
-
-      width: 16px;
-      height: 16px;
-
-      min-width: 16px;
-      min-height: 16px;
-    }
+  svg {
+    width: 20px;
+    height: 20px;
+    display: block;
   }
 }
 
-.text-input {
-  box-sizing: border-box;
-
-  width: 100%;
-  min-width: 0;
-  height: 100%;
-
-
-  padding-left: 8px;
-  padding-right: 8px;
-
-  flex: 1 1 auto;
-
-  border: none;
-  outline: none;
-
-  font-family: inherit;
-  font-size: inherit;
-  font-weight: inherit;
-
+.password-toggle-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   background: transparent;
-  color: var(--TBlack);
+  border: none;
+  cursor: pointer;
+  padding: 6px;
+  margin-right: -4px;
+  border-radius: 6px;
+  color: var(--metal-dark);
+  transition: var(--transition-base);
 
-  border-radius: inherit;
-
-  &:disabled {
-    color: color-mix(in srgb, var(--TBlack) 48%, transparent);
-    cursor: not-allowed;
+  &:hover {
+    color: var(--post-black);
+    background-color: rgba(43, 45, 52, 0.06);
   }
 
-  &::placeholder {
-    color: color-mix(in srgb, var(--TGrayPurple) 55%, var(--TWhite));
-    transition: opacity 0.2s ease;
+  &:focus-visible {
+    outline: 2px solid var(--post-blue);
+    outline-offset: 1px;
   }
 
-  &:focus::placeholder {
-    opacity: 0;
-  }
-
-  &:-webkit-autofill,
-  &:-webkit-autofill:hover,
-  &:-webkit-autofill:focus,
-  &:-webkit-autofill:active {
-    -webkit-text-fill-color: var(--TBlack) !important;
-    -webkit-box-shadow: 0 0 0 1000px transparent inset !important;
-    transition: background-color 5000s ease-in-out 0s;
+  svg {
+    width: 20px;
+    height: 20px;
+    display: block;
   }
 }
 
 .input-error-text {
-  color: var(--TRed);
+  display: block;
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--status-red);
 }
 
-@media (max-width: 600px) {
-  .custom-input-wrapper{
-    padding: 0 4px;
-  }
-
-}
-
-.custom-input-wrapper input.phone-placeholder {
-    color: color-mix(in srgb, var(--TGrayPurple) 55%, var(--TWhite));
+.input-error {
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--status-red);
 }

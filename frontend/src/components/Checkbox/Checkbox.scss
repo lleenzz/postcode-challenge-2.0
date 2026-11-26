@@ -1,21 +1,25 @@
 .custom-checkbox-wrapper {
   display: inline-flex;
-  align-items: center;
-  gap: 8px;
+  align-items: flex-start;
+  gap: 10px;
   user-select: none;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--post-black);
 
   &:has(.checkbox-native:disabled) {
     cursor: not-allowed;
 
     .checkbox-custom {
-      border-color: var(--TLightGray);
-      background-color: var(--TGray);
+      border-color: var(--metal-warm);
+      background-color: var(--metal-cold);
     }
 
     .checkbox-label,
     .checkbox-icon {
-      color: color-mix(in srgb, var(--TBlack) 48%, transparent);
-      opacity: 0.72;
+      color: var(--metal-dark);
+      opacity: 0.6;
     }
   }
 
@@ -31,7 +35,7 @@
     }
 
     &:focus-visible + .checkbox-custom {
-      outline: 2px solid var(--TBlue);
+      outline: 2px solid var(--post-blue);
       outline-offset: 2px;
     }
   }
@@ -40,52 +44,60 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 16px;
-    height: 16px;
-    border: 1px solid var(--TBlue);
-    border-radius: 2px;
+    width: 18px;
+    height: 18px;
+    margin-top: 1px;
+    border: 1.5px solid var(--craft-dark);
+    border-radius: 4px;
     flex-shrink: 0;
+    background-color: var(--post-white);
+    transition: var(--transition-base);
 
     .checkbox-icon {
       display: flex;
       align-items: center;
       justify-content: center;
       opacity: 0;
+      color: var(--post-white);
+      transform: scale(0.8);
+      transition: transform 0.15s ease, opacity 0.15s ease;
+
+      svg {
+        width: 12px;
+        height: 12px;
+        stroke: currentColor;
+        stroke-width: 2.5;
+      }
     }
   }
 
-  .checkbox-label {
-    font-weight: 400;
+  &:hover:not(:has(.checkbox-native:disabled)) .checkbox-custom {
+    border-color: var(--post-blue);
   }
 
   .checkbox-native:checked + .checkbox-custom {
-    background-color: var(--TBlue);
+    background-color: var(--post-blue);
+    border-color: var(--post-blue);
 
     .checkbox-icon {
       opacity: 1;
-    }
-  }
-
-  &:has(.checkbox-native:disabled) .checkbox-native:checked + .checkbox-custom {
-    background-color: var(--TGray);
-
-    .checkbox-icon {
-      opacity: 0.72;
+      transform: scale(1);
     }
   }
 
   &.is-error {
     .checkbox-custom {
-      border-color: var(--TRed);
-      background-color: color-mix(in srgb, var(--TRed) 8%, var(--TWhite));
+      border-color: var(--status-red);
+      background-color: var(--status-red-bg);
     }
 
     .checkbox-native:checked + .checkbox-custom {
-      background-color: color-mix(in srgb, var(--TRed) 12%, var(--TWhite));
-
-      .checkbox-icon svg path {
-        fill: var(--TRed);
-      }
+      background-color: var(--status-red);
+      border-color: var(--status-red);
     }
+  }
+
+  .checkbox-label {
+    font-weight: 400;
   }
 }

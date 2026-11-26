@@ -1,0 +1,302 @@
+/* ==========================================================================
+   PremiumParcel3D — Isometric 3D parcel, CSS-only geometry + mouse tilt
+   ========================================================================== */
+
+.parcel3d {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-width: 340px;
+  aspect-ratio: 1 / 0.85;
+  margin: 0 auto;
+  user-select: none;
+}
+
+/* ---- The 3D box ---- */
+.parcel3d__box {
+  position: relative;
+  width: 200px;
+  height: 160px;
+  transform-style: preserve-3d;
+  transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: parcel-float 5s ease-in-out infinite;
+}
+
+.parcel3d__shine {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  border-radius: 10px;
+  pointer-events: none;
+  transition: background 0.3s ease;
+}
+
+/* Front face */
+.parcel3d__front {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(170deg, #FCF9F0 0%, #E9E6DF 100%);
+  border: 1px solid #C5BAA6;
+  border-radius: 10px;
+  box-shadow:
+    0 20px 40px -10px rgba(0, 0, 0, 0.18),
+    0 8px 20px -6px rgba(0, 0, 0, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.6);
+  overflow: hidden;
+}
+
+/* Top face (lid) — simulated via pseudo-element */
+.parcel3d__top {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -28px;
+  height: 28px;
+  background: linear-gradient(180deg, #F5F2EB 0%, #E9E6DF 100%);
+  border: 1px solid #C5BAA6;
+  border-bottom: none;
+  border-radius: 10px 10px 0 0;
+  transform: rotateX(10deg);
+  transform-origin: bottom center;
+  box-shadow: inset 0 2px 4px rgba(255, 255, 255, 0.5);
+}
+
+/* Right face — simulated depth */
+.parcel3d__right {
+  position: absolute;
+  top: 4px;
+  right: -16px;
+  width: 16px;
+  height: calc(100% - 4px);
+  background: linear-gradient(90deg, #DDD8CE 0%, #C5BAA6 100%);
+  border: 1px solid #B5AA96;
+  border-left: none;
+  border-radius: 0 6px 6px 0;
+  transform: skewY(-8deg);
+  transform-origin: left top;
+}
+
+/* Ribbon */
+.parcel3d__ribbon {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 22px;
+  height: 100%;
+  background: linear-gradient(180deg, #1928DC 0%, #101B9A 100%);
+  transform: translateX(-50%);
+  opacity: 0.92;
+
+  &--v {
+    top: 50%;
+    left: 0;
+    width: 100%;
+    height: 22px;
+    transform: translateY(-50%);
+  }
+}
+
+/* Postal label */
+.parcel3d__label {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: #FFFFFF;
+  border: 1px solid #C5BAA6;
+  border-radius: 4px;
+  padding: 5px 12px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+  white-space: nowrap;
+}
+
+.parcel3d__label-brand {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #1928DC;
+}
+
+.parcel3d__label-sep {
+  font-size: 12px;
+  color: #C5BAA6;
+  font-weight: 300;
+}
+
+.parcel3d__label-prem {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  color: #FFFFFF;
+  background: linear-gradient(135deg, #1928DC, #101B9A);
+  padding: 2px 6px;
+  border-radius: 3px;
+  border: 1px solid #C5BAA6;
+}
+
+/* Blue seal dot */
+.parcel3d__seal {
+  position: absolute;
+  right: 18px;
+  bottom: 18px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #1928DC, #101B9A);
+  border: 2px solid #C5BAA6;
+  box-shadow: 0 2px 6px rgba(25, 40, 220, 0.3);
+  z-index: 3;
+}
+
+/* ---- Floating micro-badges ---- */
+.parcel3d__badges {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.parcel3d__badge {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+  animation: badge-float 4s ease-in-out infinite;
+
+  &--fast {
+    top: 6%;
+    right: 2%;
+    background: #1928DC;
+    color: #FFFFFF;
+    animation-delay: 0s;
+  }
+
+  &--discount {
+    bottom: 16%;
+    left: 0;
+    background: #FFFFFF;
+    color: #1928DC;
+    border: 1px solid #C5BAA6;
+    animation-delay: 1.5s;
+  }
+
+  &--shield {
+    top: 40%;
+    right: -4%;
+    background: #FCF9F0;
+    color: #1928DC;
+    border: 1px solid #C5BAA6;
+    padding: 6px;
+    animation-delay: 3s;
+  }
+}
+
+/* ---- Animations ---- */
+@keyframes parcel-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+
+@keyframes badge-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+
+/* ---- Compact variant (Auth panel) ---- */
+.parcel3d--compact {
+  max-width: 260px;
+  aspect-ratio: 1 / 0.8;
+
+  .parcel3d__box {
+    width: 150px;
+    height: 120px;
+  }
+
+  .parcel3d__top {
+    top: -20px;
+    height: 20px;
+  }
+
+  .parcel3d__right {
+    width: 12px;
+    right: -12px;
+  }
+
+  .parcel3d__ribbon {
+    width: 16px;
+
+    &--v {
+      height: 16px;
+    }
+  }
+
+  .parcel3d__label {
+    padding: 4px 8px;
+    gap: 3px;
+  }
+
+  .parcel3d__label-brand {
+    font-size: 8px;
+  }
+
+  .parcel3d__label-prem {
+    font-size: 7px;
+    padding: 1px 4px;
+  }
+
+  .parcel3d__seal {
+    width: 14px;
+    height: 14px;
+    right: 12px;
+    bottom: 12px;
+  }
+
+  .parcel3d__badge {
+    font-size: 9px;
+    padding: 3px 7px;
+
+    &--shield {
+      padding: 4px;
+    }
+  }
+}
+
+/* ---- Responsive safety ---- */
+@media (max-width: 768px) {
+  .parcel3d {
+    max-width: 240px;
+  }
+
+  .parcel3d__box {
+    width: 160px;
+    height: 128px;
+    animation-duration: 6s;
+  }
+
+  .parcel3d__top {
+    top: -22px;
+    height: 22px;
+  }
+
+  .parcel3d__right {
+    width: 12px;
+    right: -12px;
+  }
+
+  .parcel3d__badge {
+    font-size: 10px;
+    padding: 3px 8px;
+  }
+}

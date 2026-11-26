@@ -1,59 +1,787 @@
 .calculator {
-  display: grid;
-  gap: 16px;
-  padding-block: 32px 56px;
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  width: 100%;
+  box-sizing: border-box;
 
-  &__inputs,
-  &__results {
-    display: grid;
-    gap: 16px;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  &__page-header {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    max-width: 780px;
   }
 
-  &__inputs,
-  &__result {
-    padding: 16px;
-    border: 1px solid var(--TSand);
-    border-radius: 12px;
-  }
-
-  label {
-    display: grid;
-    align-content: end;
+  &__page-badge {
+    display: inline-flex;
+    align-items: center;
     gap: 6px;
+    padding: 4px 12px;
+    border-radius: var(--radius-badge);
+    background-color: rgba(25, 40, 220, 0.08);
+    color: var(--post-blue);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
   }
 
-  &__audience {
+  &__title {
+    font-size: var(--font-size-h1);
+    font-weight: 700;
+    line-height: var(--line-height-h1);
+    color: var(--post-black);
+    letter-spacing: -0.02em;
+  }
+
+  &__desc {
+    font-size: 16px;
+    line-height: 24px;
+    color: var(--metal-dark);
+  }
+
+  /* Grid Layout: ~58% Left Inputs / ~42% Right Sticky Results */
+  &__split-grid {
     display: grid;
-    align-content: end;
-    gap: 6px;
-
-    .custom-dropdown-wrapper { width: 100%; }
+    grid-template-columns: minmax(0, 1.38fr) minmax(0, 1fr);
+    gap: 36px;
+    align-items: start;
+    width: 100%;
+    box-sizing: border-box;
   }
 
-  input,
-  select {
+  &__inputs-col {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
     min-width: 0;
-    padding: 8px;
-    color: inherit;
-    border: 1px solid currentColor;
-    border-radius: 6px;
   }
 
-  &__result {
-    display: grid;
-    align-content: start;
+  &__results-col {
+    position: sticky;
+    top: 96px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    min-width: 0;
+  }
+
+  /* Segmented Pill Tabs for Audience */
+  &__audience-segment {
+    display: flex;
+    background-color: var(--metal-cold);
+    border: 1px solid var(--craft-mid);
+    padding: 4px;
+    border-radius: 12px;
+    gap: 4px;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  &__audience-pill {
+    flex: 1;
+    padding: 10px 16px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--metal-dark);
+    text-align: center;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    transition: var(--transition-base);
+
+    &:hover:not(.active) {
+      color: var(--post-black);
+    }
+
+    &.active {
+      background-color: var(--post-white);
+      color: var(--post-black);
+      font-weight: 600;
+      box-shadow: 0 1px 4px rgba(43, 45, 52, 0.08);
+      cursor: default;
+    }
+  }
+
+  /* Quick Presets Row */
+  &__presets-wrapper {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  &__presets-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--metal-dark);
+    letter-spacing: -0.01em;
+  }
+
+  &__presets-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  &__preset-chip {
+    padding: 7px 14px;
+    border-radius: 9999px;
+    font-size: 13px;
+    font-weight: 500;
+    background-color: var(--post-white);
+    border: 1px solid var(--craft-mid);
+    color: var(--post-black);
+    cursor: pointer;
+    transition: var(--transition-base);
+    white-space: nowrap;
+
+    &:hover {
+      border-color: var(--craft-dark);
+      background-color: var(--craft-light);
+    }
+
+    &.active {
+      background-color: var(--post-black);
+      border-color: var(--post-black);
+      color: var(--post-white);
+      font-weight: 600;
+    }
+  }
+
+  /* Services Section */
+  &__services-section {
+    display: flex;
+    flex-direction: column;
     gap: 12px;
   }
 
-  &__link {
-    text-decoration: underline;
+  &__section-subtitle {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--post-black);
+    padding-bottom: 4px;
+  }
+
+  &__services-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  /* Service Card & Stepper */
+  &__service-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 14px 18px;
+    background-color: var(--post-white);
+    border: 1px solid var(--craft-mid);
+    border-radius: var(--radius-card);
+    transition: var(--transition-base);
+
+    &:hover {
+      border-color: var(--craft-dark);
+    }
+
+    &--seats {
+      background-color: var(--craft-light);
+      border-color: var(--craft-dark);
+    }
+  }
+
+  &__service-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  &__service-name {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--post-black);
+    line-height: 20px;
+  }
+
+  &__service-meta {
+    font-size: 13px;
+    color: var(--metal-dark);
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  &__assumption-tag {
+    font-size: 11px;
+    color: var(--metal-dark);
+    opacity: 0.8;
+  }
+
+  /* Stepper (- [number] +) */
+  &__stepper {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  &__stepper-btn {
+    width: 38px;
+    height: 38px;
+    min-width: 38px;
+    border-radius: 8px;
+    background-color: var(--metal-cold);
+    border: 1px solid var(--craft-mid);
+    color: var(--post-black);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: var(--transition-base);
+
+    &:hover:not(:disabled) {
+      background-color: var(--craft-mid);
+      color: var(--post-blue);
+      border-color: var(--craft-dark);
+    }
+
+    &:active:not(:disabled) {
+      background-color: #D9D5CC;
+    }
+
+    &:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+  }
+
+  &__stepper-input {
+    width: 48px;
+    height: 38px;
+    border-radius: 8px;
+    border: 1px solid var(--craft-mid);
+    background-color: var(--post-white);
+    color: var(--post-black);
+    font-size: 15px;
+    font-weight: 600;
+    text-align: center;
+    outline: none;
+    transition: var(--transition-base);
+    -moz-appearance: textfield;
+
+    &::-webkit-outer-spin-button,
+    &::-webkit-inner-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+
+    &:focus {
+      border-color: var(--post-blue);
+      box-shadow: 0 0 0 3px rgba(25, 40, 220, 0.12);
+    }
+  }
+
+  /* Accordion "Как посчитано" */
+  &__how-it-works {
+    border: 1px solid var(--craft-mid);
+    border-radius: 12px;
+    background-color: var(--post-white);
+    overflow: hidden;
+    transition: var(--transition-base);
+
+    &[open] {
+      .calculator__how-it-works-arrow {
+        transform: rotate(180deg);
+      }
+    }
+  }
+
+  &__how-it-works-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 18px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--post-black);
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+
+    &:hover {
+      color: var(--post-blue);
+    }
+  }
+
+  &__how-it-works-arrow {
+    transition: transform 0.2s ease;
+    color: var(--metal-dark);
+  }
+
+  &__how-it-works-content {
+    padding: 0 18px 16px;
+    font-size: 13px;
+    line-height: 20px;
+    color: var(--metal-dark);
+    border-top: 1px solid var(--craft-mid);
+    padding-top: 12px;
+  }
+
+  /* Results Zone & Honest Verdict */
+  &__fetching-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 14px;
+    border-radius: 9999px;
+    background-color: rgba(25, 40, 220, 0.06);
+    color: var(--post-blue);
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  &__spinner-sm {
+    width: 14px;
+    height: 14px;
+    border: 2px solid var(--post-blue);
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: button-spin 0.7s linear infinite;
+  }
+
+  &__verdict-card {
+    background-color: var(--craft-light);
+    border: 1px solid var(--craft-dark);
+    border-radius: 14px;
+    padding: 16px 20px;
+    box-shadow: var(--shadow-sm);
+  }
+
+  &__verdict-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+
+  &__verdict-icon {
+    color: var(--status-amber);
+    flex-shrink: 0;
+  }
+
+  &__verdict-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--post-black);
+  }
+
+  &__verdict-text {
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--metal-dark);
+    margin: 0;
+  }
+
+  &__explanation-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 14px 18px;
+    border-radius: 14px;
+    background-color: var(--status-green-bg);
+    border: 1px solid rgba(30, 122, 76, 0.2);
+  }
+
+  &__explanation-icon {
+    color: var(--status-green);
+    margin-top: 2px;
+    flex-shrink: 0;
+  }
+
+  &__explanation-text {
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 500;
+    color: var(--status-green);
+    margin: 0;
+  }
+
+  /* Plan Results Cards */
+  &__plans-list {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  &__plan-card {
+    background-color: var(--post-white);
+    border: 1px solid var(--craft-mid);
+    border-radius: 18px;
+    padding: 22px;
+    box-shadow: 0 2px 12px -2px rgba(43, 45, 52, 0.05);
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    transition: var(--transition-base);
+
+    &.is-recommended {
+      border-color: var(--post-blue);
+      box-shadow: 0 8px 24px -4px rgba(25, 40, 220, 0.12);
+      position: relative;
+    }
+
+    &.is-profitable {
+      border-color: rgba(30, 122, 76, 0.35);
+    }
+  }
+
+  &__plan-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  &__plan-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  &__plan-name {
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--post-black);
+    line-height: 26px;
+  }
+
+  &__plan-badges {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  &__badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 10px;
+    border-radius: 9999px;
+    font-size: 12px;
+    font-weight: 600;
+
+    &--profitable {
+      background-color: var(--status-green-bg);
+      color: var(--status-green);
+      border: 1px solid rgba(30, 122, 76, 0.2);
+    }
+
+    &--recommended {
+      background-color: rgba(25, 40, 220, 0.08);
+      color: var(--post-blue);
+      border: 1px solid rgba(25, 40, 220, 0.2);
+    }
+  }
+
+  /* Net Outcome Hero */
+  &__plan-net {
+    padding: 12px 16px;
+    border-radius: 12px;
+    background-color: var(--metal-cold);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  &__net-amount {
+    font-size: 26px;
+    font-weight: 700;
+    line-height: 32px;
+    letter-spacing: -0.01em;
+
+    &.positive {
+      color: var(--status-green);
+    }
+
+    &.neutral {
+      color: var(--metal-dark);
+    }
+  }
+
+  &__net-sub {
+    font-size: 13px;
+    color: var(--metal-dark);
+  }
+
+  /* Metrics Summary Table */
+  &__metrics-table {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 0;
+    border-top: 1px solid var(--craft-mid);
+    border-bottom: 1px solid var(--craft-mid);
+  }
+
+  &__metric-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-size: 13px;
+    line-height: 18px;
+  }
+
+  &__metric-label {
+    color: var(--metal-dark);
+  }
+
+  &__metric-val {
+    color: var(--post-black);
+    text-align: right;
+  }
+
+  /* Bonus Accordion */
+  &__bonus-accordion {
+    &[open] {
+      .calculator__accordion-arrow {
+        transform: rotate(180deg);
+      }
+    }
+  }
+
+  &__accordion-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--post-blue);
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+    padding: 4px 0;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+
+    &:hover {
+      color: var(--post-blue-hover);
+    }
+  }
+
+  &__accordion-arrow {
+    transition: transform 0.2s ease;
+  }
+
+  &__bonus-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 10px;
+  }
+
+  &__bonus-item {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 13px;
+    line-height: 18px;
+  }
+
+  &__bonus-item-title {
+    color: var(--post-black);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  &__bonus-assumption {
+    font-size: 11px;
+    color: var(--craft-dark);
+  }
+
+  &__bonus-item-val {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    color: var(--post-black);
+  }
+
+  &__bonus-cap {
+    font-size: 11px;
+    color: var(--metal-dark);
+  }
+
+  /* Call-to-action */
+  &__action-wrap {
+    margin-top: 4px;
+    width: 100%;
+
+    .btn {
+      width: 100%;
+    }
+  }
+
+  &__btn-link {
+    display: block;
+    width: 100%;
+    text-decoration: none;
+  }
+
+  &__b2b-note {
+    font-size: 13px;
+    color: var(--metal-dark);
+    text-align: center;
+    padding: 8px 0;
+  }
+
+  /* Alerts & States */
+  &__auth-alert,
+  &__error-alert {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 18px;
+    border-radius: 12px;
+    font-size: 14px;
+  }
+
+  &__auth-alert {
+    background-color: var(--craft-light);
+    border: 1px solid var(--craft-dark);
+    color: var(--post-black);
+  }
+
+  &__error-alert {
+    background-color: var(--status-red-bg);
+    border: 1px solid rgba(226, 17, 25, 0.2);
+    color: var(--status-red);
+  }
+
+  &__loading-state,
+  &__empty-state {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 48px;
+    border: 1px dashed var(--craft-mid);
+    border-radius: 16px;
+    color: var(--metal-dark);
+    gap: 12px;
+  }
+
+  &__spinner {
+    width: 24px;
+    height: 24px;
+    border: 3px solid var(--craft-mid);
+    border-top-color: var(--post-blue);
+    border-radius: 50%;
+    animation: button-spin 0.7s linear infinite;
   }
 }
 
+/* Embedded Variant (e.g. Landing Page) */
 .calculator--embedded {
-  padding: clamp(1rem, 4vw, 2rem);
-  background: color-mix(in srgb, var(--TLightBlue) 18%, var(--TWhite));
-  border-radius: 14px;
-  .calculator__result, input, select { background: white; }
+  padding: clamp(1rem, 3.5vw, 2.5rem);
+  background-color: var(--post-white);
+  border: 1px solid var(--craft-mid);
+  border-radius: 20px;
+  box-shadow: var(--shadow-card);
+
+  .calculator__page-header {
+    margin-bottom: 8px;
+  }
+}
+
+/* ==========================================================================
+   Responsive Breakpoints (Desktop 1280px+, Tablet 768px-1024px, Mobile 375px)
+   ========================================================================== */
+@media (max-width: 1024px) {
+  .calculator {
+    &__split-grid {
+      grid-template-columns: 1fr;
+      gap: 28px;
+    }
+
+    &__results-col {
+      position: static;
+    }
+  }
+}
+
+@media (max-width: 768px) {
+  .calculator {
+    gap: 24px;
+
+    &__title {
+      font-size: 26px;
+      line-height: 32px;
+    }
+
+    &__desc {
+      font-size: 14px;
+      line-height: 20px;
+    }
+
+    &__service-card {
+      padding: 12px 14px;
+      gap: 12px;
+    }
+
+    &__plan-card {
+      padding: 18px 16px;
+    }
+
+    &__net-amount {
+      font-size: 22px;
+      line-height: 28px;
+    }
+  }
+}
+
+@media (max-width: 480px) {
+  .calculator {
+    &__audience-pill {
+      padding: 8px 10px;
+      font-size: 13px;
+    }
+
+    &__service-card {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 10px;
+
+      .calculator__stepper {
+        align-self: flex-end;
+      }
+    }
+
+    &__stepper-btn {
+      width: 36px;
+      height: 36px;
+      min-width: 36px;
+    }
+
+    &__stepper-input {
+      width: 44px;
+      height: 36px;
+    }
+
+    &__preset-chip {
+      padding: 6px 11px;
+      font-size: 12px;
+    }
+  }
 }

@@ -1,203 +1,171 @@
-
 :root {
-    --TWhite: #FFFFFF;
-    --TBlack: #2B2D34;
-    --TBlue: #1928DC;
-    --TLightBlue: #86BBFF;
-    --TSand: #C5BAA6;
-    --TBeige: #E9E6DF;
-    --TCream: #FCF9F0;
-    --TGrayPurple: #504F55;
-    --TLightGray: #E1E0E2;
-    --TGreen: #39834E;
-    --TRed: #E21119;
-    --TGray: #F6F7F9;
+  /* Brand Primary */
+  --post-blue: #1928DC;
+  --post-blue-hover: #1320B5;
+  --post-sky: #86BBFF;
+  --post-black: #2B2D34;
+  --post-white: #FFFFFF;
 
-    --font-family: "Golos Text Variable", "Golos", sans-serif;
-    --font-size-body: 16px;
-    --line-height-body: 24px;
-    --font-size-ui: 18px;
-    --line-height-ui: 24px;
-    --font-size-caption: 14px;
-    --line-height-caption: 18px;
-    --font-size-h1: 40px;
-    --line-height-h1: 48px;
-    --font-size-h2: 24px;
-    --line-height-h2: 30px;
-    --font-size-h3: 20px;
-    --line-height-h3: 26px;
-    --font-size-h4: 18px;
-    --line-height-h4: 24px;
+  /* Premium Sand-Cream Palette ("Quiet Luxury") */
+  --craft-dark: #C5BAA6;   /* Бейджи «Премиум», тонкие акценты и рамки */
+  --craft-mid: #E9E6DF;    /* Бордеры карточек 1px */
+  --craft-light: #FCF9F0;  /* Тёплый фон лендинга и премиум-секций */
 
-    --space-1: 4px;
-    --space-2: 8px;
-    --space-3: 12px;
-    --space-4: 16px;
-    --space-5: 20px;
-    --space-6: 24px;
-    --space-8: 32px;
-    --radius-sm: 8px;
-    --radius-button: 10px;
-    --radius-input: 12px;
-    --radius-card: 16px;
-    --control-height: 48px;
-    --transition-base: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
-    --shadow-card: 0 8px 24px color-mix(in srgb, var(--TBlack) 6%, transparent);
+  /* Neutrals & Workspace */
+  --metal-dark: #504F55;   /* Вторичный текст */
+  --metal-warm: #E1E0E2;   /* Разделители */
+  --metal-cold: #F6F7F9;   /* Фон рабочих кабинетов */
+
+  /* Statuses */
+  --status-green: #1E7A4C;      /* Чистая выгода и «Зелёные часы» */
+  --status-green-bg: #EEF7F2;
+  --status-amber: #9A6B26;
+  --status-amber-bg: #FDF6E7;
+  --status-red: #E21119;
+  --status-red-bg: #FDF2F2;
+
+  /* Legacy Aliases for backwards compatibility */
+  --TWhite: var(--post-white);
+  --TBlack: var(--post-black);
+  --TBlue: var(--post-blue);
+  --TLightBlue: var(--post-sky);
+  --TSand: var(--craft-dark);
+  --TBeige: var(--craft-mid);
+  --TCream: var(--craft-light);
+  --TGrayPurple: var(--metal-dark);
+  --TLightGray: var(--metal-warm);
+  --TGray: var(--metal-cold);
+  --TGreen: var(--status-green);
+  --TRed: var(--status-red);
+
+  /* Typography */
+  --font-family: "Golos Text Variable", "Golos", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-size-body: 16px;
+  --line-height-body: 24px;
+  --font-size-ui: 16px;
+  --line-height-ui: 24px;
+  --font-size-caption: 14px;
+  --line-height-caption: 20px;
+  --font-size-h1: 40px;
+  --line-height-h1: 48px;
+  --font-size-h2: 24px;
+  --line-height-h2: 32px;
+  --font-size-h3: 20px;
+  --line-height-h3: 28px;
+  --font-size-h4: 18px;
+  --line-height-h4: 24px;
+
+  /* Spacing Grid (4px multiples) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+
+  /* Radii */
+  --radius-sm: 8px;
+  --radius-button: 10px;
+  --radius-input: 12px;
+  --radius-card: 16px;
+  --radius-badge: 9999px;
+  --control-height: 48px;
+
+  /* Transitions & Shadows */
+  --transition-base: color 0.2s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  --shadow-sm: 0 1px 2px rgba(43, 45, 52, 0.04);
+  --shadow-card: 0 4px 20px -2px rgba(43, 45, 52, 0.05), 0 2px 6px -1px rgba(43, 45, 52, 0.02);
+  --shadow-card-hover: 0 12px 32px -4px rgba(43, 45, 52, 0.08), 0 4px 12px -2px rgba(43, 45, 52, 0.03);
+  --shadow-card-dark: 0 16px 36px -6px rgba(0, 0, 0, 0.35);
+  --shadow-elevated: 0 12px 36px rgba(43, 45, 52, 0.08);
 }
 
 *,
 *::before,
 *::after {
-    margin: 0;
-    padding: 0;
-    box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
 }
 
 body {
-    font-family: var(--font-family);
-    font-size: var(--font-size-body);
-    font-weight: 400;
-    line-height: var(--line-height-body);
-    color: var(--TBlack);
-    background-color: var(--TWhite);
+  font-family: var(--font-family);
+  font-size: var(--font-size-body);
+  font-weight: 400;
+  line-height: var(--line-height-body);
+  color: var(--post-black);
+  background-color: var(--post-white);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 a {
-    color: inherit;
-    text-decoration: none;
-}
-
-a:hover,
-a:focus {
-    text-decoration: none;
+  color: inherit;
+  text-decoration: none;
 }
 
 button,
 input,
 textarea,
 select {
-    font-family: inherit;
-    font-size: inherit;
-    font-weight: inherit;
-    line-height: inherit;
-    color: inherit;
-    border: none;
-    outline: none;
-    background: none;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  color: inherit;
+  border: none;
+  outline: none;
+  background: none;
 }
 
 button {
-    cursor: pointer;
+  cursor: pointer;
 }
 
 ul,
 ol {
-    list-style: none;
+  list-style: none;
 }
 
-h1 { font-size: var(--font-size-h1); font-weight: 700; line-height: var(--line-height-h1); }
-h2 { font-size: var(--font-size-h2); font-weight: 700; line-height: var(--line-height-h2); }
-h3 { font-size: var(--font-size-h3); font-weight: 700; line-height: var(--line-height-h3); }
-h4 { font-size: var(--font-size-h4); font-weight: 500; line-height: var(--line-height-h4); }
+h1 { font-size: var(--font-size-h1); font-weight: 700; line-height: var(--line-height-h1); letter-spacing: -0.02em; }
+h2 { font-size: var(--font-size-h2); font-weight: 700; line-height: var(--line-height-h2); letter-spacing: -0.01em; }
+h3 { font-size: var(--font-size-h3); font-weight: 600; line-height: var(--line-height-h3); }
+h4 { font-size: var(--font-size-h4); font-weight: 600; line-height: var(--line-height-h4); }
 
 .text-ui { font-size: var(--font-size-ui); line-height: var(--line-height-ui); }
 .text-caption { font-size: var(--font-size-caption); line-height: var(--line-height-caption); }
-.text-secondary { color: var(--TGrayPurple); }
+.text-secondary { color: var(--metal-dark); }
 
 @media (max-width: 600px) {
-    body {
-        font-size: var(--font-size-body);
-        line-height: var(--line-height-body);
-    }
-
-    h1 {
-        font-size: 32px;
-        line-height: 38px;
-    }
-
-    h2 {
-        font-size: 22px;
-        line-height: 28px;
-    }
-
-    h3 {
-        font-size: 18px;
-        line-height: 24px;
-    }
-
-    h4 {
-        font-size: 16px;
-        line-height: 22px;
-    }
-}
-
-@media (max-width: 412px) {
-    body {
-        font-size: var(--font-size-body);
-        line-height: var(--line-height-body);
-    }
+  h1 { font-size: 32px; line-height: 38px; }
+  h2 { font-size: 22px; line-height: 28px; }
+  h3 { font-size: 18px; line-height: 24px; }
+  h4 { font-size: 16px; line-height: 22px; }
 }
 
 .container {
-    width: 100%;
-    margin: 0 auto;
-    box-sizing: border-box;
-    max-width: 1080px;
-    padding: 120px 40px;
+  width: 100%;
+  margin: 0 auto;
+  box-sizing: border-box;
+  max-width: 1160px;
+  padding: 80px 32px;
 }
 
 .container-page {
-    width: 100%;
-    margin: 0 auto;
-    box-sizing: border-box;
-    max-width: 1080px;
-    padding: 184px 40px 120px 40px;
-}
-
-@media (max-width: 1000px) {
-    .container {
-        max-width: 1000px;
-        padding: 80px 40px;
-    }
-
-    .container-page {
-        max-width: 1000px;
-        padding: 144px 40px 80px 40px;
-    }
+  width: 100%;
+  margin: 0 auto;
+  box-sizing: border-box;
+  max-width: 1160px;
+  padding: 120px 32px 64px;
 }
 
 @media (max-width: 800px) {
-    .container {
-        max-width: 800px;
-        padding: 64px 32px;
-    }
-
-    .container-page {
-        max-width: 800px;
-        padding: 128px 32px 64px 32px;
-    }
-}
-
-@media (max-width: 600px) {
-    .container {
-        max-width: 600px;
-        padding: 48px 24px;
-    }
-
-    .container-page {
-        max-width: 600px;
-        padding: 112px 24px 48px 24px;
-    }
-}
-
-@media (max-width: 412px) {
-    .container {
-        max-width: 412px;
-        padding: 24px;
-    }
-
-    .container-page {
-        max-width: 412px;
-        padding: 88px 24px 24px 24px;
-    }
+  .container {
+    padding: 48px 20px;
+  }
+  .container-page {
+    padding: 88px 20px 48px;
+  }
 }

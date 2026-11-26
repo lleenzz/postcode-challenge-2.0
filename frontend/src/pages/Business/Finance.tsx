@@ -3,6 +3,7 @@ import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getCsrf, loadSession } from '../../api/auth'
 import { readJson } from '../../api/http'
+import Pagination from '../../components/Pagination/Pagination'
 
 interface Company { id: number; name: string; role: string }
 interface Invoice { id: number; month: string; amount_minor: number; status: 'issued' | 'paid' }
@@ -66,13 +67,6 @@ export function CompanyFinance({ title, admin = false, children }: {
     {next && <button type="button" onClick={() => { setCompany(''); setAfter(next) }}>Следующие компании</button>}
     {session && company && children(`${base}/${company}`, session.id)}
   </section>
-}
-
-function Pagination({ previous, next }: { previous?: () => void; next?: () => void }) {
-  return <div className="space-x-3">
-    {previous && <button type="button" onClick={previous}>Назад</button>}
-    {next && <button type="button" onClick={next}>Далее</button>}
-  </div>
 }
 
 export function InvoiceList({ path, user }: { path: string; user: number }) {

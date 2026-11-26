@@ -84,7 +84,7 @@ export default function Landing() {
             <p>Экономьте на отправлениях и получайте больше от услуг Почты. Сравните тарифы и посчитайте выгоду на своих отправлениях.</p>
             <div className="landing__actions">
               <a className="landing__button" href="#preorder" onClick={() => emit('cta_click')}>Записаться</a>
-              <a className="landing__button landing__button--secondary" href="#savings" onClick={() => emit('cta_click')}>Рассчитать выгоду</a>
+              <Link className="landing__button landing__button--secondary" to="/calculator" onClick={() => emit('cta_click')}>Рассчитать выгоду</Link>
             </div>
           </div>
         </section>

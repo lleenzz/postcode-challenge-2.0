@@ -9,11 +9,27 @@ root=$(cd -- "$(dirname -- "$0")/.." && pwd)
 stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
 
-docker build --platform linux/amd64 --tag "postpremium-backend:$sha" "$root/backend"
-docker build --platform linux/amd64 --tag "postpremium-frontend:$sha" "$root/frontend"
-docker build --platform linux/amd64 --tag "postpremium-caddy:$sha" "$root/deploy"
+build_image() {
+  local name=$1 context=$2
+  local -a options=(--platform linux/amd64 --tag "postpremium-$name:$sha")
+  if [[ -n ${BUILDX_CACHE_FROM:-}${BUILDX_CACHE_TO:-} ]]; then
+    if [[ -n ${BUILDX_CACHE_FROM:-} && -f "$BUILDX_CACHE_FROM/$name/index.json" ]]; then
+      options+=(--cache-from "type=local,src=$BUILDX_CACHE_FROM/$name")
+    fi
+    if [[ -n ${BUILDX_CACHE_TO:-} ]]; then
+      mkdir -p -- "$BUILDX_CACHE_TO"
+      options+=(--cache-to "type=local,dest=$BUILDX_CACHE_TO/$name,mode=max")
+    fi
+    docker buildx build --load "${options[@]}" "$root/$context"
+  else
+    docker build "${options[@]}" "$root/$context"
+  fi
+}
 
-docker build --platform linux/amd64 --tag "postpremium-ai:$sha" "$root/ai-service"
+build_image backend backend
+build_image frontend frontend
+build_image caddy deploy
+build_image ai ai-service
 
 mkdir "$stage/deploy"
 cp "$root/docker-compose.yml" "$stage/"

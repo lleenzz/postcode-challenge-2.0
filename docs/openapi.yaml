@@ -129,6 +129,7 @@ paths:
     post:
       operationId: registerCustomer
       summary: Создать аккаунт клиента после отдельного согласия на обработку данных
+      description: При исчерпании общего лимита параллельных операций с паролями возвращает 429 с Retry-After 1.
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
       requestBody:
@@ -163,6 +164,7 @@ paths:
     post:
       operationId: login
       summary: Проверить пароль, создать серверную сессию и установить cookie
+      description: При исчерпании общего лимита параллельных операций с паролями возвращает 429 с Retry-After 1.
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
       requestBody:
@@ -1690,6 +1692,7 @@ paths:
     delete:
       operationId: deleteProfile
       summary: Delete account and end its sessions
+      description: Shares the password concurrency limit. On overload responds with 429 and Retry-After 1.
       security: [{SessionCookie: []}]
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
@@ -1715,6 +1718,7 @@ paths:
     post:
       operationId: changePassword
       summary: Change password and revoke other sessions
+      description: Shares the password concurrency limit. On overload responds with 429 and Retry-After 1.
       security: [{SessionCookie: []}]
       parameters:
         - $ref: '#/components/parameters/CsrfToken'

@@ -19,6 +19,7 @@ func Routes(pool *pgxpool.Pool) http.Handler {
 	router := chi.NewRouter()
 	repo := repository{pool: pool}
 	router.Use(auth.RequireCustomer(pool))
+	staffRoutes(router, repo)
 	router.Get("/plan", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 		defer cancel()

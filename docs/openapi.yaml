@@ -160,7 +160,7 @@ paths:
     post:
       summary: Calculate a mock order without changing the balance
       parameters:
-        - $ref: '#/components/parameters/CashbackCSRF'
+        - $ref: '#/components/parameters/MutationCSRF'
       requestBody:
         $ref: '#/components/requestBodies/CashbackOrder'
       responses:
@@ -172,7 +172,7 @@ paths:
     post:
       summary: Pay a mock order and apply cashback atomically
       parameters:
-        - $ref: '#/components/parameters/CashbackCSRF'
+        - $ref: '#/components/parameters/MutationCSRF'
         - $ref: '#/components/parameters/CashbackIdempotency'
       requestBody:
         $ref: '#/components/requestBodies/CashbackOrder'
@@ -185,7 +185,7 @@ paths:
     post:
       summary: Fully refund an own mock order and reverse its cashback
       parameters:
-        - $ref: '#/components/parameters/CashbackCSRF'
+        - $ref: '#/components/parameters/MutationCSRF'
         - $ref: '#/components/parameters/CashbackIdempotency'
         - name: id
           in: path
@@ -283,6 +283,119 @@ paths:
           description: Invalid CSRF token or account role
         '409':
           description: Company with this INN already registered
+  /api/business/companies/{companyID}/employees:
+    parameters:
+      - name: companyID
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+    get:
+      summary: 'List company employees with an exclusive after cursor'
+      parameters:
+        - name: after
+          in: query
+          schema: {type: integer, format: int64, minimum: 1}
+      responses:
+        '200':
+          description: Success
+        '403':
+          description: Access denied
+        '404':
+          description: Company or resource unavailable
+  /api/business/companies/{companyID}/employees/{employeeID}:
+    parameters:
+      - name: companyID
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+      - name: employeeID
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+    patch:
+      summary: 'Change employee role'
+      parameters:
+        - $ref: '#/components/parameters/MutationCSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role: {type: string}
+      responses:
+        '204':
+          description: Success
+        '403':
+          description: Access denied
+        '404':
+          description: Company or resource unavailable
+    delete:
+      summary: 'Remove company access'
+      parameters:
+        - $ref: '#/components/parameters/MutationCSRF'
+      responses:
+        '204':
+          description: Success
+        '403':
+          description: Access denied
+        '404':
+          description: Company or resource unavailable
+  /api/business/companies/{companyID}/invites:
+    parameters:
+      - name: companyID
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+    post:
+      summary: 'Create a seven-day email-bound invitation; returns token'
+      parameters:
+        - $ref: '#/components/parameters/MutationCSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, role]
+              properties:
+                email: {type: string}
+                role: {type: string}
+      responses:
+        '201':
+          description: Success
+        '403':
+          description: Access denied
+        '404':
+          description: Company or resource unavailable
+  /api/business/companies/{companyID}/invites/accept:
+    parameters:
+      - name: companyID
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+    post:
+      summary: 'Accept invitation as its recipient'
+      parameters:
+        - $ref: '#/components/parameters/MutationCSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: {type: string}
+      responses:
+        '204':
+          description: Success
+        '403':
+          description: Access denied
+        '404':
+          description: Company or resource unavailable
   /api/companies/{companyID}:
     get:
       operationId: companyForMember
@@ -305,7 +418,7 @@ paths:
                 properties:
                   id: { type: integer, format: int64 }
                   name: { type: string }
-                  role: { enum: [company_admin, company_user] }
+                  role: { enum: [company_admin, company_user, company_accountant] }
         '400': { $ref: '#/components/responses/AuthError' }
         '401': { $ref: '#/components/responses/AuthError' }
         '403': { $ref: '#/components/responses/AuthError' }
@@ -1430,7 +1543,7 @@ components:
       in: cookie
       name: __Host-postpremium-session
   parameters:
-    CashbackCSRF:
+    MutationCSRF:
       name: X-CSRF-Token
       in: header
       required: true
@@ -1485,7 +1598,7 @@ components:
         name: {type: string}
         inn: {type: string, description: Empty for legacy companies without tax details}
         kpp: {type: string, description: Empty for legacy companies without tax details}
-        role: {type: string, enum: [company_admin, company_user]}
+        role: {type: string, enum: [company_admin, company_user, company_accountant]}
     CalcEstimate:
       type: object
       required: [code, name, price_minor, net_minor, total_minor, payback_months, break_even_batches, bonuses, is_assumption]

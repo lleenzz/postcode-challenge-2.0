@@ -12,7 +12,7 @@ interface Registration {
 
 interface CompanyDetails extends Registration {
   id: number
-  role: 'company_admin' | 'company_user'
+  role: 'company_admin' | 'company_user' | 'company_accountant'
 }
 
 const url = '/api/business/companies'
@@ -81,7 +81,7 @@ export default function Company() {
         {companies.data?.map(company => (
           <li key={company.id}>
             <strong>{company.name}</strong>
-            {' · '}{company.role === 'company_admin' ? 'Администратор' : 'Сотрудник'}
+            {' · '}{company.role === 'company_admin' ? 'Администратор' : company.role === 'company_accountant' ? 'Бухгалтер' : 'Сотрудник'}
             {company.inn && <> · ИНН {company.inn}{company.kpp && <> · КПП {company.kpp}</>}</>}
           </li>
         ))}

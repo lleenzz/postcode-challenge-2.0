@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -66,8 +67,21 @@ func TestCompanyRegistrationPostgres(t *testing.T) {
 		})
 		return id
 	}
-	founder, outsider := addUser(), addUser()
-	repo := repository{pool: pool}
+	founder, outsider, employee := addUser(), addUser(), addUser()
+	config, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	config.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
+		_, err := conn.Exec(ctx, "SET ROLE postpremium_api")
+		return err
+	}
+	apiPool, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(apiPool.Close)
+	repo := repository{pool: apiPool}
 	plan, err := repo.businessPlan(ctx)
 	if err != nil || plan.Price < 1 || plan.Included < 1 || len(plan.Limits) == 0 {
 		t.Fatalf("business plan: %v, %v", plan, err)
@@ -89,4 +103,38 @@ func TestCompanyRegistrationPostgres(t *testing.T) {
 	if err != nil || len(foreign) != 0 {
 		t.Fatalf("outsider memberships: %v, %v", foreign, err)
 	}
+	var email string
+	if err := pool.QueryRow(ctx, "SELECT email FROM users WHERE id=$1", employee).Scan(&email); err != nil {
+		t.Fatal(err)
+	}
+	token, err := repo.invite(ctx, company.ID, founder, email, "company_user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.acceptInvite(ctx, company.ID, outsider, token); !errors.Is(err, errCompanyHidden) {
+		t.Fatalf("foreign email accepted: %v", err)
+	}
+	if err := repo.acceptInvite(ctx, company.ID, employee, token); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.acceptInvite(ctx, company.ID, employee, token); !errors.Is(err, errCompanyHidden) {
+		t.Fatalf("invite replay: %v", err)
+	}
+	if _, err := repo.employees(ctx, company.ID, employee, 0); !errors.Is(err, errCompanyForbidden) {
+		t.Fatalf("employee list access: %v", err)
+	}
+	if err := repo.changeEmployee(ctx, company.ID, founder, employee, "company_accountant"); err != nil {
+		t.Fatal(err)
+	}
+	members, err := repo.employees(ctx, company.ID, founder, 0)
+	if err != nil || len(members) != 2 || members[1].Role != "company_accountant" {
+		t.Fatalf("employee role: %v, %v", members, err)
+	}
+	if err := repo.changeEmployee(ctx, company.ID, founder, employee, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.employees(ctx, company.ID, employee, 0); !errors.Is(err, errCompanyHidden) {
+		t.Fatalf("disabled member access: %v", err)
+	}
+
 }

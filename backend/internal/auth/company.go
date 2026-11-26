@@ -32,7 +32,7 @@ type companyLookup func(context.Context, int64, int64) (Company, error)
 
 func companyRoutes(sessions authSessions, lookup companyLookup) http.Handler {
 	router := chi.NewRouter()
-	router.With(requireCompanyRole(sessions, lookup, "company_admin", "company_user")).Get("/{companyID}", func(w http.ResponseWriter, r *http.Request) {
+	router.With(requireCompanyRole(sessions, lookup, "company_admin", "company_user", "company_accountant")).Get("/{companyID}", func(w http.ResponseWriter, r *http.Request) {
 		company, _ := r.Context().Value(companyContextKey{}).(Company)
 		respond(w, http.StatusOK, company)
 	})

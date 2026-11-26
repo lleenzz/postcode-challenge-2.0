@@ -32,22 +32,22 @@ async function openRegistration(page, base) {
 
 async function signup(target, base, email) {
   const password = 'fixture-cabinet-password'
-  await openRegistration(target, base)
-  await target.getByLabel('E-mail', { exact: true }).fill(email)
-  await target.getByLabel('Пароль', { exact: true }).fill(password)
-  await target.getByLabel('Подтвердите пароль', { exact: true }).fill(password)
-  await target.getByText('Я даю согласие на обработку моего email для создания аккаунта и входа в Почта Премиум.', { exact: true }).click()
-  const registration = target.waitForResponse(response => response.url().endsWith('/api/auth/register'))
-  await target.getByRole('button', { name: 'Создать аккаунт' }).click()
-  expect((await registration).status()).toBe(201)
-  await expect(target).toHaveURL(/\/auth\/login/)
-  await target.getByLabel('E-mail', { exact: true }).fill(email)
-  await target.getByLabel('Пароль', { exact: true }).fill(password)
-  const [login] = await Promise.all([
-    target.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/auth/login', { timeout: 5000 }),
-    target.getByRole('button', { name: 'Войти', exact: true }).click(),
-  ])
+  // These scenarios test business and family features after authentication.
+  // The main cabinet scenario covers registration and login through the UI.
+  const csrf = await target.request.get(new URL('/api/auth/csrf', base).href)
+  expect(csrf.status(), 'HTTP-статус получения CSRF').toBe(200)
+  const { token, consentVersion } = await csrf.json()
+  const headers = { 'X-CSRF-Token': token }
+  const credentials = { email, password }
+  const registration = await target.request.post(new URL('/api/auth/register', base).href, {
+    headers, data: { ...credentials, personalDataConsent: true, consentVersion },
+  })
+  expect(registration.status(), 'HTTP-статус создания тестового аккаунта').toBe(201)
+  const login = await target.request.post(new URL('/api/auth/login', base).href, {
+    headers, data: credentials,
+  })
   expect(login.status(), 'HTTP-статус входа тестового аккаунта').toBe(204)
+  await target.goto(new URL('/profile', base).href)
   await expect(target).toHaveURL(/\/profile(?:\/|$)/)
 }
 

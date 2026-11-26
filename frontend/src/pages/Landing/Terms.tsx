@@ -6,7 +6,7 @@ import './Landing.scss'
 export default function Terms() {
   const { hash } = useLocation()
   useEffect(() => {
-    if (hash === '#privacy') document.getElementById('privacy')?.scrollIntoView()
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView()
   }, [hash])
   return <>
     <Header />

@@ -20,6 +20,7 @@ import (
 
 	"postcode-challenge/backend/internal/auth"
 	"postcode-challenge/backend/internal/calc"
+	"postcode-challenge/backend/internal/consultation"
 	"postcode-challenge/backend/internal/corp"
 	"postcode-challenge/backend/internal/demand"
 	"postcode-challenge/backend/internal/health"
@@ -97,9 +98,12 @@ func run(ctx context.Context, log zerolog.Logger, args []string) error {
 		subscription.Routes(r, domain)
 		demand.Routes(r, pool)
 		routesErr = calc.Routes(r, pool)
+		if routesErr == nil {
+			routesErr = consultation.Routes(r, pool)
+		}
 	})
 	if routesErr != nil {
-		return fmt.Errorf("load calculator catalog: %w", routesErr)
+		return fmt.Errorf("initialize API routes: %w", routesErr)
 	}
 	router.Mount("/", health.Router(pool.Ping))
 	jobsCtx, stopJobs := context.WithCancel(ctx)

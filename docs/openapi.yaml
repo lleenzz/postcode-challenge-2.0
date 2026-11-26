@@ -3,6 +3,53 @@ info:
   title: Почта Премиум API
   version: 0.1.0
 paths:
+  /api/consultation:
+    post:
+      operationId: consult
+      summary: Ответ консультанта по демонстрационным условиям
+      description: Для контекстов personal и business требуется действующая сессия. Ответ на этом этапе строится по базе знаний; данные аккаунта не запрашиваются.
+      security:
+        - {}
+        - SessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [question, context]
+              properties:
+                question: {type: string, minLength: 1, maxLength: 1000}
+                context: {type: string, enum: [public, personal, business]}
+      responses:
+        '200':
+          description: Ответ, уточнение или сообщение о нехватке данных
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [kind, text, sources]
+                properties:
+                  kind: {type: string, enum: [answer, clarification, insufficient_data]}
+                  text: {type: string}
+                  sources:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, version, title, url]
+                      properties:
+                        id: {type: string}
+                        version: {type: string}
+                        title: {type: string}
+                        url: {type: string}
+        '400': {description: Некорректный запрос}
+        '401': {description: Требуется действующая сессия}
+        '403': {description: Недоступная роль или ошибка проверки CSRF}
+        '415': {description: Требуется application/json}
+        '429': {description: Превышен лимит запросов}
   /healthz:
     get:
       operationId: liveness

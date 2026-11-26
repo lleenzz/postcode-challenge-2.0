@@ -75,7 +75,7 @@ export interface Family { owner_id: number; members: number[]; active: boolean; 
 export const loadExtras = (signal: AbortSignal) => request<Extras>('/subscription/extras', { signal })
 export const saveExtras = (codes: string[]) => mutate<Extras>('/subscription/extras/selection', { codes })
 export const redeemExtra = (code: string, key: string, deliveryAvailable = false) =>
-  mutate<{ saved_minor: number }>('/subscription/extras/redeem', { code, delivery_available: deliveryAvailable }, key)
+  mutate<{ saved_minor: number; operation_id: number }>('/subscription/extras/redeem', { code, delivery_available: deliveryAvailable }, key)
 export const loadMeeting = (signal: AbortSignal) => request<Meeting>('/subscription/meeting', { signal })
 export const recordDemoReceipt = (reference: string) => mutate<Meeting>('/subscription/meeting/receipts', { reference })
 export const loadFamily = (signal: AbortSignal) => request<Family>('/subscription/family', { signal })

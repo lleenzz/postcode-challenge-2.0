@@ -1,0 +1,456 @@
+package consultation
+
+import (
+	"context"
+	"fmt"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"postcode-challenge/backend/internal/auth"
+	"postcode-challenge/backend/internal/calc"
+	"postcode-challenge/backend/internal/corp"
+	"postcode-challenge/backend/internal/subscription"
+)
+
+type scenarios struct {
+	pool     *pgxpool.Pool
+	personal *subscription.Service
+}
+
+var serviceCode = map[string]string{
+	"shipping": "shipping_discount", "packaging": "packaging_discount", "courier": "courier_discount",
+	"redirect": "free_redirect", "press": "press_discount", "fulfillment": "po_box_or_fulfillment",
+}
+
+var (
+	quantityPattern  = regexp.MustCompile(`(?i)(?:^|[\s,;])([0-9]{1,6}|один|одна|одно|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять)\s*(посыл[а-яё]*|отправлен[а-яё]*|упаков[а-яё]*|конверт[а-яё]*|(?:вызов[а-яё]*\s+)?кур[ьъ]ер[а-яё]*|переадрес[а-яё]*|возврат[а-яё]*|фулфилмент[а-яё]*|газет[а-яё]*|журнал[а-яё]*|сотрудник[а-яё]*)`)
+	operationPattern = regexp.MustCompile(`(?i)(?:операци[а-яё]*|заказ[а-яё]*|чек[а-яё]*|сч[её]т[а-яё]*)\s*(?:номер\s*|[№#]\s*)?([0-9]{1,19})(?:[^0-9]|$)`)
+	monthPattern     = regexp.MustCompile(`\b[2-9][0-9]{3}-(?:0[1-9]|1[0-2])\b`)
+)
+
+func has(text string, words ...string) bool {
+	for _, word := range words {
+		if strings.Contains(text, word) {
+			return true
+		}
+	}
+	return false
+}
+
+func quantities(text string) (map[string]int, int, bool) {
+	result := map[string]int{}
+	seats := 0
+	for _, item := range quantityPattern.FindAllStringSubmatch(text, -1) {
+		n, err := strconv.Atoi(item[1])
+		if err != nil {
+			n = map[string]int{"один": 1, "одна": 1, "одно": 1, "два": 2, "две": 2, "три": 3, "четыре": 4, "пять": 5, "шесть": 6, "семь": 7, "восемь": 8, "девять": 9, "десять": 10}[item[1]]
+		}
+		if n > calc.MaxQuantity {
+			return nil, 0, false
+		}
+		code := ""
+		switch service := strings.ToLower(item[2]); {
+		case has(service, "посыл", "отправлен"):
+			code = "shipping_discount"
+		case has(service, "упаков", "конверт"):
+			code = "packaging_discount"
+		case has(service, "курьер", "куръер"):
+			code = "courier_discount"
+		case has(service, "переадрес", "возврат"):
+			code = "free_redirect"
+		case has(service, "газет", "журнал"):
+			code = "press_discount"
+		case has(service, "фулфилмент"):
+			code = "po_box_or_fulfillment"
+		case has(service, "сотрудник"):
+			seats += n
+			if seats > calc.MaxQuantity {
+				return nil, 0, false
+			}
+			continue
+		}
+		result[code] += n
+		if result[code] > calc.MaxQuantity {
+			return nil, 0, false
+		}
+	}
+	return result, seats, true
+}
+
+func requestedMonth(text string, now time.Time) (string, bool) {
+	if value := monthPattern.FindString(text); value != "" {
+		return value, true
+	}
+	now = now.In(time.FixedZone("MSK", 3*3600))
+	switch {
+	case has(text, "прошл", "предыдущ") && has(text, "месяц"):
+		return now.AddDate(0, 0, 1-now.Day()).AddDate(0, -1, 0).Format("2006-01"), true
+	case has(text, "этот месяц", "текущ"):
+		return now.Format("2006-01"), true
+	default:
+		return now.Format("2006-01"), false
+	}
+}
+
+func replyTo(kind, body, topic, version, title, url string) answer {
+	result := answer{Kind: kind, Text: body, Topic: topic, Sources: []source{}}
+	if url != "" {
+		result.Sources = append(result.Sources, source{topic, version, title, url})
+	}
+	return result
+}
+
+func rub(value int64) string {
+	sign := ""
+	if value < 0 {
+		sign = "−"
+		value = -value
+	}
+	return fmt.Sprintf("%s%d,%02d ₽", sign, value/100, value%100)
+}
+
+func date(value *time.Time) string {
+	if value == nil {
+		return ""
+	}
+	return value.In(time.FixedZone("MSK", 3*3600)).Format("02.01.2006")
+}
+
+func (s scenarios) respond(ctx context.Context, rules []rule, provider classifyIntent, input request) (answer, error) {
+	q := strings.ToLower(input.Question)
+	var operation int64
+	if match := operationPattern.FindStringSubmatch(q); len(match) != 0 {
+		if value, err := strconv.ParseInt(match[1], 10, 64); err == nil {
+			operation = value
+		}
+	}
+	if input.Context == "business" {
+		return s.business(ctx, q, input, operation, provider)
+	}
+	month, hasPeriod := requestedMonth(q, time.Now())
+	personalTopic := hasPeriod || has(q, "мой", "моя", "мои", "у меня", "балл", "лимит", "льгот", "бонус", "семь", "статус", "остат", "операци", "кэшб", "начисл", "сгор")
+	publicTopic := has(q, "отмен", "отмин", "отключ", "выгод", "калькулят", "сравни")
+	if input.Context == "personal" && (operation > 0 || personalTopic && !publicTopic) {
+		if hasPeriod && operation == 0 {
+			return s.personalPeriod(ctx, month, has(q, "балл", "кэшб") || input.Previous == "points")
+		}
+		return s.personalReply(ctx, q, operation)
+	}
+	audience, plan := "b2c", ""
+	if has(q, "бизнес", "корпоратив", "фулфилмент") {
+		audience, plan = "b2b", "business"
+	}
+	for _, token := range strings.FieldsFunc(q, func(r rune) bool { return !unicode.IsLetter(r) }) {
+		switch token {
+		case "стандарт":
+			plan = "standard"
+		case "про":
+			if plan == "" && has(q, "тариф про", "подписка про", "стоит про", "цену про", "цена про") {
+				plan = "pro"
+			}
+		case "ультра":
+			plan = "ultra"
+		}
+	}
+	ruleDate := time.Now().UTC().Format("2006-01-02")
+	historicalTerms := input.Context == "public" && hasPeriod && month < ruleDate[:7] && has(q, "тариф", "стоил", "услови")
+	if historicalTerms {
+		ruleDate = month + "-01"
+	}
+	rules = applicableRules(rules, audience, plan, ruleDate)
+	if historicalTerms && len(rules) == 0 {
+		return replyTo("insufficient_data", "В базе знаний нет правил за "+month+".", "", "", "", ""), nil
+	}
+	if input.Context == "public" && operation == 0 && !has(q, "мои ", "моя ", "мой ", "у меня", "балл", "остаток") {
+		volumes, seats, valid := quantities(q)
+		if !valid {
+			return replyTo("clarification", "Укажите до 10 000 единиц каждой услуги за месяц.", "calculator", "", "", ""), nil
+		}
+		if input.Previous == "calculator" && input.PreviousService != "" {
+			if n, err := strconv.Atoi(strings.Trim(q, " ?!.,")); err == nil {
+				if n < 0 || n > calc.MaxQuantity {
+					return replyTo("clarification", "Укажите до 10 000 единиц услуги за месяц.", "calculator", "", "", ""), nil
+				}
+				volumes[serviceCode[input.PreviousService]] = n
+			}
+		}
+		if len(volumes) > 0 || seats > 0 {
+			if seats > 0 || has(q, "бизнес", "компани") || volumes["po_box_or_fulfillment"] > 0 {
+				audience = "b2b"
+			}
+			if audience == "b2b" && (volumes["free_redirect"] > 0 || volumes["press_discount"] > 0) {
+				return replyTo("clarification", "Сравниваем личные или корпоративный тариф? Укажите услуги для выбранной аудитории.", "calculator", "", "", ""), nil
+			}
+			quote, err := calc.ConsultationQuote(ctx, s.pool, audience, volumes, seats)
+			if err != nil {
+				return answer{}, err
+			}
+			var lines []string
+			for _, plan := range quote.Plans {
+				lines = append(lines, fmt.Sprintf("%s — подписка %s, итог после оплаты %s.", plan.Name, rub(plan.Price), rub(plan.Net)))
+			}
+			body := "Сравнение за месяц. Цены и лимиты — демодопущения.\n" + strings.Join(lines, "\n") + "\n" + quote.Explanation
+			return replyTo("answer", body, "calculator", "demo-v1", "Калькулятор выгоды", "/calculator"), nil
+		}
+	}
+	result := consult(ctx, rules, provider, input)
+	if input.Context == "personal" {
+		switch result.Topic {
+		case "points":
+			return s.personalReply(ctx, "баллы", 0)
+		case "benefits":
+			return s.personalReply(ctx, "льготы", 0)
+		}
+	}
+	if len(result.Sources) > 0 && result.Sources[0].ID == "calculator" {
+		result.Kind = "clarification"
+		if result.Service == "" {
+			for _, item := range []struct{ service, keyword string }{
+				{"shipping", "посыл"}, {"shipping", "отправлен"}, {"packaging", "упаков"}, {"courier", "курьер"},
+				{"redirect", "переадрес"}, {"press", "газет"}, {"fulfillment", "фулфилмент"},
+			} {
+				if has(q, item.keyword) {
+					result.Service = item.service
+					break
+				}
+			}
+		}
+		service := map[string]string{"shipping": "отправлений", "packaging": "упаковок", "courier": "вызовов курьера", "redirect": "переадресаций", "press": "подписок на прессу", "fulfillment": "услуг фулфилмента"}[result.Service]
+		result.Topic = "calculator"
+		if service != "" {
+			result.Text = "Сколько " + service + " у вас за месяц?"
+		} else {
+			result.Text = "Какой объём услуг за месяц рассчитать? Например, «5 посылок и 2 вызова курьера»."
+		}
+	}
+	if !historicalTerms && len(result.Sources) > 0 && result.Sources[0].ID == "offer" && has(q, "цен", "стоит", "стоимост", "сколько") {
+		quote, err := calc.ConsultationQuote(ctx, s.pool, audience, nil, 0)
+		if err != nil {
+			return answer{}, err
+		}
+		for _, tariff := range quote.Plans {
+			if plan == "" || tariff.Code == plan {
+				result.Text += "\n" + tariff.Name + " — " + rub(tariff.Price) + " в месяц."
+			}
+		}
+	}
+	return result, nil
+}
+
+var decisions = map[string]string{
+	"bonus_applied":           "Применена льгота по тарифу.",
+	"bonus_cap":               "Применена льгота по тарифу. После этой операции денежный лимит исчерпан.",
+	"bonus_zero":              "По результату расчёта скидка составила 0 ₽.",
+	"extra_applied":           "Применена выбранная льгота в пределах доступного лимита.",
+	"meeting_applied":         "Применено предложение «Почта.Встреча».",
+	"points_no_rate":          "Для этого заказа не действовала ставка начисления баллов.",
+	"points_earned":           "Баллы начислены на оплаченную сумму в пределах лимита.",
+	"points_cap":              "Доступный лимит начисления баллов исчерпан.",
+	"points_spent_and_earned": "Часть заказа оплачена баллами. Начисление рассчитано на оплаченную деньгами сумму.",
+	"company_extra":           "Применена выбранная дополнительная льгота компании.",
+	"company_discount":        "Применена скидка по корпоративному тарифу.",
+	"company_both":            "Применены корпоративная скидка и выбранная дополнительная льгота.",
+	"company_no_rule":         "У корпоративного тарифа нет базовой скидки для этой услуги.",
+	"company_cap":             "Денежный лимит корпоративной скидки исчерпан.",
+	"points_rounded":          "После округления начисление на оплаченную сумму равно нулю.",
+	"company_no_discount":     "По результату расчёта корпоративная скидка составила 0 ₽.",
+}
+
+func decision(code, version string) string {
+	if message := decisions[code]; message != "" && version == "demo-v1" {
+		return message
+	}
+	return "Точная причина неизвестна: в истории нет применимой версии правила."
+}
+
+func (s scenarios) personalReply(ctx context.Context, q string, operation int64) (answer, error) {
+	user := auth.CustomerID(ctx)
+	if operation > 0 {
+		points := has(q, "балл", "кэшб", "заказ")
+		kind := "usage"
+		if points {
+			kind = "points"
+		} else if has(q, "семейн", "дополнительн", "встреча") {
+			kind = "extra"
+		}
+		item, found, err := s.personal.ConsultationOperation(ctx, user, operation, kind)
+		if err != nil {
+			return answer{}, err
+		}
+		url, title := "/profile/history", "История использования"
+		if points {
+			url, title = "/profile/cashback", "Баллы и история заказов"
+		} else if kind == "extra" {
+			url, title = "/profile/benefits", "Дополнительные льготы"
+		}
+		if !found {
+			return replyTo("insufficient_data", "Операция недоступна. Проверьте номер и тип операции в кабинете.", "operation", "", title, url), nil
+		}
+		body := fmt.Sprintf("Операция №%d. %s", operation, decision(item.Decision, item.Version))
+		if points {
+			body += fmt.Sprintf(" Начислено %s, списано %s в эквиваленте баллов.", rub(item.Earned), rub(item.Spent))
+			if item.Refunded != nil {
+				body += " Заказ возвращён " + date(item.Refunded) + "."
+			} else if item.Expiry != nil && item.Earned > 0 {
+				body += " Срок начисления до " + date(item.Expiry) + "."
+			}
+		} else {
+			body += " Экономия " + rub(item.Saved) + "."
+		}
+		result := replyTo("answer", body, "operation", item.Version, title, url)
+		result.Operation = operation
+		if item.Version == "demo-v1" {
+			rulesURL := "/terms#benefit-rules"
+			if points {
+				rulesURL = "/terms#points-rules"
+			}
+			result.Sources = append(result.Sources, source{"decision", item.Version, "Правила операции", rulesURL})
+		}
+		return result, nil
+	}
+	facts, err := s.personal.Consultation(ctx, user)
+	if err != nil {
+		return answer{}, err
+	}
+	if has(q, "балл", "кэшб", "сгор") {
+		body := "Доступно баллов на " + rub(facts.Points) + "."
+		if facts.PointsExpiry != nil {
+			body += " Ближайшее сгорание " + date(facts.PointsExpiry) + "."
+		}
+		body += " Баллы начисляются на оплаченную деньгами часть заказа в пределах лимита тарифа. В демооплате ими можно покрыть до 30% суммы."
+		return replyTo("answer", body, "points", "demo-v1", "Баллы и история заказов", "/profile/cashback"), nil
+	}
+	plan := map[string]string{"standard": "Стандарт", "pro": "Про", "ultra": "Ультра"}[facts.Plan]
+	status := map[string]string{"trial": "пробный период", "active": "активен", "paused": "на паузе", "cancelled": "продление отключено", "expired": "истёк", "pending": "ожидает оплаты"}[facts.Status]
+	body := "У вас нет собственной подписки."
+	if plan != "" {
+		body = fmt.Sprintf("Тариф «%s», статус: %s.", plan, status)
+		if facts.End != nil {
+			body += " Конец периода " + date(facts.End) + "."
+		}
+	}
+	if facts.Shared {
+		body += " Общий остаток выбранных семейных льгот: " + rub(facts.SharedRemaining) + "."
+	}
+	for _, benefit := range facts.Benefits {
+		if !benefit.Available {
+			continue
+		}
+		body += "\n" + benefit.Name
+		if benefit.Remaining != nil {
+			body += fmt.Sprintf(" · осталось %d", *benefit.Remaining)
+		}
+		if benefit.RemainingCap != nil {
+			body += " · доступно " + rub(*benefit.RemainingCap)
+		}
+	}
+	return replyTo("answer", body, "benefits", "demo-v1", "Льготы и лимиты", "/profile/benefits"), nil
+}
+
+func (s scenarios) personalPeriod(ctx context.Context, month string, points bool) (answer, error) {
+	start, err := time.ParseInLocation("2006-01", month, time.FixedZone("MSK", 3*3600))
+	if err != nil {
+		return answer{}, err
+	}
+	facts, err := s.personal.ConsultationPeriod(ctx, auth.CustomerID(ctx), start, start.AddDate(0, 1, 0), points)
+	if err != nil {
+		return answer{}, err
+	}
+	if points {
+		body := fmt.Sprintf("За %s по своим невозвращённым операциям: начислено %s, списано %s в эквиваленте баллов.", month, rub(facts.Earned), rub(facts.Spent))
+		return replyTo("answer", body, "points", "demo-v1", "Баллы и история заказов", "/profile/cashback"), nil
+	}
+	body := fmt.Sprintf("За %s: ваших операций %d, экономия %s.", month, facts.Operations, rub(facts.Saved))
+	return replyTo("answer", body, "benefits", "demo-v1", "История использования", "/profile/history"), nil
+}
+
+func (s scenarios) business(ctx context.Context, q string, input request, operation int64, provider classifyIntent) (answer, error) {
+	if input.Company == 0 {
+		return replyTo("clarification", "Какую компанию проверить? Выберите её в корпоративном кабинете.", "", "", "", ""), nil
+	}
+	month, followUp := requestedMonth(q, time.Now())
+	var topic string
+	switch {
+	case has(q, "счёт", "счет", "инвойс"):
+		topic = "invoices"
+	case has(q, "лимит", "остат", "бюджет"):
+		topic = "limits"
+	case has(q, "отчёт", "отчет", "сводк"):
+		topic = "report"
+	case has(q, "операци", "потратил", "расход") || operation > 0:
+		topic = "operations"
+	case followUp && (input.Previous == "report" || input.Previous == "operations" || input.Previous == "invoices"):
+		topic = input.Previous
+	case followUp:
+		topic = "report"
+	default:
+		topic = "unknown"
+	}
+	if provider != nil && (topic == "unknown" || !followUp && has(q, "месяц")) {
+		text, _ := classifierText(q)
+		if text != "" {
+			model := provider(ctx, text)
+			if topic == "unknown" {
+				switch model.Intent {
+				case "report", "operations", "limits", "invoices":
+					topic = model.Intent
+				}
+			}
+			if !followUp && model.Period == "previous_month" {
+				month, _ = requestedMonth("прошлый месяц", time.Now())
+			}
+		}
+	}
+	result, err := corp.Consultation(ctx, s.pool, input.Company, auth.CustomerID(ctx), topic, month, operation)
+	if err != nil {
+		return answer{}, err
+	}
+	if !result.Allowed {
+		return replyTo("insufficient_data", "Эти данные недоступны для вашей роли в выбранной компании.", "", "", "", ""), nil
+	}
+	switch topic {
+	case "invoices":
+		if !result.Found {
+			return replyTo("insufficient_data", "Счёт не найден в выбранной компании.", topic, "", "Счета", "/business/invoices"), nil
+		}
+		state := map[string]string{"issued": "выставлен", "paid": "оплачен (имитация)"}[result.InvoiceStatus]
+		return replyTo("answer", fmt.Sprintf("Счёт №%d на %s, статус: %s.", result.InvoiceID, rub(result.Charged), state), topic, "demo-v1", "Счета", "/business/invoices"), nil
+	case "limits":
+		body := "Персональный лимит не задан."
+		if result.EmployeeRemaining != nil {
+			body = "Остаток персонального лимита: " + rub(*result.EmployeeRemaining) + "."
+		}
+		if result.CompanyRemaining != nil {
+			body += " Остаток общего лимита: " + rub(*result.CompanyRemaining) + "."
+		}
+		if result.Role == "company_user" {
+			return replyTo("answer", body, topic, "demo-v1", "Корпоративный кабинет", "/business"), nil
+		}
+		return replyTo("answer", body, topic, "demo-v1", "Лимиты", "/business/limits"), nil
+	case "report", "operations":
+		url, title := "/business/reports", "Отчёты"
+		if result.Role == "company_user" || topic == "operations" {
+			url, title = "/business", "Корпоративный кабинет"
+		}
+		if !result.Found {
+			return replyTo("insufficient_data", "Операция недоступна. Проверьте номер в выбранной компании.", topic, "", title, url), nil
+		}
+		if operation > 0 {
+			body := fmt.Sprintf("Операция №%d. Расход %s, экономия %s. %s", operation, rub(result.Charged), rub(result.Saved), decision(result.Decision, result.Version))
+			response := replyTo("answer", body, topic, result.Version, title, url)
+			response.Operation = operation
+			if result.Version == "demo-v1" {
+				response.Sources = append(response.Sources, source{"decision", result.Version, "Правила операции", "/terms#company-rules"})
+			}
+			return response, nil
+		}
+		body := fmt.Sprintf("За %s: операций %d, расходы %s, экономия %s.", month, result.Operations, rub(result.Charged), rub(result.Saved))
+		return replyTo("answer", body, topic, "demo-v1", title, url), nil
+	default:
+		return replyTo("clarification", "Что проверить по компании: операции, лимиты, счета или отчёт за месяц?", "", "", "", ""), nil
+	}
+}

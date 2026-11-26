@@ -127,7 +127,7 @@ export default function Cashback() {
           <ul>
             {data.history.map(order => (
               <li key={order.id}>
-                {data.catalog.find(item => item.code === order.service)?.name ?? order.service} · Начислено {money(order.earned_minor)} · Списано {money(order.spent_minor)}
+                Заказ №{order.id} · {data.catalog.find(item => item.code === order.service)?.name ?? order.service} · Начислено {money(order.earned_minor)} · Списано {money(order.spent_minor)}
                 {order.refunded_at
                   ? ' · Возвращён'
                   : <button className="ml-2" type="button" disabled={busy} onClick={() => refund.mutate(order.id)}>Оформить возврат</button>}

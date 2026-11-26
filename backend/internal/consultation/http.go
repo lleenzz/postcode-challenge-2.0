@@ -1,0 +1,214 @@
+package consultation
+
+import (
+	"context"
+	_ "embed"
+	"encoding/json"
+	"fmt"
+	"io"
+	"mime"
+	"net/http"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/rs/zerolog"
+	"postcode-challenge/backend/internal/auth"
+	"postcode-challenge/backend/internal/subscription"
+)
+
+//go:embed rules.json
+var knowledge []byte
+
+type source struct {
+	ID      string `json:"id"`
+	Version string `json:"version"`
+	Title   string `json:"title"`
+	URL     string `json:"url"`
+}
+
+type rule struct {
+	source
+	Keywords      []string `json:"keywords"`
+	Text          string   `json:"text"`
+	Audience      string   `json:"audience"`
+	Plan          string   `json:"plan"`
+	EffectiveFrom string   `json:"effective_from"`
+	EffectiveTo   string   `json:"effective_to"`
+}
+
+type answer struct {
+	Kind      string   `json:"kind"`
+	Text      string   `json:"text"`
+	Sources   []source `json:"sources"`
+	Topic     string   `json:"topic,omitempty"`
+	Operation int64    `json:"operation_id,omitempty"`
+	Service   string   `json:"service,omitempty"`
+}
+
+func Routes(r chi.Router, pool *pgxpool.Pool, domain *subscription.Service, providerEnabled bool, log zerolog.Logger) error {
+	var rules []rule
+	if err := json.Unmarshal(knowledge, &rules); err != nil {
+		return fmt.Errorf("load consultation rules: %w", err)
+	}
+	var provider classifyIntent
+	if providerEnabled {
+		provider = newClassifier(log)
+	}
+	service := scenarios{pool: pool, personal: domain}
+	handler := endpoint(auth.RequireCustomer(pool), func(ctx context.Context, input request) (answer, error) {
+		return service.respond(ctx, rules, provider, input)
+	})
+	r.With(auth.LimitPublic(30, time.Minute), auth.ProtectMutation).Post("/consultation", handler)
+	return nil
+}
+
+type request struct {
+	Question        string `json:"question"`
+	Context         string `json:"context"`
+	Company         int64  `json:"company_id,omitempty"`
+	Previous        string `json:"previous_topic,omitempty"`
+	PreviousService string `json:"previous_service,omitempty"`
+}
+
+type requestKey struct{}
+
+func endpoint(requireCustomer func(http.Handler) http.Handler, resolve func(context.Context, request) (answer, error)) http.HandlerFunc {
+	send := func(w http.ResponseWriter, status int, value any) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_ = json.NewEncoder(w).Encode(value)
+	}
+	invalid := func(w http.ResponseWriter, status int, code, message string) {
+		send(w, status, map[string]any{"error": map[string]string{"code": code, "message": message}})
+	}
+	respond := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		input, _ := r.Context().Value(requestKey{}).(request)
+		result, err := resolve(r.Context(), input)
+		if err != nil {
+			invalid(w, 500, "internal_error", "Consultation data is unavailable")
+			return
+		}
+		send(w, 200, result)
+	})
+	privateHandler := requireCustomer(respond)
+	return func(w http.ResponseWriter, r *http.Request) {
+		var input request
+		media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		if media != "application/json" {
+			invalid(w, 415, "invalid_content_type", "Expected JSON request")
+			return
+		}
+		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
+		decoder.DisallowUnknownFields()
+		if decoder.Decode(&input) != nil || decoder.Decode(new(any)) != io.EOF {
+			invalid(w, 400, "invalid_request", "Invalid consultation request")
+			return
+		}
+		input.Question = strings.TrimSpace(input.Question)
+		if input.Question == "" || utf8.RuneCountInString(input.Question) > 1000 {
+			invalid(w, 400, "invalid_request", "Invalid question length")
+			return
+		}
+		if input.Company < 0 || input.Company != 0 && input.Context != "business" ||
+			!validTopic(input.Previous) ||
+			input.PreviousService != "" && (input.Previous != "calculator" || serviceCode[input.PreviousService] == "") {
+			invalid(w, 400, "invalid_request", "Invalid consultation context")
+			return
+		}
+		r = r.WithContext(context.WithValue(r.Context(), requestKey{}, input))
+		switch input.Context {
+		case "public":
+			respond.ServeHTTP(w, r)
+		case "personal", "business":
+			privateHandler.ServeHTTP(w, r)
+		default:
+			invalid(w, 400, "invalid_request", "Invalid consultation context")
+		}
+	}
+}
+
+func consult(ctx context.Context, rules []rule, provider classifyIntent, input request) answer {
+	text, withoutIDs := classifierText(input.Question)
+	if text == "" && withoutIDs != input.Question {
+		return answer{Kind: "clarification", Text: "Переформулируйте вопрос без персональных данных и номеров операций.", Sources: []source{}}
+	}
+	local := search(rules, withoutIDs+" "+text, input.Context)
+	if provider == nil || text == "" || local.Kind == "insufficient_data" {
+		return local
+	}
+	model := provider(ctx, text)
+	switch model.Intent {
+	case "account", "points", "benefits", "report", "operations", "invoices", "limits":
+		if input.Context == "personal" && (model.Intent == "points" || model.Intent == "benefits") {
+			return answer{Topic: model.Intent}
+		}
+		return accountAnswer(input.Context)
+	}
+	for _, candidate := range rules {
+		if candidate.ID == model.Intent {
+			return answer{Kind: "answer", Text: candidate.Text, Sources: []source{candidate.source}, Service: model.Service}
+		}
+	}
+	return local
+}
+
+func validTopic(topic string) bool {
+	switch topic {
+	case "", "report", "invoices", "operations", "points", "benefits", "calculator":
+		return true
+	default:
+		return false
+	}
+}
+
+func applicableRules(rules []rule, audience, plan, on string) []rule {
+	var matches []rule
+	for _, candidate := range rules {
+		if candidate.Audience != "" && candidate.Audience != audience || candidate.Plan != "" && candidate.Plan != plan ||
+			candidate.EffectiveFrom > on || candidate.EffectiveTo != "" && on >= candidate.EffectiveTo {
+			continue
+		}
+		matches = append(matches, candidate)
+	}
+	return matches
+}
+
+func accountAnswer(scope string) answer {
+	if scope == "public" {
+		return answer{Kind: "insufficient_data", Text: "Войдите в кабинет, чтобы перейти к данным аккаунта.", Sources: []source{
+			{"login", "demo-v1", "Войти", "/auth/login"},
+		}}
+	}
+	return answer{Kind: "insufficient_data", Text: "Уточните, какие сведения нужны, или откройте кабинет.", Sources: []source{
+		{"cabinet", "demo-v1", "Открыть кабинет", map[string]string{"personal": "/profile", "business": "/business"}[scope]},
+	}}
+}
+
+func search(rules []rule, question, scope string) answer {
+	query := strings.ToLower(question)
+	for _, keyword := range []string{"мой ", "моя ", "мои ", "моей ", "у меня", "операци", "остаток", "балл", "отчёт", "отчет", "счёт", "счет"} {
+		if strings.Contains(query, keyword) {
+			return accountAnswer(scope)
+		}
+	}
+	var best rule
+	bestScore := 0
+	for _, candidate := range rules {
+		score := 0
+		for _, keyword := range candidate.Keywords {
+			if strings.Contains(query, keyword) {
+				score++
+			}
+		}
+		if score > bestScore {
+			best, bestScore = candidate, score
+		}
+	}
+	if bestScore == 0 {
+		return answer{Kind: "clarification", Text: "Что вас интересует: условия тарифа, отмена подписки или расчёт выгоды?", Sources: []source{}}
+	}
+	return answer{Kind: "answer", Text: best.Text, Sources: []source{best.source}}
+}

@@ -13,6 +13,8 @@ docker build --platform linux/amd64 --tag "postpremium-backend:$sha" "$root/back
 docker build --platform linux/amd64 --tag "postpremium-frontend:$sha" "$root/frontend"
 docker build --platform linux/amd64 --tag "postpremium-caddy:$sha" "$root/deploy"
 
+docker build --platform linux/amd64 --tag "postpremium-ai:$sha" "$root/ai-service"
+
 mkdir "$stage/deploy"
 cp "$root/docker-compose.yml" "$stage/"
 cp "$root/deploy/Caddyfile" "$root/deploy/deploy.sh" "$stage/deploy/"
@@ -21,13 +23,16 @@ cat > "$stage/compose.release.yml" <<YAML
 services:
   migrate:
     image: postpremium-backend:$sha
-  backend:
-    image: postpremium-backend:$sha
   frontend:
     image: postpremium-frontend:$sha
   caddy:
     image: postpremium-caddy:$sha
 YAML
-docker image save "postpremium-backend:$sha" "postpremium-frontend:$sha" "postpremium-caddy:$sha" |
+sed -e '1d' \
+  -e "/^  backend:$/a\    image: postpremium-backend:$sha" \
+  -e "s|^    build: ./ai-service$|    image: postpremium-ai:$sha|" \
+  -e 's/CONSULTATION_AI_ENABLED: "1"/CONSULTATION_AI_ENABLED: ${CONSULTATION_AI_ENABLED:-0}/' \
+  "$root/docker-compose.ai.yml" >> "$stage/compose.release.yml"
+docker image save "postpremium-backend:$sha" "postpremium-frontend:$sha" "postpremium-caddy:$sha" "postpremium-ai:$sha" |
   gzip -1 > "$stage/images.tar.gz"
 tar -C "$stage" -cf "$output" commit docker-compose.yml compose.release.yml deploy images.tar.gz

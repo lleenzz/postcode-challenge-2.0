@@ -1,3 +1,4 @@
+import { selectConsultationCompany } from '../../../components/Consultation/company'
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getCsrf, loadSession } from '../../../api/auth'
@@ -128,13 +129,17 @@ export default function Limits() {
   const { data: session } = useQuery({
     queryKey: ['session'], queryFn: ({ signal }) => loadSession(signal), retry: false,
   })
-  const [company, setCompany] = useState('')
+  const [company, setCompanyID] = useState('')
   const [after, setAfter] = useState(0)
   const companies = useQuery({
     queryKey: ['business-companies', session?.id, after],
     enabled: !!session,
     queryFn: ({ signal }) => get<Company[]>(`${base}?after=${after}`, signal),
   })
+  function setCompany(value: string) {
+    setCompanyID(value)
+    if (session) selectConsultationCompany(session.id, companies.data?.find(item => String(item.id) === value))
+  }
   const nextCompany = companies.data?.[19]?.id
   const limits = useQuery({
     queryKey: ['business-limits', session?.id, company],

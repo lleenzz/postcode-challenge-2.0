@@ -163,13 +163,13 @@ func optionFor(state extraStatus, code string) extraOption {
 func (s *Service) redeemExtra(ctx context.Context, user int64, code, key string, deliveryAvailable bool) (Result, error) {
 	return s.run(ctx, user, func(ctx context.Context, tx pgx.Tx, now time.Time) (Result, error) {
 		var previous string
-		var saved int64
-		err := tx.QueryRow(ctx, "SELECT code,saved_minor FROM subscription_extra_usage WHERE user_id=$1 AND request_key=$2", user, key).Scan(&previous, &saved)
+		var saved, operationID int64
+		err := tx.QueryRow(ctx, "SELECT code,saved_minor,id FROM subscription_extra_usage WHERE user_id=$1 AND request_key=$2", user, key).Scan(&previous, &saved, &operationID)
 		if err == nil {
 			if previous != code || code == "meeting" && !deliveryAvailable {
 				return failure(409, "IDEMPOTENCY_KEY_REUSED", "Request differs from original"), nil
 			}
-			return reply(200, map[string]int64{"saved_minor": saved}), nil
+			return reply(200, map[string]int64{"saved_minor": saved, "operation_id": operationID}), nil
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return Result{}, err
@@ -199,9 +199,9 @@ func (s *Service) redeemExtra(ctx context.Context, user int64, code, key string,
 			}
 			saved = min(option.Discount, state.Remaining)
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO subscription_extra_usage(subscription_id,period_start,user_id,request_key,code,saved_minor,occurred_at)
-			VALUES($1,$2,$3,$4,$5,$6,$7)`, sub.ID, sub.Start, user, key, code, saved, now)
-		return reply(200, map[string]int64{"saved_minor": saved}), err
+		err = tx.QueryRow(ctx, `INSERT INTO subscription_extra_usage(subscription_id,period_start,user_id,request_key,code,saved_minor,occurred_at,decision_code,rules_version)
+			VALUES($1,$2,$3,$4,$5,$6,$7,CASE WHEN $5='meeting' THEN 'meeting_applied' ELSE 'extra_applied' END,'demo-v1') RETURNING id`, sub.ID, sub.Start, user, key, code, saved, now).Scan(&operationID)
+		return reply(200, map[string]int64{"saved_minor": saved, "operation_id": operationID}), err
 	})
 }
 

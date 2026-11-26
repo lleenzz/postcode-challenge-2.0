@@ -1,0 +1,25 @@
+services:
+  backend:
+    environment:
+      CONSULTATION_AI_ENABLED: "1"
+    networks: [database, web, consultation]
+
+  ai-service:
+    profiles: [ai]
+    build: ./ai-service
+    environment:
+      GIGACHAT_AUTH_KEY: ${GIGACHAT_AUTH_KEY:-}
+      GIGACHAT_SCOPE: ${GIGACHAT_SCOPE:-GIGACHAT_API_PERS}
+      GIGACHAT_CA_FILE: /etc/ssl/certs/gigachat.pem
+    volumes:
+      - ${GIGACHAT_CA_BUNDLE:-/etc/ssl/certs/ca-certificates.crt}:/etc/ssl/certs/gigachat.pem:ro
+    networks: [consultation, gigachat-egress]
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+
+networks:
+  consultation:
+    internal: true
+  gigachat-egress:

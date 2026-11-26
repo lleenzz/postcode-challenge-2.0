@@ -1,0 +1,63 @@
+const { expect, test } = require('@playwright/test')
+
+test('чат сохраняет ответ при сворачивании и переходе к источнику', async ({ page, isMobile }) => {
+  await page.goto(process.env.CABINET_TEST_URL ?? 'https://localhost:8443')
+  const launcher = page.getByRole('button', { name: 'Консультант' })
+  const dialog = page.getByRole('dialog', { name: 'Консультант' })
+  await expect(dialog).toHaveCount(0)
+  await launcher.click()
+  const question = dialog.getByLabel('Ваш вопрос')
+  await expect(question).toBeFocused()
+  if (isMobile) {
+    await expect(dialog).toHaveAttribute('aria-modal', 'true')
+    expect((await dialog.boundingBox()).width).toBe(page.viewportSize().width)
+    await dialog.getByRole('button', { name: 'Свернуть' }).focus()
+    await page.keyboard.press('Shift+Tab')
+    await expect(question).toBeFocused()
+  } else {
+    await dialog.getByRole('button', { name: 'Развернуть' }).click()
+    await expect(question).toBeFocused()
+  }
+  await question.fill('Как отменить подписку?')
+  await dialog.getByRole('button', { name: 'Отправить' }).click()
+  const source = dialog.getByRole('link', { name: 'Отказ и отмена' })
+  await expect(source).toBeVisible()
+  await source.click()
+  await expect(page).toHaveURL(/\/terms#cancellation$/)
+  await expect(source).toBeVisible()
+  await question.press('Escape')
+  await expect(launcher).toBeFocused()
+  await launcher.press('Enter')
+  await expect(source).toBeVisible()
+  await dialog.getByRole('button', { name: 'Свернуть' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(launcher).toBeFocused()
+})
+
+test('чат сравнивает тарифы по объёму услуг из уточнения', async ({ page }) => {
+  const base = process.env.CABINET_TEST_URL ?? 'https://localhost:8443'
+  await page.goto(new URL('/calculator', base).href)
+  await page.getByRole('button', { name: 'Консультант' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Консультант' })
+  const question = dialog.getByLabel('Ваш вопрос')
+  const ask = async text => {
+    await question.fill(text)
+    await dialog.getByRole('button', { name: 'Отправить' }).click()
+  }
+  await ask('Какую выгоду дают посылки?')
+  await expect(dialog.getByText('Сколько отправлений у вас за месяц?')).toBeVisible()
+  await ask('5')
+  const result = dialog.getByText(/Сравнение за месяц/)
+  await expect(result).toContainText(/демодопущения.*Стандарт.*29,00.*Про.*149,00.*Ультра.*399,00/s)
+  const token = (await (await page.request.get(new URL('/api/auth/csrf', base).href)).json()).token
+  const estimate = await page.request.post(new URL('/api/demand/calc', base).href, {
+    headers: { 'X-CSRF-Token': token }, data: { audience: 'b2c', quantities: { shipping_discount: 5 }, seats: 0 },
+  })
+  expect(estimate.ok()).toBeTruthy()
+  for (const tariff of (await estimate.json()).plans) {
+    const absolute = Math.abs(tariff.net_minor)
+    const formatted = `${tariff.net_minor < 0 ? '−' : ''}${Math.trunc(absolute / 100)},${String(absolute % 100).padStart(2, '0')} ₽`
+    await expect(result).toContainText(`${tariff.name} — подписка`)
+    await expect(result).toContainText(`итог после оплаты ${formatted}`)
+  }
+})

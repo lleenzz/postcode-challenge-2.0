@@ -51,6 +51,11 @@ jobs:
           go-version: '1.26.11'
           cache-dependency-path: backend/go.sum
       - run: make test
+      - name: Test GigaChat classifier
+        run: |
+          python3 -m venv "$RUNNER_TEMP/consultation-python"
+          "$RUNNER_TEMP/consultation-python/bin/pip" install -r ai-service/requirements.txt
+          "$RUNNER_TEMP/consultation-python/bin/python" -m unittest discover -s ai-service
       - name: Test migrations and seed against PostgreSQL
         working-directory: backend
         env:
@@ -108,8 +113,8 @@ jobs:
           tar -xf "$RUNNER_TEMP/release.tar" -C "$RUNNER_TEMP/smoke"
           cd "$RUNNER_TEMP/smoke"
           compose() { docker compose -f docker-compose.yml -f compose.release.yml "$@"; }
-          trap 'compose down --volumes' EXIT
-          compose up --no-build -d --wait --wait-timeout 120
+          trap 'compose --profile ai down --volumes' EXIT
+          CONSULTATION_AI_ENABLED=1 compose --profile ai up --no-build -d --wait --wait-timeout 120
           compose exec -T caddy cat /state/data/caddy/pki/authorities/local/root.crt > ca.crt
           for route in / /healthz /readyz; do
             curl --cacert ca.crt --fail --silent --show-error "https://localhost:8443$route" > /dev/null

@@ -3,6 +3,70 @@ info:
   title: Почта Премиум API
   version: 0.1.0
 paths:
+  /api/consultation:
+    post:
+      operationId: consult
+      summary: Ответ консультанта по тарифам, калькулятору или данным кабинета
+      description: >-
+        Для personal и business требуется действующая сессия. Данные операций и компаний проверяются
+        по текущему пользователю и роли. При включённом профиле AI GigaChat распознаёт сценарий
+        по словам из словаря. Ответ строится по локальной базе знаний и данным доменных сервисов.
+      security:
+        - {}
+        - SessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [question, context]
+              properties:
+                question: {type: string, minLength: 1, maxLength: 1000}
+                context: {type: string, enum: [public, personal, business]}
+                company_id:
+                  description: Выбранная компания, только для business.
+                  type: integer
+                  format: int64
+                  minimum: 1
+                previous_topic: {type: string, enum: [report, invoices, operations, points, benefits, calculator]}
+                previous_service:
+                  description: Услуга из уточняющего вопроса калькулятора, если previous_topic равен calculator.
+                  type: string
+                  enum: [shipping, packaging, courier, redirect, press, fulfillment]
+      responses:
+        '200':
+          description: Ответ, уточнение или сообщение о нехватке данных
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [kind, text, sources]
+                properties:
+                  kind: {type: string, enum: [answer, clarification, insufficient_data]}
+                  text: {type: string}
+                  topic: {type: string}
+                  service: {type: string, enum: [shipping, packaging, courier, redirect, press, fulfillment]}
+                  operation_id: {type: integer, format: int64, minimum: 1}
+                  sources:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, version, title, url]
+                      properties:
+                        id: {type: string}
+                        version: {type: string}
+                        title: {type: string}
+                        url: {type: string}
+        '400': {description: Некорректный запрос}
+        '401': {description: Требуется действующая сессия}
+        '403': {description: Недоступная роль или ошибка проверки CSRF}
+        '415': {description: Требуется application/json}
+        '429': {description: Превышен лимит запросов}
+        '500': {description: Данные консультанта недоступны}
   /healthz:
     get:
       operationId: liveness
@@ -1755,6 +1819,7 @@ paths:
                 required: [saved_minor]
                 properties:
                   saved_minor: {type: integer, format: int64, minimum: 1}
+                  operation_id: {type: integer, format: int64, minimum: 1}
         '409': {description: Offer unavailable, budget exhausted or conflicting retry}
   /api/subscription/meeting:
     get:

@@ -1,3 +1,4 @@
+import { selectConsultationCompany } from '../../components/Consultation/company'
 import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getCsrf, loadSession } from '../../api/auth'
@@ -39,13 +40,17 @@ export function CompanyFinance({ title, admin = false, children }: {
   children: (path: string, user: number) => ReactNode
 }) {
   const { data: session } = useQuery({ queryKey: ['session'], queryFn: ({ signal }) => loadSession(signal), retry: false })
-  const [company, setCompany] = useState('')
+  const [company, setCompanyID] = useState('')
   const [after, setAfter] = useState(0)
   const companies = useQuery({
     queryKey: ['business-companies', session?.id, after],
     enabled: !!session,
     queryFn: ({ signal }) => get<Company[]>(`${base}?after=${after}`, signal),
   })
+  function setCompany(value: string) {
+    setCompanyID(value)
+    if (session) selectConsultationCompany(session.id, companies.data?.find(item => String(item.id) === value))
+  }
   const next = companies.data?.[19]?.id
   const visible = companies.data?.filter(item => item.role === 'company_admin' || !admin && item.role === 'company_accountant')
   return <section className="space-y-4">

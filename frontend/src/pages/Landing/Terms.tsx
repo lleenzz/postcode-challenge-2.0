@@ -6,7 +6,7 @@ import './Landing.scss'
 export default function Terms() {
   const { hash } = useLocation()
   useEffect(() => {
-    if (hash === '#privacy') document.getElementById('privacy')?.scrollIntoView()
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView()
   }, [hash])
   return <>
     <Header />
@@ -23,6 +23,18 @@ export default function Terms() {
         <p>Откройте «Личный кабинет» → «Подписка» → «Отменить» и подтвердите действие. Продление отключится, доступ сохранится до конца текущего периода. При предзаписи отказываться от подписки не требуется.</p>
         <p>Право на отказ от услуги предусмотрено статьёй 32 Закона РФ № 2300-1.</p>
         <a href="https://pravo.gov.ru/proxy/ips/?docbody=&amp;nd=102014512">Закон «О защите прав потребителей»</a>
+      </section>
+      <section aria-labelledby="benefit-rules">
+        <h2 id="benefit-rules">Правила использования льгот</h2>
+        <p>Льготы действуют в пределах периода подписки. Денежный и количественный остаток показываются в кабинете. У семейного доступа общий остаток выбранных льгот, а история каждой операции доступна её участнику.</p>
+      </section>
+      <section aria-labelledby="points-rules">
+        <h2 id="points-rules">Правила начисления и списания баллов</h2>
+        <p>Баллы начисляются на сумму, оплаченную деньгами, в пределах доступного лимита. При демооплате баллами можно покрыть до 30% стоимости. Даты начисления, возврата и сгорания показаны в истории заказов.</p>
+      </section>
+      <section aria-labelledby="company-rules">
+        <h2 id="company-rules">Правила корпоративного тарифа</h2>
+        <p>Расход по операции учитывается в лимитах компании. Скидка определяется условиями тарифа, остатком денежного лимита и выбранной дополнительной льготой. Сводка за месяц показывает проведённые операции, расходы и экономию.</p>
       </section>
       <section id="privacy" aria-labelledby="privacy-title">
         <h2 id="privacy-title">Политика обработки данных</h2>

@@ -396,6 +396,42 @@ paths:
           description: Access denied
         '404':
           description: Company or resource unavailable
+  /api/business/companies/{companyID}/limits:
+    parameters:
+      - name: companyID
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+    get:
+      summary: Get company, department and employee monthly limits as an administrator
+      responses:
+        '200':
+          description: Current limits and revision, zero before first save
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompanyLimits'
+        '404':
+          description: Company unavailable for this account
+    put:
+      summary: Replace company limits using the current revision
+      parameters:
+        - $ref: '#/components/parameters/MutationCSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompanyLimits'
+      responses:
+        '204':
+          description: Limits saved
+        '400':
+          description: Invalid limits
+        '404':
+          description: Company or employee unavailable
+        '409':
+          description: Outdated revision
   /api/companies/{companyID}:
     get:
       operationId: companyForMember
@@ -1590,6 +1626,31 @@ components:
       description: Значение из /api/auth/csrf, запрос также должен передать CSRF-cookie
       schema: { type: string }
   schemas:
+    CompanyLimits:
+      type: object
+      required: [monthly_minor, version, departments, employees]
+      properties:
+        monthly_minor: {type: integer, format: int64, minimum: 0, maximum: 100000000}
+        version: {type: integer, format: int64, minimum: 0}
+        departments:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            required: [name, monthly_minor]
+            properties:
+              name: {type: string, maxLength: 80}
+              monthly_minor: {type: integer, format: int64, minimum: 0}
+        employees:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            required: [user_id, department, monthly_minor]
+            properties:
+              user_id: {type: integer, format: int64, minimum: 1}
+              department: {type: string, description: Empty for unassigned}
+              monthly_minor: {type: integer, format: int64, minimum: 0}
     BusinessCompany:
       type: object
       required: [id, name, inn, kpp, role]

@@ -130,6 +130,32 @@ func TestCompanyRegistrationPostgres(t *testing.T) {
 	if err != nil || len(members) != 2 || members[1].Role != "company_accountant" {
 		t.Fatalf("employee role: %v, %v", members, err)
 	}
+	configured := companyLimits{
+		Monthly:     20000,
+		Departments: []departmentLimit{{Name: "Пункт приёма", Monthly: 12000}},
+		Employees:   []employeeLimit{{User: employee, Department: "Пункт приёма", Monthly: 8000}},
+	}
+	if err := repo.saveLimits(ctx, company.ID, founder, configured); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.saveLimits(ctx, company.ID, founder, configured); !errors.Is(err, errLimitsConflict) {
+		t.Fatalf("stale revision: %v", err)
+	}
+	got, err := repo.readLimits(ctx, company.ID, founder)
+	if err != nil || got.Version != 1 || len(got.Employees) != 1 || got.Employees[0].User != employee {
+		t.Fatalf("limits: %+v, %v", got, err)
+	}
+	if _, err := repo.readLimits(ctx, company.ID, outsider); !errors.Is(err, errCompanyHidden) {
+		t.Fatalf("foreign limits: %v", err)
+	}
+	got.Employees[0].User = outsider
+	if err := repo.saveLimits(ctx, company.ID, founder, got); !errors.Is(err, errCompanyHidden) {
+		t.Fatalf("foreign employee limit: %v", err)
+	}
+	got, err = repo.readLimits(ctx, company.ID, founder)
+	if err != nil || got.Version != 1 || len(got.Employees) != 1 || got.Employees[0].User != employee {
+		t.Fatalf("failed update must roll back: %+v, %v", got, err)
+	}
 	if err := repo.changeEmployee(ctx, company.ID, founder, employee, ""); err != nil {
 		t.Fatal(err)
 	}

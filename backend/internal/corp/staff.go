@@ -131,12 +131,19 @@ func (repo repository) changeEmployee(ctx context.Context, company, actor, emplo
 		if tag.RowsAffected() == 0 {
 			return errCompanyHidden
 		}
-		return nil
+		if role == "" {
+			_, err = tx.Exec(ctx, "UPDATE company_limit_pools SET version=version+1 WHERE company_id=$1", company)
+		}
+		return err
 	})
 }
 
 func decodeStaff(w http.ResponseWriter, r *http.Request, value any) bool {
-	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+	return decodeCorporateBody(w, r, value, 4096)
+}
+
+func decodeCorporateBody(w http.ResponseWriter, r *http.Request, value any, limit int64) bool {
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	d.DisallowUnknownFields()
 	return d.Decode(value) == nil && d.Decode(new(any)) == io.EOF
 }
@@ -176,6 +183,7 @@ func staffRoutes(router chi.Router, repo repository) {
 				next.ServeHTTP(w, r.WithContext(ctx))
 			})
 		})
+		limitRoutes(r, repo)
 		r.Get("/employees", func(w http.ResponseWriter, r *http.Request) {
 			company, _ := positiveID(chi.URLParam(r, "companyID"))
 			var after int64

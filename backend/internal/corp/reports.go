@@ -33,11 +33,24 @@ func reportPeriod(raw string) (time.Time, bool) {
 	return period, err == nil && period.Year() >= 2000 && period.Year() <= 9999
 }
 
-func reportRows(ctx context.Context, tx pgx.Tx, company int64, period time.Time, offset, limit int) ([]reportRow, error) {
+const reportUsage = `FROM company_usage WHERE company_id=$1 AND occurred_at >= $2 AND occurred_at < $3`
+
+func reportRange(period time.Time) (time.Time, time.Time) {
 	start := time.Date(period.Year(), period.Month(), 1, 0, 0, 0, 0, time.FixedZone("MSK", 3*3600))
+	return start, start.AddDate(0, 1, 0)
+}
+
+func reportTotals(ctx context.Context, tx pgx.Tx, company int64, period time.Time, own bool, actor int64, result *ConsultationFacts) error {
+	start, end := reportRange(period)
+	return tx.QueryRow(ctx, `SELECT count(*),coalesce(sum(amount_minor),0)::bigint,coalesce(sum(saved_minor),0)::bigint
+		`+reportUsage+` AND (NOT $4 OR user_id=$5)`, company, start, end, own, actor).
+		Scan(&result.Operations, &result.Charged, &result.Saved)
+}
+
+func reportRows(ctx context.Context, tx pgx.Tx, company int64, period time.Time, offset, limit int) ([]reportRow, error) {
+	start, end := reportRange(period)
 	rows, err := tx.Query(ctx, `SELECT $4::text,user_id,count(*),sum(amount_minor)::bigint,sum(saved_minor)::bigint
-		FROM company_usage WHERE company_id=$1 AND occurred_at >= $2 AND occurred_at < $3
-		GROUP BY user_id ORDER BY user_id NULLS LAST OFFSET $5 LIMIT $6`, company, start, start.AddDate(0, 1, 0), period.Format("2006-01"), offset, limit)
+		`+reportUsage+` GROUP BY user_id ORDER BY user_id NULLS LAST OFFSET $5 LIMIT $6`, company, start, end, period.Format("2006-01"), offset, limit)
 	if err != nil {
 		return nil, err
 	}

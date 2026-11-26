@@ -23,7 +23,7 @@ class ProviderTest(unittest.TestCase):
             self.assertEqual(headers["Authorization"], "Bearer demo-token")
             payload = json.loads(data)
             self.assertEqual(payload["messages"][1], {"role": "user", "content": "отменить подписку"})
-            self.assertEqual(payload["max_tokens"], 64)
+            self.assertEqual(payload["max_tokens"], 96)
             self.assertNotIn("functions", payload)
             return {"choices": [{"message": {"content": '{"intent":"cancellation"}'}}]}
 

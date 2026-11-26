@@ -139,8 +139,21 @@ func (repo repository) recordUsage(ctx context.Context, company, actor int64, ke
 			budget.Employee != nil && receipt.Charged > *budget.Employee {
 			return errLimitExceeded
 		}
-		return tx.QueryRow(ctx, `INSERT INTO company_usage(company_id,user_id,department,request_key,service,quantity,amount_minor,saved_minor,extra_saved_minor)
-			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`, company, actor, budget.name, key, item.Code, quantity, receipt.Charged, receipt.Saved, extra).Scan(&receipt.ID)
+		decision := "company_discount"
+		switch {
+		case extra > 0 && receipt.Saved > extra:
+			decision = "company_both"
+		case extra > 0:
+			decision = "company_extra"
+		case rate == 0:
+			decision = "company_no_rule"
+		case remainingCap == 0:
+			decision = "company_cap"
+		case receipt.Saved == 0:
+			decision = "company_no_discount"
+		}
+		return tx.QueryRow(ctx, `INSERT INTO company_usage(company_id,user_id,department,request_key,service,quantity,amount_minor,saved_minor,extra_saved_minor,decision_code,rules_version)
+			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'demo-v1') RETURNING id`, company, actor, budget.name, key, item.Code, quantity, receipt.Charged, receipt.Saved, extra, decision).Scan(&receipt.ID)
 	})
 	return receipt, err
 }

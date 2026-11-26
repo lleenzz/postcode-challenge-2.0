@@ -113,8 +113,8 @@ jobs:
           tar -xf "$RUNNER_TEMP/release.tar" -C "$RUNNER_TEMP/smoke"
           cd "$RUNNER_TEMP/smoke"
           compose() { docker compose -f docker-compose.yml -f compose.release.yml "$@"; }
-          trap 'compose down --volumes' EXIT
-          compose up --no-build -d --wait --wait-timeout 120
+          trap 'compose --profile ai down --volumes' EXIT
+          CONSULTATION_AI_ENABLED=1 compose --profile ai up --no-build -d --wait --wait-timeout 120
           compose exec -T caddy cat /state/data/caddy/pki/authorities/local/root.crt > ca.crt
           for route in / /healthz /readyz; do
             curl --cacert ca.crt --fail --silent --show-error "https://localhost:8443$route" > /dev/null

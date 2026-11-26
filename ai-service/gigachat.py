@@ -21,7 +21,10 @@ log = logging.getLogger("consultation")
 
 class Intent(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    intent: Literal["offer", "cancellation", "calculator", "account", "unclear"]
+    intent: Literal["offer", "cancellation", "calculator", "account", "report", "operations",
+                    "invoices", "limits", "points", "benefits", "unclear"]
+    period: Literal["", "current_month", "previous_month"] = ""
+    service: Literal["", "shipping", "packaging", "courier", "redirect", "press", "fulfillment"] = ""
 
 
 SYSTEM = (
@@ -29,7 +32,10 @@ SYSTEM = (
     "Верни только JSON по схеме: " + json.dumps(Intent.model_json_schema(), ensure_ascii=False)
     + ". offer: цена, условия тарифа; cancellation: отмена, отключение продления; "
     "calculator: расчёт выгоды; account: сведения по аккаунту, операциям, лимитам и отчётам; "
-    "unclear: данных недостаточно или вопрос вне этих тем."
+    "report: сводка расходов; operations: история операций; invoices: счета; limits: лимиты компании; "
+    "points: баллы; benefits: льготы клиента; unclear: данных недостаточно. "
+    "period указывай только по словам вопроса, иначе оставь пустым. "
+    "service указывай, если названа конкретная услуга."
 )
 
 
@@ -94,7 +100,7 @@ class GigaChat:
                 CHAT_URL,
                 {"Authorization": "Bearer " + token, "Content-Type": "application/json"},
                 json.dumps({
-                    "model": "GigaChat-2", "temperature": 0, "max_tokens": 64,
+                    "model": "GigaChat-2", "temperature": 0, "max_tokens": 96,
                     "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": text}],
                 }, ensure_ascii=False).encode(),
             )

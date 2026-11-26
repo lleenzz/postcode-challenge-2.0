@@ -174,10 +174,21 @@ func (s *Service) cashbackCheckout(ctx context.Context, user int64, input cashba
 		if key == "" {
 			return reply(200, receipt), nil
 		}
+		decision := "points_earned"
+		switch {
+		case rate == 0:
+			decision = "points_no_rate"
+		case cap == 0:
+			decision = "points_cap"
+		case receipt.Earned == 0:
+			decision = "points_rounded"
+		case spent > 0:
+			decision = "points_spent_and_earned"
+		}
 		err = tx.QueryRow(ctx, `INSERT INTO cashback_orders
-			(user_id,request_key,service,quantity,total,spent,requested,earned,paid_at,expires_at,max_spend,debt_payment)
-			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
-			user, key, input.Service, input.Quantity, total, spent, input.Spend, receipt.Earned, now, cashbackExpiry(now), limit, min(debt, receipt.Earned)).Scan(&receipt.ID)
+			(user_id,request_key,service,quantity,total,spent,requested,earned,paid_at,expires_at,max_spend,debt_payment,decision_code,rules_version)
+			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'demo-v1') RETURNING id`,
+			user, key, input.Service, input.Quantity, total, spent, input.Spend, receipt.Earned, now, cashbackExpiry(now), limit, min(debt, receipt.Earned), decision).Scan(&receipt.ID)
 		if err != nil {
 			return Result{}, err
 		}

@@ -20,7 +20,7 @@ export function ExtraBenefits({ user }: { user: number }) {
 function ExtraSelection({ user, extras }: { user: number; extras: Extras }) {
   const client = useQueryClient()
   const [draft, setDraft] = useState<string[]>()
-  const [lastSaving, setLastSaving] = useState<number>()
+  const [lastSaving, setLastSaving] = useState<{ saved_minor: number; operation_id: number }>()
   const choose = useMutation({
     mutationFn: saveExtras,
     onSuccess: (data) => {
@@ -54,11 +54,11 @@ function ExtraSelection({ user, extras }: { user: number; extras: Extras }) {
     </form>
     {extras.options.filter(option => extras.selected.includes(option.code)).map(option => (
       <button key={option.code} type="button" disabled={busy || !!draft || extras.used.includes(option.code) || extras.remaining_minor === 0}
-        onClick={() => redeem.mutate({ code: option.code, delivery: false }, { onSuccess: result => setLastSaving(result.saved_minor) })}>
+        onClick={() => redeem.mutate({ code: option.code, delivery: false }, { onSuccess: setLastSaving })}>
         {extras.used.includes(option.code) ? 'Использовано' : 'Имитировать покупку'} · {option.name}
       </button>
     ))}
-    {lastSaving !== undefined && <p role="status">Скидка по демооперации {money(lastSaving)}.</p>}
+    {lastSaving !== undefined && <p role="status">Дополнительная операция №{lastSaving.operation_id} · скидка {money(lastSaving.saved_minor)}.</p>}
     {(choose.isError || redeem.isError) && <p role="alert">Не удалось применить изменение. Проверьте условия и обновите данные.</p>}
   </article>
 }
@@ -113,6 +113,7 @@ export function MeetingOffer({ user }: { user: number }) {
         {' '}Доставка по адресу доступна в демосценарии</label>
       <button type="button" disabled={!delivery || redeem.isPending} onClick={() => redeem.mutate({ code: 'meeting', delivery })}>Имитировать оплату доставки</button>
     </>)}
+    {redeem.data && <p role="status">Операция «Почта.Встреча» №{redeem.data.operation_id} · скидка {money(redeem.data.saved_minor)}.</p>}
     {(receive.isError || redeem.isError) && <p role="alert">Не удалось выполнить демооперацию. Проверьте статус предложения.</p>}
   </article>
 }

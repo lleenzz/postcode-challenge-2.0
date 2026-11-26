@@ -6,8 +6,11 @@ paths:
   /api/consultation:
     post:
       operationId: consult
-      summary: Ответ консультанта по демонстрационным условиям
-      description: Для контекстов personal и business требуется действующая сессия. Ответ строится по локальной базе знаний. При включённом профиле AI распознавание намерения использует словарно очищенный текст. Данные аккаунта не запрашиваются.
+      summary: Ответ консультанта по тарифам, калькулятору или данным кабинета
+      description: >-
+        Для personal и business требуется действующая сессия. Данные операций и компаний проверяются
+        по текущему пользователю и роли. При включённом профиле AI GigaChat распознаёт сценарий
+        по словам из словаря. Ответ строится по локальной базе знаний и данным доменных сервисов.
       security:
         - {}
         - SessionCookie: []
@@ -24,6 +27,16 @@ paths:
               properties:
                 question: {type: string, minLength: 1, maxLength: 1000}
                 context: {type: string, enum: [public, personal, business]}
+                company_id:
+                  description: Выбранная компания, только для business.
+                  type: integer
+                  format: int64
+                  minimum: 1
+                previous_topic: {type: string, enum: [report, invoices, operations, points, benefits, calculator]}
+                previous_service:
+                  description: Услуга из уточняющего вопроса калькулятора, если previous_topic равен calculator.
+                  type: string
+                  enum: [shipping, packaging, courier, redirect, press, fulfillment]
       responses:
         '200':
           description: Ответ, уточнение или сообщение о нехватке данных
@@ -35,6 +48,9 @@ paths:
                 properties:
                   kind: {type: string, enum: [answer, clarification, insufficient_data]}
                   text: {type: string}
+                  topic: {type: string}
+                  service: {type: string, enum: [shipping, packaging, courier, redirect, press, fulfillment]}
+                  operation_id: {type: integer, format: int64, minimum: 1}
                   sources:
                     type: array
                     items:
@@ -50,6 +66,7 @@ paths:
         '403': {description: Недоступная роль или ошибка проверки CSRF}
         '415': {description: Требуется application/json}
         '429': {description: Превышен лимит запросов}
+        '500': {description: Данные консультанта недоступны}
   /healthz:
     get:
       operationId: liveness
@@ -1802,6 +1819,7 @@ paths:
                 required: [saved_minor]
                 properties:
                   saved_minor: {type: integer, format: int64, minimum: 1}
+                  operation_id: {type: integer, format: int64, minimum: 1}
         '409': {description: Offer unavailable, budget exhausted or conflicting retry}
   /api/subscription/meeting:
     get:

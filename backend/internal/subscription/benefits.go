@@ -101,8 +101,8 @@ func (s *Service) Benefit(ctx context.Context, user, id int64, use bool, key str
 			return Result{}, err
 		}
 		result := reply(200, map[string]any{"bonus_id": id, "remaining": remaining, "remaining_cap_minor": remainingCap, "saved_minor": discount, "reset_at": sub.End})
-		_, err = tx.Exec(ctx, `INSERT INTO usage_history(activation_id,user_id,quantity,saved_kopecks,idempotency_key,response_snapshot,occurred_at,subtotal_kopecks)
-			VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, activation, user, qty, discount, key, result.Body, now, subtotal)
+		_, err = tx.Exec(ctx, `INSERT INTO usage_history(activation_id,user_id,quantity,saved_kopecks,idempotency_key,response_snapshot,occurred_at,subtotal_kopecks,decision_code,rules_version)
+			VALUES($1,$2,$3,$4,$5,$6,$7,$8,CASE WHEN $4=0 THEN 'bonus_zero' WHEN $9::boolean THEN 'bonus_cap' ELSE 'bonus_applied' END,'demo-v1')`, activation, user, qty, discount, key, result.Body, now, subtotal, remainingCap != nil && *remainingCap == 0)
 		return result, err
 	})
 }

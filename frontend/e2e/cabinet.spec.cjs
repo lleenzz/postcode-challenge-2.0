@@ -20,6 +20,20 @@ async function signup(target, base, email) {
   await expect(target).toHaveURL(/\/profile(?:\/|$)/)
 }
 
+async function authenticatedRequest(page, base, path, data, method = 'POST') {
+  const csrf = await page.request.get(new URL('/api/auth/csrf', base).href)
+  expect(csrf.ok()).toBeTruthy()
+  const response = await page.request.fetch(new URL(path, base).href, {
+    method, data, headers: { 'X-CSRF-Token': (await csrf.json()).token },
+  })
+  expect(response.ok()).toBeTruthy()
+  return response.status() === 204 ? undefined : response.json()
+}
+
+function consult(page, base, context, question, company_id, previous_topic) {
+  return authenticatedRequest(page, base, '/api/consultation', { context, question, company_id, previous_topic })
+}
+
 test('регистрация, подключение, активация бонуса, пауза и отмена', async ({ page }) => {
   const base = process.env.CABINET_TEST_URL ?? 'https://localhost:8443'
   const email = `cabinet-${randomUUID()}@example.com`
@@ -95,6 +109,10 @@ test('регистрация, подключение, активация бон�
   await page.getByRole('button', { name: 'Имитировать оплату' }).click()
   const packaging = page.getByRole('listitem').filter({ hasText: /Упаковка · Начислено/ })
   await expect(packaging).toBeVisible()
+  const order = (await packaging.innerText()).match(/№(\d+)/)[1]
+  const explanation = await consult(page, base, 'personal', `Заказ №${order}`)
+  expect(explanation.text).toMatch(/Начислено.*списано 10,00/)
+  expect(explanation.sources).toContainEqual(expect.objectContaining({ version: 'demo-v1', url: '/terms#points-rules' }))
   await page.getByRole('link', { name: 'Обзор', exact: true }).click()
   await expect(page.getByText(/Оплачено баллами 10,00/)).toBeVisible()
   await page.getByRole('link', { name: 'Посмотреть баллы' }).click()
@@ -127,7 +145,7 @@ test('регистрация, подключение, активация бон�
   await expect(page).toHaveURL(/\/auth\/login/)
 })
 
-test('компания: сотрудник, лимит, расход, счёт и отчёт', async ({ page, browser }) => {
+test('компания: сотрудник, лимит, расход, счёт и отчёт', async ({ page, browser, isMobile }) => {
   const base = process.env.CABINET_TEST_URL ?? 'https://localhost:8443'
   const employeeContext = await browser.newContext({ ignoreHTTPSErrors: true })
   const employee = await employeeContext.newPage()
@@ -183,7 +201,14 @@ test('компания: сотрудник, лимит, расход, счёт �
     await employee.getByRole('combobox', { name: 'Компания', exact: true }).selectOption({ label: name })
     await employee.getByLabel('Услуга').selectOption('packaging')
     await employee.getByRole('button', { name: 'Записать пробную операцию' }).click()
-    await expect(employee.getByRole('status').filter({ hasText: 'Расход' })).toContainText(/65,00.*Экономия.*35,00/)
+    const usageStatus = employee.getByRole('status').filter({ hasText: 'Расход' })
+    await expect(usageStatus).toContainText(/65,00.*Экономия.*35,00/)
+    const operation = Number((await usageStatus.innerText()).match(/№(\d+)/)[1])
+    if (!isMobile) {
+      expect((await consult(employee, base, 'business', `Операция №${operation}`, Number(companyID))).text).toMatch(/65,00.*35,00.*дополнительная льгота/)
+      expect((await consult(employee, base, 'business', 'Мои лимиты', Number(companyID))).text).toContain('35,00')
+      expect((await consult(page, base, 'business', `Операция №${operation}`, Number(companyID))).kind).toBe('insufficient_data')
+    }
 
     await page.getByRole('link', { name: 'Счета', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Счета', exact: true })).toBeVisible()
@@ -202,12 +227,46 @@ test('компания: сотрудник, лимит, расход, счёт �
       await page.getByRole('link', { name: `Скачать ${format}` }).click()
       expect((await download).suggestedFilename()).toBe(filename)
     }
+    const company = Number(companyID)
+    if (!isMobile) {
+      const report = await consult(page, base, 'business', 'Сводка отчёта', company)
+      expect(report.text).toMatch(/операций 1.*65,00.*35,00/)
+      const earlier = await consult(page, base, 'business', 'А за прошлый месяц?', company, report.topic)
+      expect(earlier.text).toContain('операций 0')
+      expect((await consult(employee, base, 'business', 'Покажи счёт', company)).kind).toBe('insufficient_data')
+      const staff = await (await page.request.get(new URL(`/api/business/companies/${company}/employees`, base).href)).json()
+      const employeeID = staff.find(item => item.email === employeeEmail).id
+      await authenticatedRequest(page, base, `/api/business/companies/${company}/employees/${employeeID}`, { role: 'company_accountant' }, 'PATCH')
+      expect((await consult(employee, base, 'business', 'Покажи счёт', company)).text).toContain('оплачен')
+      expect((await consult(employee, base, 'business', `Операция №${operation}`, company)).kind).toBe('insufficient_data')
+    }
+
+    const otherTaxBody = taxBody.slice(0, -1) + String((Number(taxBody.at(-1)) + 1) % 10)
+    const otherChecksum = [2,4,10,3,5,9,4,6,8].reduce((sum, weight, index) => sum + Number(otherTaxBody[index]) * weight, 0) % 11 % 10
+    const other = await authenticatedRequest(page, base, '/api/business/companies', {
+      name: 'Другая тестовая компания', inn: otherTaxBody + otherChecksum, kpp: '773601001',
+    })
+    if (!isMobile) expect((await consult(employee, base, 'business', 'Покажи отчёт', other.id)).kind).toBe('insufficient_data')
+
+    const launcher = page.getByRole('button', { name: 'Консультант' })
+    const dialog = page.getByRole('dialog', { name: 'Консультант' })
+    await launcher.click()
+    await expect(dialog.getByText(name, { exact: false })).toBeVisible()
+    await dialog.getByLabel('Ваш вопрос').fill('Сводка отчёта')
+    await dialog.getByRole('button', { name: 'Отправить' }).click()
+    await expect(dialog.getByText(/операций 1/)).toBeVisible()
+    await dialog.getByRole('button', { name: 'Свернуть' }).click()
+    await page.getByRole('link', { name: 'Счета', exact: true }).click()
+    await page.getByRole('combobox', { name: 'Компания', exact: true }).selectOption(String(other.id))
+    await launcher.click()
+    await expect(dialog.getByText(other.name, { exact: false })).toBeVisible()
+    await expect(dialog.getByText(/операций 1/)).toHaveCount(0)
   } finally {
     await employeeContext.close()
   }
 })
 
-test('Ultra: общий выбор семьи и предложение Почта.Встреча', async ({ page, browser }) => {
+test('Ultra: общий выбор семьи и предложение Почта.Встреча', async ({ page, browser, isMobile }) => {
   const base = process.env.CABINET_TEST_URL ?? 'https://localhost:8443'
   const memberContext = await browser.newContext({ ignoreHTTPSErrors: true })
   try {
@@ -237,6 +296,14 @@ test('Ultra: общий выбор семьи и предложение Почт
     await expect(member.getByText('Семейный доступ действует.')).toBeVisible()
     await member.getByRole('button', { name: 'Имитировать покупку · Упаковка' }).click()
     await expect(member.getByRole('button', { name: 'Использовано · Упаковка' })).toBeDisabled()
+    const extra = member.getByRole('status').filter({ hasText: 'Дополнительная операция' })
+    await expect(extra).toBeVisible()
+    const operation = (await extra.innerText()).match(/№(\d+)/)[1]
+    if (!isMobile) {
+      expect((await consult(member, base, 'personal', 'Остаток семейных льгот')).text).toContain('Общий остаток')
+      expect((await consult(member, base, 'personal', `Дополнительная операция №${operation}`)).text).toContain('Применена выбранная льгота')
+      expect((await consult(page, base, 'personal', `Дополнительная операция №${operation}`)).kind).toBe('insufficient_data')
+    }
     await page.reload()
     await expect(page.getByRole('button', { name: 'Использовано · Упаковка' })).toBeDisabled()
     const remove = page.getByRole('button', { name: /Отключить участника/ })

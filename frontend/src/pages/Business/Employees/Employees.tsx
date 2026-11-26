@@ -1,3 +1,4 @@
+import { selectConsultationCompany } from '../../../components/Consultation/company'
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getCsrf, loadSession } from '../../../api/auth'
@@ -36,7 +37,7 @@ export default function Employees() {
     retry: false,
   })
   const client = useQueryClient()
-  const [company, setCompany] = useState('')
+  const [company, setCompanyID] = useState('')
   const [companyPages, setCompanyPages] = useState([0])
   const companyAfter = companyPages[companyPages.length - 1]
   const [pages, setPages] = useState([0])
@@ -50,6 +51,10 @@ export default function Employees() {
       return readJson<Company[]>(response)
     },
   })
+  function setCompany(value: string) {
+    setCompanyID(value)
+    if (session) selectConsultationCompany(session.id, companies.data?.find(item => String(item.id) === value))
+  }
   const employees = useQuery({
     queryKey: ['business-employees', session?.id, company, after],
     enabled: company !== '',

@@ -1,6 +1,7 @@
 package consultation
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -21,7 +22,9 @@ func TestEndpoint(t *testing.T) {
 			w.WriteHeader(http.StatusUnauthorized)
 		})
 	}
-	handler := endpoint(rules, nil, deny, deny)
+	handler := endpoint(deny, func(ctx context.Context, input request) (answer, error) {
+		return consult(ctx, rules, nil, input), nil
+	})
 	for _, tc := range []struct {
 		name, body, kind, source string
 		status                   int
@@ -33,7 +36,7 @@ func TestEndpoint(t *testing.T) {
 		{"unknown", `{"context":"public","question":"Что дальше?"}`, "clarification", "", 200},
 		{"personal", `{"context":"personal","question":"Какой остаток баллов?"}`, "", "", 401},
 		{"business", `{"context":"business","question":"Сводка отчёта"}`, "", "", 401},
-		{"unknown field", `{"context":"public","question":"Сводка","company_id":1}`, "", "", 400},
+		{"unknown field", `{"context":"public","question":"Сводка","unexpected":1}`, "", "", 400},
 		{"unknown context", `{"context":"admin","question":"Сводка"}`, "", "", 400},
 		{"trailing data", `{"context":"public","question":"Тариф"}{}`, "", "", 400},
 	} {
@@ -61,7 +64,7 @@ func TestEndpoint(t *testing.T) {
 
 func TestRoutesRequireCSRF(t *testing.T) {
 	router := chi.NewRouter()
-	if err := Routes(router, nil, false, zerolog.Nop()); err != nil {
+	if err := Routes(router, nil, nil, false, zerolog.Nop()); err != nil {
 		t.Fatal(err)
 	}
 	req := httptest.NewRequest(http.MethodPost, "/consultation", strings.NewReader(`{"context":"public","question":"Условия тарифа"}`))

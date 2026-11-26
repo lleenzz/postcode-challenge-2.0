@@ -1,3 +1,4 @@
+import { selectConsultationCompany } from '../../../components/Consultation/company'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getCsrf, loadSession } from '../../../api/auth'
@@ -123,20 +124,24 @@ function DemoUsage({ company, user }: { company: string; user: number }) {
         operation.mutate(request)
       }}>Записать пробную операцию</button>
       {operation.isError && <p role="alert">{operation.error.message}</p>}
-      {operation.data && <p role="status">Расход {money(operation.data.charged_minor)} · Экономия {money(operation.data.saved_minor)}</p>}
+      {operation.data && <p role="status">Операция №{operation.data.id} · Расход {money(operation.data.charged_minor)} · Экономия {money(operation.data.saved_minor)}</p>}
     </div>
   )
 }
 
 export default function Overview() {
   const { data: session } = useQuery({ queryKey: ['session'], queryFn: ({ signal }) => loadSession(signal), retry: false })
-  const [company, setCompany] = useState('')
+  const [company, setCompanyID] = useState('')
   const [after, setAfter] = useState(0)
   const companies = useQuery({
     queryKey: ['business-companies', session?.id, after],
     enabled: !!session,
     queryFn: ({ signal }) => get<Company[]>(`${base}?after=${after}`, signal),
   })
+  function setCompany(value: string) {
+    setCompanyID(value)
+    if (session) selectConsultationCompany(session.id, companies.data?.find(item => String(item.id) === value))
+  }
   const next = companies.data?.[19]?.id
   return (
     <section className="space-y-4">

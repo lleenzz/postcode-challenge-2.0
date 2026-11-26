@@ -18,9 +18,11 @@ func (s *Service) summary(ctx context.Context, user int64) (Result, error) {
 			return Result{}, err
 		}
 		var savings int64
-		err = tx.QueryRow(ctx, `SELECT coalesce(sum(u.saved_kopecks), 0)::bigint
-			FROM usage_history u JOIN bonus_activations a ON a.id=u.activation_id
-			WHERE a.subscription_id=$1 AND a.period_start=$2`, sub.ID, sub.Start).Scan(&savings)
+		err = tx.QueryRow(ctx, `SELECT
+			(SELECT coalesce(sum(u.saved_kopecks),0) FROM usage_history u JOIN bonus_activations a ON a.id=u.activation_id
+			 WHERE a.subscription_id=$1 AND a.period_start=$2)::bigint +
+			(SELECT coalesce(sum(saved_minor),0) FROM subscription_extra_usage
+			 WHERE subscription_id=$1 AND period_start=$2 AND user_id=$3)::bigint`, sub.ID, sub.Start, user).Scan(&savings)
 		if err != nil {
 			return Result{}, err
 		}

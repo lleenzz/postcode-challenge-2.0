@@ -60,6 +60,13 @@ func exportProfileData(pool *pgxpool.Pool) http.HandlerFunc {
 				'total_minor',o.total,'spent_minor',o.spent,'earned_minor',o.earned,'paid_at',o.paid_at,
 				'expires_at',o.expires_at,'refunded_at',o.refunded_at) ORDER BY o.id)
 				FROM cashback_orders o WHERE o.user_id=u.id),'[]'::jsonb),
+			'extra_choices', coalesce((SELECT jsonb_agg(jsonb_build_object('period_start',c.period_start,'service',c.code) ORDER BY c.period_start,c.code)
+				FROM subscription_extra_choices c JOIN subscriptions s ON s.id=c.subscription_id WHERE s.user_id=u.id),'[]'::jsonb),
+			'extra_usage', coalesce((SELECT jsonb_agg(jsonb_build_object('period_start',e.period_start,'service',e.code,'saved_minor',e.saved_minor,'occurred_at',e.occurred_at) ORDER BY e.occurred_at)
+				FROM subscription_extra_usage e WHERE e.user_id=u.id),'[]'::jsonb),
+			'demo_receipts', coalesce((SELECT jsonb_agg(jsonb_build_object('period_start',r.period_start,'reference',r.reference) ORDER BY r.period_start,r.reference)
+				FROM subscription_demo_receipts r WHERE r.user_id=u.id),'[]'::jsonb),
+			'family_membership', (SELECT jsonb_build_object('owner_id',f.owner_id) FROM subscription_family_members f WHERE f.member_id=u.id),
 			'usage', coalesce((SELECT jsonb_agg(jsonb_build_object('bonus',b.code,'quantity',h.quantity,'saved_minor',h.saved_kopecks,'occurred_at',h.occurred_at) ORDER BY h.id) FROM usage_history h JOIN bonus_activations a ON a.id=h.activation_id JOIN subscriptions s ON s.id=a.subscription_id JOIN bonuses b ON b.id=a.bonus_id WHERE s.user_id=u.id),'[]'::jsonb)
 		) FROM users u CROSS JOIN audited WHERE u.id=$1`, user).Scan(&body)
 		if err != nil {

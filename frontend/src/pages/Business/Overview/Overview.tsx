@@ -13,6 +13,12 @@ interface Usage {
   }
   catalog: { code: string; name: string; price_minor: number }[]
 }
+interface CorporateChoice {
+  options: { code: string; name: string; discount_minor: number }[]
+  selected: string
+  remaining_minor: number
+  can_choose: boolean
+}
 interface Receipt { id: number; charged_minor: number; saved_minor: number }
 
 const base = '/api/business/companies'
@@ -23,6 +29,43 @@ async function get<T>(path: string, signal: AbortSignal) {
   const response = await fetch(path, { signal })
   if (!response.ok) throw new Error('Не удалось загрузить данные компании.')
   return readJson<T>(response)
+}
+
+function CompanyExtraChoice({ company, user }: { company: string; user: number }) {
+  const client = useQueryClient()
+  const [draft, setDraft] = useState<string>()
+  const path = `${base}/${company}/extra-choice`
+  const queryKey = ['corporate-extra-choice', user, company]
+  const query = useQuery({ queryKey, queryFn: ({ signal }) => get<CorporateChoice>(path, signal) })
+  const save = useMutation({
+    mutationFn: async (service: string) => {
+      const { token } = await getCsrf()
+      const response = await fetch(path, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token },
+        body: JSON.stringify({ service }),
+      })
+      if (!response.ok) throw new Error('Не удалось сохранить выбор. После использования льготы выбор фиксируется до конца месяца.')
+      return readJson<CorporateChoice>(response)
+    },
+    onSuccess: data => { client.setQueryData(queryKey, data); setDraft(undefined) },
+  })
+  if (query.isPending) return <p role="status">Загружаем дополнительные преимущества…</p>
+  if (query.isError) return <p role="alert">{query.error.message}</p>
+  const state = query.data
+  const selected = state.options.find(option => option.code === state.selected)
+  return <section>
+    <h2>Общее преимущество компании</h2>
+    <p>Демоусловия. Остаток общей скидки за месяц {money(state.remaining_minor)}.</p>
+    <p>{selected ? `${selected.name} · ${money(selected.discount_minor)} за единицу.` : 'Преимущество ещё не выбрано.'}</p>
+    {state.can_choose && <form onSubmit={event => { event.preventDefault(); if (draft) save.mutate(draft) }}>
+      <label className="block">Дополнительная льгота <select value={draft ?? state.selected} onChange={event => setDraft(event.target.value)}>
+        <option value="">Выберите услугу</option>
+        {state.options.map(option => <option key={option.code} value={option.code}>{option.name} · {money(option.discount_minor)} за единицу</option>)}
+      </select></label>
+      <button type="submit" disabled={!draft || draft === state.selected || save.isPending}>Сохранить общую льготу</button>
+    </form>}
+    {save.isError && <p role="alert">{save.error.message}</p>}
+  </section>
 }
 
 function DemoUsage({ company, user }: { company: string; user: number }) {
@@ -48,7 +91,10 @@ function DemoUsage({ company, user }: { company: string; user: number }) {
     },
     onSuccess: async () => {
       setAttempt(undefined)
-      await client.invalidateQueries({ queryKey })
+      await Promise.all([
+        client.invalidateQueries({ queryKey }),
+        client.invalidateQueries({ queryKey: ['corporate-extra-choice', user, company] }),
+      ])
     },
   })
   if (usage.isPending) return <p role="status">Загружаем остатки…</p>
@@ -61,6 +107,7 @@ function DemoUsage({ company, user }: { company: string; user: number }) {
       <p>Компания · {money(budget.company_remaining_minor)}</p>
       {budget.department_remaining_minor !== null && <p>Отдел · {money(budget.department_remaining_minor)}</p>}
       {budget.employee_remaining_minor !== null && <p>Личный лимит · {money(budget.employee_remaining_minor)}</p>}
+      <CompanyExtraChoice company={company} user={user} />
       <h2>Пробная операция</h2>
       <label className="block">Услуга <select disabled={operation.isPending} value={service} onChange={event => {
         setService(event.target.value)

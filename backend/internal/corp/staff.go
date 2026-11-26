@@ -185,6 +185,7 @@ func staffRoutes(router chi.Router, repo repository) {
 		})
 		limitRoutes(r, repo)
 		usageRoutes(r, repo)
+		companyExtraRoutes(r, repo)
 		invoiceRoutes(r, repo)
 		reportRoutes(r, repo)
 		keyRoutes(r, repo)

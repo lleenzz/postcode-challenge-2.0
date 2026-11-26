@@ -67,3 +67,19 @@ export const activateBenefit = (id: number) => mutate<{ bonus_id: number; active
 export interface PlanQuote { plan_code: string; price_minor: number; adjustment_minor: number; days_remaining: number; renews_at: string; quote: string }
 export const loadPlanQuote = (code: string, signal: AbortSignal) => request<PlanQuote>(`/subscription/plan/quote?plan_code=${encodeURIComponent(code)}`, { signal })
 export const confirmPlanChange = (quote: PlanQuote, idempotencyKey: string) => mutate<Subscription>('/subscription/plan', { plan_code: quote.plan_code, quote: quote.quote, terms_accepted: true }, idempotencyKey)
+
+export interface ExtraOption { code: string; name: string; price_minor: number; discount_minor: number }
+export interface Extras { options: ExtraOption[]; selected: string[]; used: string[]; slots: number; remaining_minor: number; shared: boolean; reset_at: string | null; is_assumption: boolean }
+export interface Meeting { eligible: boolean; receipts: number; redeemed: boolean; price_minor: number; discount_minor: number; is_assumption: boolean }
+export interface Family { owner_id: number; members: number[]; active: boolean; can_invite: boolean }
+export const loadExtras = (signal: AbortSignal) => request<Extras>('/subscription/extras', { signal })
+export const saveExtras = (codes: string[]) => mutate<Extras>('/subscription/extras/selection', { codes })
+export const redeemExtra = (code: string, key: string, deliveryAvailable = false) =>
+  mutate<{ saved_minor: number }>('/subscription/extras/redeem', { code, delivery_available: deliveryAvailable }, key)
+export const loadMeeting = (signal: AbortSignal) => request<Meeting>('/subscription/meeting', { signal })
+export const recordDemoReceipt = (reference: string) => mutate<Meeting>('/subscription/meeting/receipts', { reference })
+export const loadFamily = (signal: AbortSignal) => request<Family>('/subscription/family', { signal })
+export const inviteFamily = () => mutate<{ token: string; expires_at: string }>('/subscription/family/invite')
+export const acceptFamily = (token: string) => mutate('/subscription/family/accept', { token })
+export const removeFamilyMember = (member_id: number) => mutate('/subscription/family/remove', { member_id })
+export const leaveFamily = () => mutate('/subscription/family/leave')

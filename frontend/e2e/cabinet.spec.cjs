@@ -3,6 +3,23 @@ const { expect, test } = require('@playwright/test')
 
 test.use({ ignoreHTTPSErrors: true })
 
+async function signup(target, base, email) {
+  const password = 'fixture-cabinet-password'
+  await target.goto(new URL('/auth/register', base).href)
+  await target.getByLabel('E-mail', { exact: true }).fill(email)
+  await target.getByLabel('Пароль', { exact: true }).fill(password)
+  await target.getByLabel('Подтвердите пароль', { exact: true }).fill(password)
+  await target.getByText('Я даю согласие на обработку моего email для создания аккаунта и входа в Почта Премиум.', { exact: true }).click()
+  const registration = target.waitForResponse(response => response.url().endsWith('/api/auth/register'))
+  await target.getByRole('button', { name: 'Создать аккаунт' }).click()
+  expect((await registration).status()).toBe(201)
+  await expect(target).toHaveURL(/\/auth\/login/)
+  await target.getByLabel('E-mail', { exact: true }).fill(email)
+  await target.getByLabel('Пароль', { exact: true }).fill(password)
+  await target.getByRole('button', { name: 'Войти', exact: true }).click()
+  await expect(target).toHaveURL(/\/profile(?:\/|$)/)
+}
+
 test('регистрация, подключение, активация бонуса, пауза и отмена', async ({ page }) => {
   const base = process.env.CABINET_TEST_URL ?? 'https://localhost:8443'
   const email = `cabinet-${randomUUID()}@example.com`
@@ -116,25 +133,10 @@ test('компания: сотрудник, лимит, расход, счёт �
   const employee = await employeeContext.newPage()
   const founderEmail = `corp-admin-${randomUUID()}@example.com`
   const employeeEmail = `corp-user-${randomUUID()}@example.com`
-  const password = 'fixture-corporate-password'
-
-  async function signup(target, email) {
-    await target.goto(new URL('/auth/register', base).href)
-    await target.getByLabel('E-mail', { exact: true }).fill(email)
-    await target.getByLabel('Пароль', { exact: true }).fill(password)
-    await target.getByLabel('Подтвердите пароль', { exact: true }).fill(password)
-    await target.getByText('Я даю согласие на обработку моего email для создания аккаунта и входа в Почта Премиум.', { exact: true }).click()
-    await target.getByRole('button', { name: 'Создать аккаунт' }).click()
-    await expect(target).toHaveURL(/\/auth\/login/)
-    await target.getByLabel('E-mail', { exact: true }).fill(email)
-    await target.getByLabel('Пароль', { exact: true }).fill(password)
-    await target.getByRole('button', { name: 'Войти', exact: true }).click()
-    await expect(target).toHaveURL(/\/profile(?:\/|$)/)
-  }
 
   try {
-    await signup(page, founderEmail)
-    await signup(employee, employeeEmail)
+    await signup(page, base, founderEmail)
+    await signup(employee, base, employeeEmail)
     const name = `Тестовая компания ${randomUUID()}`
     const taxBody = '77' + String(parseInt(randomUUID().slice(0, 8), 16) % 10000000).padStart(7, '0')
     const checksum = [2,4,10,3,5,9,4,6,8].reduce((sum, weight, index) => sum + Number(taxBody[index]) * weight, 0) % 11 % 10
@@ -169,12 +171,19 @@ test('компания: сотрудник, лимит, расход, счёт �
     await page.getByRole('button', { name: 'Сохранить лимиты' }).click()
     expect((await saved).status()).toBe(204)
 
+    await page.getByRole('link', { name: 'Обзор', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Корпоративный кабинет', exact: true })).toBeVisible()
+    await page.getByRole('combobox', { name: 'Компания', exact: true }).selectOption({ label: name })
+    await page.getByLabel('Дополнительная льгота').selectOption('packaging')
+    await page.getByRole('button', { name: 'Сохранить общую льготу' }).click()
+    await expect(page.locator('p').filter({ hasText: /Упаковка · 15,00/ })).toBeVisible()
+
     await employee.getByRole('link', { name: 'Обзор', exact: true }).click()
     await expect(employee.getByRole('heading', { name: 'Корпоративный кабинет', exact: true })).toBeVisible()
     await employee.getByRole('combobox', { name: 'Компания', exact: true }).selectOption({ label: name })
     await employee.getByLabel('Услуга').selectOption('packaging')
     await employee.getByRole('button', { name: 'Записать пробную операцию' }).click()
-    await expect(employee.getByRole('status').filter({ hasText: 'Расход' })).toContainText(/80,00.*Экономия.*20,00/)
+    await expect(employee.getByRole('status').filter({ hasText: 'Расход' })).toContainText(/65,00.*Экономия.*35,00/)
 
     await page.getByRole('link', { name: 'Счета', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Счета', exact: true })).toBeVisible()
@@ -187,7 +196,7 @@ test('компания: сотрудник, лимит, расход, счёт �
     await page.getByRole('link', { name: 'Отчёты', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Отчёты', exact: true })).toBeVisible()
     await page.getByRole('combobox', { name: 'Компания', exact: true }).selectOption({ label: name })
-    await expect(page.getByRole('row').filter({ hasText: /80,00/ })).toContainText(/20,00/)
+    await expect(page.getByRole('row').filter({ hasText: /65,00/ })).toContainText(/35,00/)
     for (const [format, filename] of [['CSV', 'company-usage.csv'], ['XLSX', 'company-usage.xlsx']]) {
       const download = page.waitForEvent('download')
       await page.getByRole('link', { name: `Скачать ${format}` }).click()
@@ -195,5 +204,59 @@ test('компания: сотрудник, лимит, расход, счёт �
     }
   } finally {
     await employeeContext.close()
+  }
+})
+
+test('Ultra: общий выбор семьи и предложение Почта.Встреча', async ({ page, browser }) => {
+  const base = process.env.CABINET_TEST_URL ?? 'https://localhost:8443'
+  const memberContext = await browser.newContext({ ignoreHTTPSErrors: true })
+  try {
+    const member = await memberContext.newPage()
+    await signup(page, base, `ultra-${randomUUID()}@example.com`)
+    await signup(member, base, `family-${randomUUID()}@example.com`)
+    await page.getByRole('link', { name: 'Подписка', exact: true }).click()
+    await page.getByRole('combobox', { name: 'Тариф', exact: true }).selectOption('ultra')
+    await page.getByRole('button', { name: 'Посмотреть условия' }).click()
+    await page.getByText('Принимаю цену, период списания и условия отмены.', { exact: true }).click()
+    await page.getByRole('button', { name: 'Перейти к оплате' }).click()
+    await page.getByRole('button', { name: 'Подключить', exact: true }).click()
+    await expect(page.getByRole('heading', { name: /Действует/ })).toBeVisible()
+
+    await page.getByRole('link', { name: 'Бонусы', exact: true }).click()
+    await page.getByRole('checkbox', { name: /Упаковка · скидка/ }).check()
+    await page.getByRole('checkbox', { name: /Платная возвратная пересылка · скидка/ }).check()
+    await page.getByRole('button', { name: 'Сохранить выбор' }).click()
+    await expect(page.getByRole('button', { name: 'Имитировать покупку · Упаковка' })).toBeEnabled()
+    await page.getByRole('button', { name: 'Создать приглашение' }).click()
+    const code = page.getByLabel('Код приглашения', { exact: true })
+    await expect(code).toBeVisible()
+
+    await member.getByRole('link', { name: 'Бонусы', exact: true }).click()
+    await member.getByLabel('Код семейного приглашения').fill(await code.inputValue())
+    await member.getByRole('button', { name: 'Присоединиться к семье' }).click()
+    await expect(member.getByText('Семейный доступ действует.')).toBeVisible()
+    await member.getByRole('button', { name: 'Имитировать покупку · Упаковка' }).click()
+    await expect(member.getByRole('button', { name: 'Использовано · Упаковка' })).toBeDisabled()
+    await page.reload()
+    await expect(page.getByRole('button', { name: 'Использовано · Упаковка' })).toBeDisabled()
+    const remove = page.getByRole('button', { name: /Отключить участника/ })
+    await remove.click()
+    await expect(remove).toHaveCount(0)
+    await member.reload()
+    await expect(member.getByRole('button', { name: 'Присоединиться к семье' })).toBeVisible()
+
+    for (const count of [1, 2, 3]) {
+      await page.getByRole('button', { name: 'Имитировать получение подходящей посылки' }).click()
+      await expect(page.getByText(`Получено ${count} из 3.`)).toBeVisible()
+    }
+    const checkout = page.getByRole('button', { name: 'Имитировать оплату доставки' })
+    await expect(checkout).toBeDisabled()
+    await page.getByRole('checkbox', { name: 'Доставка по адресу доступна в демосценарии' }).check()
+    await checkout.click()
+    await expect(page.getByText('Предложение использовано в этом периоде.')).toBeVisible()
+    await page.getByRole('link', { name: 'Обзор', exact: true }).click()
+    await expect(page.getByText(/Скидки по бонусам 50,00/)).toBeVisible()
+  } finally {
+    await memberContext.close()
   }
 })

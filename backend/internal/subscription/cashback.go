@@ -11,7 +11,6 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 	"postcode-challenge/backend/internal/auth"
-	"postcode-challenge/backend/internal/bonus"
 )
 
 type cashbackItem struct {
@@ -96,14 +95,11 @@ func cashbackLots(ctx context.Context, tx pgx.Tx, user int64, now time.Time) ([]
 }
 
 func cashbackRate(ctx context.Context, tx pgx.Tx, user int64, now time.Time) (int64, int64, error) {
-	sub, err := current(ctx, tx, user)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, 0, nil
-	}
+	sub, _, err := extraSubscription(ctx, tx, user, true, now)
 	if err != nil {
 		return 0, 0, err
 	}
-	if sub.Pending || sub.End == nil || !bonus.Available(sub.Status, *sub.End, now) {
+	if !availableExtras(sub, now) {
 		return 0, 0, nil
 	}
 	zone := time.FixedZone("MSK", 3*3600)

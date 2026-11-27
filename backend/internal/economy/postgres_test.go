@@ -121,3 +121,65 @@ INSERT INTO tariff_budget_operations (
 		})
 	}
 }
+
+func TestOpenPaidPeriodPostgres(t *testing.T) {
+	dsn := os.Getenv("AUTH_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("AUTH_TEST_DATABASE_URL must point to a migrated and seeded test database")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	conn, err := pgx.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(ctx) }()
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	input := PeriodOptions{
+		TariffCode: "family", TariffVersion: 1, Seats: 7, ConfirmedPrice: 24700,
+		StartsAt:   time.Date(2028, time.January, 31, 10, 0, 0, 123, time.UTC),
+		Categories: []string{"shipping_packaging", "courier_delivery"},
+	}
+	err = tx.QueryRow(ctx, "SELECT id FROM subscriptions WHERE user_id IS NOT NULL ORDER BY id LIMIT 1").Scan(&input.SubscriptionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, "SET LOCAL ROLE postpremium_api"); err != nil {
+		t.Fatal(err)
+	}
+	for _, invalid := range []PeriodOptions{
+		{SubscriptionID: input.SubscriptionID, TariffCode: "family", TariffVersion: 1, StartsAt: input.StartsAt, Seats: 7, ConfirmedPrice: 16900, Categories: input.Categories},
+		{SubscriptionID: input.SubscriptionID, TariffCode: "family", TariffVersion: 1, StartsAt: input.StartsAt, Seats: 7, ConfirmedPrice: 24700, Categories: []string{"unknown"}},
+		{SubscriptionID: input.SubscriptionID, TariffCode: "family", TariffVersion: 1, StartsAt: input.StartsAt, Seats: 7, ConfirmedPrice: 24700, Categories: []string{"courier_delivery", "courier_delivery"}},
+	} {
+		if _, err = OpenPaidPeriodInTx(ctx, tx, invalid); !errors.Is(err, ErrInvalidPeriod) {
+			t.Fatalf("invalid period accepted or unexpected error: %v", err)
+		}
+	}
+	period, err := OpenPaidPeriodInTx(ctx, tx, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if period.ID == 0 || period.SeatQuote != (SeatQuote{24700, 13300, 35700}) ||
+		period.EndsAt.Format(time.DateOnly) != "2028-03-01" {
+		t.Fatalf("period = %+v", period)
+	}
+	input.Categories[0], input.Categories[1] = input.Categories[1], input.Categories[0]
+	replay, err := OpenPaidPeriodInTx(ctx, tx, input)
+	if err != nil || replay.ID != period.ID {
+		t.Fatalf("replay = %+v, %v", replay, err)
+	}
+	input.StartsAt = period.EndsAt.Add(-time.Second)
+	if _, err = OpenPaidPeriodInTx(ctx, tx, input); !errors.Is(err, ErrPeriodConflict) {
+		t.Fatalf("overlap returned %v", err)
+	}
+	input.StartsAt = period.EndsAt
+	if _, err = OpenPaidPeriodInTx(ctx, tx, input); err != nil {
+		t.Fatalf("adjacent period failed: %v", err)
+	}
+}

@@ -18,7 +18,7 @@ func TestForecastOptimizesCategoriesAndAppliesMargin(t *testing.T) {
 		"shipping": {Category: "shipping", Offers: []economy.Offer{shipping}},
 		"courier":  {Category: "courier", Offers: []economy.Offer{courier}},
 	}}
-	quote := seatQuote{PriceKopecks: 200, BaseBudgetKopecks: 200, ExtraBudgetKopecks: 250}
+	quote := economy.SeatQuote{PriceKopecks: 200, BaseBudgetKopecks: 200, ExtraBudgetKopecks: 250}
 	operations := []plannedOperation{{"shipping", 1, 500, 100}, {"courier", 1, 500, 0}}
 
 	result := forecastTariff(tariff, quote, operations)
@@ -39,9 +39,9 @@ func TestForecastOptimizesCategoriesAndAppliesMargin(t *testing.T) {
 
 func TestForecastPrefersCheaperProfitableTariff(t *testing.T) {
 	items := []tariffForecast{
-		{Code: "start", Net: 50, seatQuote: seatQuote{PriceKopecks: 100}},
-		{Code: "premium", Net: -1, seatQuote: seatQuote{PriceKopecks: 200}},
-		{Code: "family", Net: 70, seatQuote: seatQuote{PriceKopecks: 300}},
+		{Code: "start", Net: 50, SeatQuote: economy.SeatQuote{PriceKopecks: 100}},
+		{Code: "premium", Net: -1, SeatQuote: economy.SeatQuote{PriceKopecks: 200}},
+		{Code: "family", Net: 70, SeatQuote: economy.SeatQuote{PriceKopecks: 300}},
 	}
 	got := forecastVerdict(items, "premium")
 	if got.Verdict != "downgrade" || got.Recommended != "start" {

@@ -34,7 +34,7 @@ type tariffForecast struct {
 	Code       string   `json:"code"`
 	Version    int      `json:"version"`
 	Categories []string `json:"categories"`
-	seatQuote
+	economy.SeatQuote
 	Base    int64  `json:"base_savings_kopecks"`
 	Extra   int64  `json:"extra_savings_kopecks"`
 	Net     int64  `json:"net_savings_kopecks"`
@@ -50,7 +50,7 @@ type forecastResult struct {
 type tariffRules struct {
 	code           string
 	version, limit int
-	policy         seatPolicy
+	policy         economy.SeatPolicy
 	services       map[string]economy.ServiceRules
 }
 
@@ -60,7 +60,7 @@ type forecastOperation struct {
 	offers []economy.Offer
 }
 
-func forecastTariff(t tariffRules, quote seatQuote, operations []plannedOperation) tariffForecast {
+func forecastTariff(t tariffRules, quote economy.SeatQuote, operations []plannedOperation) tariffForecast {
 	categories := make([]string, 0, 6)
 	for _, op := range operations {
 		rule, ok := t.services[op.Service]
@@ -77,7 +77,7 @@ func forecastTariff(t tariffRules, quote seatQuote, operations []plannedOperatio
 		}
 	}
 
-	best := tariffForecast{Code: t.code, Version: t.version, Categories: []string{}, seatQuote: quote, Net: -quote.PriceKopecks}
+	best := tariffForecast{Code: t.code, Version: t.version, Categories: []string{}, SeatQuote: quote, Net: -quote.PriceKopecks}
 	for mask := 1; mask < 1<<len(categories); mask++ {
 		var selected []string
 		for i, category := range categories {
@@ -101,7 +101,7 @@ func forecastTariff(t tariffRules, quote seatQuote, operations []plannedOperatio
 	return best
 }
 
-func forecastBasket(basket []forecastOperation, mask int, quote seatQuote) (base, extra int64) {
+func forecastBasket(basket []forecastOperation, mask int, quote economy.SeatQuote) (base, extra int64) {
 	for _, op := range basket {
 		if op.bit&mask == 0 {
 			continue
@@ -235,7 +235,7 @@ func estimateEconomy(ctx context.Context, pool *pgxpool.Pool, input economyInput
 	items := make([]tariffForecast, 0, len(tariffs))
 	selected := input.Selected == ""
 	for _, tariff := range tariffs {
-		quote, ok := tariff.policy.quote(input.Seats)
+		quote, ok := tariff.policy.Quote(input.Seats)
 		if !ok {
 			continue
 		}

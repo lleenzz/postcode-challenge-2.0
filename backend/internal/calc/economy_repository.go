@@ -5,11 +5,12 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+	"postcode-challenge/backend/internal/economy"
 )
 
 func forecastTariffs(ctx context.Context, tx pgx.Tx, mode string) ([]tariffRules, error) {
 	rows, err := tx.Query(ctx, `
-SELECT code, version, category_limit, `+seatPolicyColumns+`
+SELECT code, version, category_limit, `+economy.SeatPolicyColumns+`
 FROM (SELECT DISTINCT ON (code) * FROM tariff_versions ORDER BY code, version DESC) AS latest
 WHERE audience = $1 ORDER BY price_kopecks, code`, mode)
 	if err != nil {
@@ -17,7 +18,7 @@ WHERE audience = $1 ORDER BY price_kopecks, code`, mode)
 	}
 	items, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (tariffRules, error) {
 		var item tariffRules
-		err := row.Scan(append([]any{&item.code, &item.version, &item.limit}, item.policy.destinations()...)...)
+		err := row.Scan(append([]any{&item.code, &item.version, &item.limit}, item.policy.Destinations()...)...)
 		return item, err
 	})
 	if err != nil {

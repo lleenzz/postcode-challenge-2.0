@@ -141,18 +141,22 @@ func (p seatPolicy) quote(seats int) (seatQuote, bool) {
 	return result, true
 }
 
-func loadSeatPolicy(ctx context.Context, pool *pgxpool.Pool, code string) (seatPolicy, error) {
-	var p seatPolicy
-	err := pool.QueryRow(ctx, `
-SELECT price_kopecks, COALESCE(extra_seat_price_kopecks, 0),
+const seatPolicyColumns = `price_kopecks, COALESCE(extra_seat_price_kopecks, 0),
        base_budget_kopecks, COALESCE(extra_seat_base_budget_kopecks, 0),
        extra_budget_kopecks, COALESCE(extra_seat_extra_budget_kopecks, 0),
        account_cost_kopecks, COALESCE(extra_seat_account_cost_kopecks, 0),
-       included_seats, extra_seat_price_kopecks IS NOT NULL, net_revenue_bps, reserve_bps
-FROM tariff_versions WHERE code = $1 ORDER BY version DESC LIMIT 1`, code).Scan(
-		&p.price.initial, &p.price.increment, &p.base.initial, &p.base.increment,
+       included_seats, extra_seat_price_kopecks IS NOT NULL, net_revenue_bps, reserve_bps`
+
+func (p *seatPolicy) destinations() []any {
+	return []any{&p.price.initial, &p.price.increment, &p.base.initial, &p.base.increment,
 		&p.extra.initial, &p.extra.increment, &p.cost.initial, &p.cost.increment,
-		&p.included, &p.supportsExtra, &p.netBPS, &p.reserveBPS)
+		&p.included, &p.supportsExtra, &p.netBPS, &p.reserveBPS}
+}
+
+func loadSeatPolicy(ctx context.Context, pool *pgxpool.Pool, code string) (seatPolicy, error) {
+	var p seatPolicy
+	err := pool.QueryRow(ctx, "SELECT "+seatPolicyColumns+
+		" FROM tariff_versions WHERE code = $1 ORDER BY version DESC LIMIT 1", code).Scan(p.destinations()...)
 	if err != nil {
 		return p, fmt.Errorf("read tariff seat policy: %w", err)
 	}

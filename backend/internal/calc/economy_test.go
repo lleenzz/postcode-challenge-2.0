@@ -1,0 +1,73 @@
+package calc
+
+import (
+	"context"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"postcode-challenge/backend/internal/economy"
+)
+
+func TestForecastOptimizesCategoriesAndAppliesMargin(t *testing.T) {
+	shipping := economy.Offer{Code: "shipping", Budget: economy.Base, RateBPS: 5000, OperationCapKopecks: 300}
+	courier := economy.Offer{Code: "courier", Budget: economy.Extra, FixedKopecks: 250, OperationCapKopecks: 250,
+		MarginKopecks: 600, IncrementalBPS: 5000, OperationCostKopecks: 49}
+	tariff := tariffRules{code: "start", limit: 1, services: map[string]serviceRules{
+		"shipping": {"shipping", []economy.Offer{shipping}},
+		"courier":  {"courier", []economy.Offer{courier}},
+	}}
+	quote := seatQuote{PriceKopecks: 200, BaseBudgetKopecks: 200, ExtraBudgetKopecks: 250}
+	operations := []plannedOperation{{"shipping", 1, 500, 100}, {"courier", 1, 500, 0}}
+
+	result := forecastTariff(tariff, quote, operations)
+	if result.Base != 0 || result.Extra != 250 || result.Net != 50 || result.Payback == nil || *result.Payback != 24 {
+		t.Fatalf("profitable forecast = %+v", result)
+	}
+
+	courier.OperationCostKopecks++
+	tariff.services["courier"] = serviceRules{"courier", []economy.Offer{courier}}
+	result = forecastTariff(tariff, quote, operations)
+	if result.Base != 200 || result.Extra != 0 || result.Net != 0 || result.Categories[0] != "shipping" {
+		t.Fatalf("forecast at margin threshold = %+v", result)
+	}
+	if got := forecastVerdict([]tariffForecast{result}, "start"); got.Verdict != "anti_sale" {
+		t.Fatalf("verdict at break-even = %+v", got)
+	}
+}
+
+func TestForecastPrefersCheaperProfitableTariff(t *testing.T) {
+	items := []tariffForecast{
+		{Code: "start", Net: 50, seatQuote: seatQuote{PriceKopecks: 100}},
+		{Code: "premium", Net: -1, seatQuote: seatQuote{PriceKopecks: 200}},
+		{Code: "family", Net: 70, seatQuote: seatQuote{PriceKopecks: 300}},
+	}
+	got := forecastVerdict(items, "premium")
+	if got.Verdict != "downgrade" || got.Recommended != "start" {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestEconomyForecastPostgres(t *testing.T) {
+	dsn := os.Getenv("AUTH_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("AUTH_TEST_DATABASE_URL must point to a migrated test database")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	items, err := estimateEconomy(ctx, pool, economyInput{Mode: "family", Seats: 7, Operations: []plannedOperation{
+		{"shipping", 100, 50000, 10000}, {"courier", 100, 20000, 0},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 || items[0].PriceKopecks != 24700 || items[0].Base != 13300 || items[0].Extra != 35700 {
+		t.Fatalf("family forecast = %+v", items)
+	}
+}

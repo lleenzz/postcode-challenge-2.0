@@ -3,6 +3,75 @@ info:
   title: Почта Премиум API
   version: 0.1.0
 paths:
+  /api/economy/calculate:
+    post:
+      summary: Прогноз экономии по текущим версиям тарифов
+      security: []
+      parameters:
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [mode, seats, operations]
+              properties:
+                mode: {type: string, enum: [b2c, family, b2b]}
+                seats: {type: integer, minimum: 1, maximum: 10000, description: Для b2c всегда 1}
+                selected_tariff: {type: string}
+                operations:
+                  type: array
+                  maxItems: 32
+                  description: Группы операций в порядке расчёта. Сумма quantity не превышает 10000.
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [service, price_kopecks]
+                    properties:
+                      service: {type: string}
+                      quantity: {type: integer, minimum: 0, maximum: 10000, default: 0}
+                      price_kopecks: {type: integer, minimum: 1, maximum: 1000000000}
+                      ordinary_discount_kopecks: {type: integer, minimum: 0, default: 0}
+      responses:
+        '200':
+          description: Выбранные категории и прогноз на расчётный период
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, verdict]
+                properties:
+                  verdict: {type: string, enum: [recommended, downgrade, anti_sale]}
+                  recommended_tariff: {type: string}
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [code, version, categories, price_kopecks, base_budget_kopecks, extra_budget_kopecks, base_savings_kopecks, extra_savings_kopecks, net_savings_kopecks, payback_days]
+                      properties:
+                        code: {type: string}
+                        version: {type: integer}
+                        categories: {type: array, items: {type: string}}
+                        price_kopecks: {type: integer, format: int64}
+                        base_budget_kopecks: {type: integer, format: int64}
+                        extra_budget_kopecks: {type: integer, format: int64}
+                        base_savings_kopecks: {type: integer, format: int64}
+                        extra_savings_kopecks: {type: integer, format: int64}
+                        net_savings_kopecks: {type: integer, format: int64}
+                        payback_days: {type: [integer, 'null'], format: int64}
+        '400':
+          description: Некорректный запрос, неизвестная услуга или недоступный выбранный тариф
+        '403':
+          description: Ошибка проверки CSRF или источника запроса
+        '415':
+          description: Ожидается application/json
+        '429':
+          description: Превышен лимит запросов
   /api/tariffs:
     get:
       summary: Версии тарифов, доступные в каталоге

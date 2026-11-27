@@ -4,17 +4,20 @@ const { expect, test } = require('@playwright/test')
 test.use({ ignoreHTTPSErrors: true })
 
 async function openCabinetSection(page, name) {
-  const menu = page.getByRole('button', { name: /^Разделы кабинета/ })
+  const sidebar = page.getByRole('complementary', { name: /кабинет: навигация/ })
+  const menu = sidebar.getByRole('button', { name: /^Разделы кабинета/ })
+  const link = sidebar.getByRole('link', { name, exact: true })
+  await expect(menu.or(link)).toBeVisible()
   if (await menu.isVisible()) {
     await expect(menu).toHaveAttribute('aria-expanded', 'false')
     await menu.click()
     await expect(menu).toHaveAttribute('aria-expanded', 'true')
-    await page.getByRole('link', { name, exact: true }).click()
+    await link.click()
     await expect(menu).toHaveAttribute('aria-expanded', 'false')
     await expect(menu).toContainText(name)
     await expect(menu).toBeFocused()
   } else {
-    await page.getByRole('link', { name, exact: true }).click()
+    await link.click()
   }
 }
 
@@ -282,7 +285,8 @@ test('компания: сотрудник, лимит, расход, счёт �
     await page.getByRole('button', { name: 'Имитировать оплату' }).click()
     await expect(page.getByRole('status').filter({ hasText: 'оплачен' })).toBeVisible()
     const invoice = await page.request.get(new URL(await page.getByRole('link', { name: 'Открыть HTML-счёт' }).getAttribute('href'), base).href)
-    expect(await invoice.text()).toContain('Демонстрационный счёт')
+    expect(invoice.status()).toBe(200)
+    expect(await invoice.text()).toContain('Демонстрационный документ. Оплата имитируется.')
     await openCabinetSection(page, 'Отчёты')
     await expect(page.getByRole('heading', { name: 'Отчёты', exact: true })).toBeVisible()
     await page.getByRole('combobox', { name: 'Компания', exact: true }).selectOption({ label: name })
@@ -396,39 +400,45 @@ test('Ultra: общий выбор семьи и предложение Почт
     await expect(page.getByText('Предложение использовано в этом периоде.')).toBeVisible()
     await openCabinetSection(page, 'Обзор')
     await expect(page.getByText(/Скидки по личным бонусам 50,00/)).toBeVisible()
-    await test.step('Прогноз Семьи и подключение с допместами и выбранной категорией', async () => {
-      await checkVersionedFamily(member, base)
-    })
   } finally {
     await memberContext.close()
   }
 })
 
-async function checkVersionedFamily(page, base) {
+test('Прогноз Семьи и подключение с допместами и выбранной категорией', async ({ page }) => {
+  const base = process.env.CABINET_TEST_URL ?? 'https://localhost:8443'
+  await signup(page, base, `family-checkout-${randomUUID()}@example.com`)
   await page.goto(new URL('/calculator/versioned', base).href)
   await page.getByLabel('Режим расчёта').selectOption('family')
   await page.getByLabel('Число мест').fill('7')
   const shipping = page.getByRole('group', { name: 'Нерегулируемое отправление' })
   await shipping.getByLabel('Количество').fill('100')
   await shipping.getByLabel('Цена за единицу, ₽').fill('500')
+  const courier = page.getByRole('group', { name: 'Курьер и сбор партии' })
+  await courier.getByLabel('Количество').fill('4')
+  await courier.getByLabel('Цена за единицу, ₽').fill('225')
   await page.getByLabel('Приоритетные визиты').fill('20')
   await page.getByRole('button', { name: 'Рассчитать', exact: true }).click()
   const result = page.getByRole('region', { name: 'Прогноз выгоды' })
   await expect(result.getByText(/Базовая экономия 133,00/)).toBeVisible()
+  await expect(result.getByText(/Чистая выгода 66,00/)).toBeVisible()
   await result.getByText('Оценка сервисных привилегий').click()
   await expect(result.getByText('Экономия времени 30 мин.')).toBeVisible()
   await result.getByRole('link', { name: 'Условия подключения' }).click()
   await expect(page.getByLabel('Число мест')).toHaveValue('7')
   await expect(page.getByRole('checkbox', { name: 'Отправления и упаковка' })).toBeChecked()
+  await expect(page.getByRole('checkbox', { name: 'Курьер и доставка' })).toBeChecked()
   await expect(page.getByText(/К оплате 247,00/)).toBeVisible()
   const submit = page.getByRole('button', { name: 'Подключить с тестовой оплатой' })
   await expect(submit).toBeDisabled()
   await page.getByRole('checkbox', { name: /Подтверждаю цену/ }).check()
+  await expect(submit).toBeDisabled()
+  await page.getByRole('checkbox', { name: /Соглашаюсь на обработку персональных данных для оформления/ }).check()
   await submit.click()
   await expect(page.getByText('Тариф подключён.')).toBeVisible()
   await page.getByRole('link', { name: 'Вернуться к подписке' }).click()
   await expect(page.getByRole('heading', { name: 'Семья · Действует' })).toBeVisible()
-}
+})
 
 async function checkVersionedCompany(page, base, company) {
   await page.goto(new URL('/business/subscription/versioned', base).href)
@@ -437,7 +447,10 @@ async function checkVersionedCompany(page, base, company) {
   await page.getByRole('checkbox', { name: 'Курьер и доставка' }).check()
   await expect(page.getByText(/К оплате 1\s650,00/)).toBeVisible()
   await page.getByRole('checkbox', { name: /Подтверждаю цену/ }).check()
-  await page.getByRole('button', { name: 'Подключить с тестовой оплатой' }).click()
+  const submit = page.getByRole('button', { name: 'Подключить с тестовой оплатой' })
+  await expect(submit).toBeDisabled()
+  await page.getByRole('checkbox', { name: /Соглашаюсь на обработку персональных данных для оформления/ }).check()
+  await submit.click()
   await expect(page.getByText('Тариф подключён.')).toBeVisible()
   await page.reload()
   await page.getByRole('combobox', { name: 'Компания', exact: true }).selectOption({ label: company.name })

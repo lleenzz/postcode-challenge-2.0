@@ -69,7 +69,7 @@ jobs:
           go run ./cmd/api seed
           AUTH_TEST_DATABASE_URL="$DATABASE_URL" go test -race ./internal/auth -run 'Postgres$'
           AUTH_TEST_DATABASE_URL="$DATABASE_URL" make -C .. test-stage2
-          AUTH_TEST_DATABASE_URL="$DATABASE_URL" go test -race ./internal/demand ./internal/corp
+          AUTH_TEST_DATABASE_URL="$DATABASE_URL" go test -race ./internal/demand ./internal/corp ./internal/economy ./internal/calc
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'

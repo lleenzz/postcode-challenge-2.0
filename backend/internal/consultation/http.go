@@ -186,6 +186,9 @@ func interpret(ctx context.Context, provider classifyIntent, input request) (cla
 		result := outsideScope()
 		return model, withoutIDs, &result
 	}
+	if model.Intent == "points_expiry" || model.Intent == "points" && missingPointsExpiryDetail(model, q) {
+		model.Detail = "next_expiry"
+	}
 	model.Intent = intentForDetail(model.Intent, model.Detail)
 	return model, withoutIDs + " " + text, nil
 }

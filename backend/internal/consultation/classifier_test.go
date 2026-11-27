@@ -240,3 +240,27 @@ func TestCabinetPeriodUsesModelSelection(t *testing.T) {
 		t.Fatalf("expected explicit month, got %s", month)
 	}
 }
+
+func TestSelectPointsExpiryWithoutConfusingBalanceOrRules(t *testing.T) {
+	for _, tc := range []struct {
+		question, intent, wantIntent, wantDetail string
+	}{
+		{"Когда истекут мои баллы?", "points", "points", "next_expiry"},
+		{"До какого числа действуют мои баллы?", "points_expiry", "points", "next_expiry"},
+		{"Покажи баланс, а не дату сгорания баллов", "points", "points", ""},
+		{"Сколько баллов на моём счету?", "points", "points", ""},
+		{"Как долго действуют баллы?", "points_rules", "points_rules", ""},
+		{"Как долго действуют баллы?", "points", "points", ""},
+		{"Когда истекут мои баллы?", "off_topic", "off_topic", ""},
+	} {
+		t.Run(tc.question+"/"+tc.intent, func(t *testing.T) {
+			provider := func(context.Context, string) classification {
+				return classification{Intent: tc.intent}
+			}
+			got, _, _ := interpret(context.Background(), provider, request{Question: tc.question, Context: "personal"})
+			if got.Intent != tc.wantIntent || got.Detail != tc.wantDetail {
+				t.Fatalf("got %+v, want %q/%q", got, tc.wantIntent, tc.wantDetail)
+			}
+		})
+	}
+}

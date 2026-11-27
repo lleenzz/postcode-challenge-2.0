@@ -160,6 +160,13 @@ test('регистрация, подключение, активация бон�
   const packaging = page.getByRole('listitem').filter({ hasText: /Упаковка · Начислено/ })
   await expect(packaging).toBeVisible()
   const order = (await packaging.innerText()).match(/№(\d+)/)[1]
+  if (process.env.CABINET_TEST_LIVE_AI === '1') {
+    const expiry = await consult(page, base, 'personal', 'Когда сгорят мои накопленные баллы?')
+    expect(expiry.kind).toBe('answer')
+    expect(expiry.text).toMatch(/Ближайшая дата сгорания баллов — \d{2}\.\d{2}\.\d{4}/)
+    expect(expiry.sources).toContainEqual(expect.objectContaining({ url: '/profile/cashback' }))
+    await delay(1_100)
+  }
   const explanation = await consult(page, base, 'personal', `Заказ №${order}`)
   expect(explanation.text).toMatch(/Начислено.*списано 10,00/)
   expect(explanation.sources).toContainEqual(expect.objectContaining({ version: 'demo-v1', url: '/terms#points-rules' }))
@@ -215,6 +222,7 @@ test('регистрация, подключение, активация бон�
 })
 
 test('компания: сотрудник, лимит, расход, счёт и отчёт', async ({ page, browser, isMobile }) => {
+  if (process.env.CABINET_TEST_LIVE_AI === '1') test.setTimeout(90_000)
   const base = process.env.CABINET_TEST_URL ?? 'https://localhost:8443'
   const employeeContext = await browser.newContext({ ignoreHTTPSErrors: true })
   const employee = await employeeContext.newPage()
@@ -512,5 +520,30 @@ test('консультант отвечает о составе и годово�
     expect(selectedBenefits.text).toContain('Семейный доступ')
     expect(selectedBenefits.text).not.toContain('«Стандарт»')
 
+  }
+})
+
+test('GigaChat различает личную дату, баланс и общие правила', async ({ page }) => {
+  test.skip(process.env.CABINET_TEST_LIVE_AI !== '1', 'Требуется живой GigaChat')
+  test.setTimeout(90_000)
+  const base = process.env.CABINET_TEST_URL ?? 'https://localhost:8443'
+  await signup(page, base, `consultation-boundaries-${randomUUID()}@example.com`)
+
+  const cases = [
+    ['До какого числа действуют мои баллы?', 'insufficient_data', /нет ближайшей даты сгорания/],
+    ['Сколько баллов осталось у меня?', 'answer', /Доступно баллов на 0,00/],
+    ['Когда пропадут баллы у меня?', 'insufficient_data', /нет ближайшей даты сгорания/],
+    ['Как долго вообще действуют баллы после начисления?', 'answer', /шесть календарных месяцев/],
+    ['Каким процентом оплаты можно закрыть покупку баллами?', 'answer', /30%/],
+    ['Сколько баллов нужно для поступления в университет?', 'out_of_scope', /Почта Премиум/],
+    ['Какой срок действия у подписки Про?', 'answer', /месяц/],
+    ['Посчитай, окупится ли подписка на отправлениях', 'clarification', /сколько/i],
+    ['Что станет с подпиской после отключения автопродления?', 'answer', /конца/],
+  ]
+  for (const [question, kind, fact] of cases) {
+    await delay(1_100)
+    const result = await consult(page, base, 'personal', question)
+    expect.soft(result.kind, question).toBe(kind)
+    expect.soft(result.text, question).toMatch(fact)
   }
 })

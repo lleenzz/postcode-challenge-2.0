@@ -101,7 +101,15 @@ func personalQuestion(q string) bool {
 }
 
 func pointExpiryQuestion(q string) bool {
-	return has(q, "сгор", "долго действ", "срок") && has(q, "балл", "кэшб")
+	return has(q, "сгор", "истек", "пропад", "долго действ", "срок") && has(q, "балл", "кэшб")
+}
+
+// Recover a missing selector only within the points scenario and only for a
+// direct timing request. Leave negation and alternatives to the classifier.
+func missingPointsExpiryDetail(model classification, q string) bool {
+	return model.Detail == "" && (!model.FromModel || personalQuestion(q)) && pointExpiryQuestion(q) &&
+		has(q, "когда", "дата", "числа", "долго", "срок") &&
+		!has(q, " не ", " а ", " или ", " вместо ")
 }
 
 // A focus identifies the specific fact required by a high-confidence question.

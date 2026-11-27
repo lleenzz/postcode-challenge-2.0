@@ -522,7 +522,7 @@ func (s scenarios) personalReply(ctx context.Context, q string, operation int64,
 		if facts.PointsExpiry != nil {
 			body += " Ближайшее сгорание " + date(facts.PointsExpiry) + "."
 		}
-		if model.Detail == "next_expiry" || !model.FromModel && pointExpiryQuestion(q) {
+		if model.Detail == "next_expiry" {
 			if facts.PointsExpiry == nil {
 				return replyTo("insufficient_data", "В кабинете нет ближайшей даты сгорания баллов.", "points", "demo-v1", "Баллы и история заказов", "/profile/cashback"), nil
 			}

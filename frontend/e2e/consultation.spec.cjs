@@ -49,12 +49,26 @@ test('чат сравнивает тарифы по объёму услуг из
   await ask('5')
   const result = dialog.getByText(/Сравнение за месяц/)
   await expect(result).toContainText(/демодопущения.*Стандарт.*29,00.*Про.*149,00.*Ультра.*399,00/s)
-  const token = (await (await page.request.get(new URL('/api/auth/csrf', base).href)).json()).token
-  const estimate = await page.request.post(new URL('/api/demand/calc', base).href, {
-    headers: { 'X-CSRF-Token': token }, data: { audience: 'b2c', quantities: { shipping_discount: 5 }, seats: 0 },
+  const csrf = await page.request.get(new URL('/api/auth/csrf', base).href)
+  expect(csrf.status()).toBe(200)
+  const { token } = await csrf.json()
+  const readEstimate = async () => {
+    const estimate = await page.request.post(new URL('/api/demand/calc', base).href, {
+      headers: { 'X-CSRF-Token': token, Connection: 'close' },
+      data: { audience: 'b2c', quantities: { shipping_discount: 5 }, seats: 0 },
+      timeout: 5000,
+    })
+    expect(estimate.status()).toBe(200)
+    return estimate.json()
+  }
+  const { plans } = await readEstimate().catch(error => {
+    // CI can lose the response body after the headers arrive. Repeat only this calculation.
+    if (!/^apiRequestContext\.post: aborted\b/m.test(error.message)) throw error
+    console.warn('Retrying comparison calculation after the response was aborted.')
+    return readEstimate()
   })
-  expect(estimate.ok()).toBeTruthy()
-  for (const tariff of (await estimate.json()).plans) {
+  expect(plans).toHaveLength(3)
+  for (const tariff of plans) {
     const absolute = Math.abs(tariff.net_minor)
     const formatted = `${tariff.net_minor < 0 ? '−' : ''}${Math.trunc(absolute / 100)},${String(absolute % 100).padStart(2, '0')} ₽`
     await expect(result).toContainText(`${tariff.name} — подписка`)

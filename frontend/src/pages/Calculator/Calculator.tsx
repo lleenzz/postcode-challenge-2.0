@@ -1,10 +1,28 @@
-import { useDeferredValue, useState } from 'react'
+import { useDeferredValue, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
+import {
+  AlertCircle,
+  ArrowRight,
+  CheckCircle2,
+  ChevronDown,
+  Minus,
+  Plus,
+  Sparkles,
+  TrendingUp,
+} from 'lucide-react'
 import Header from '../../components/Header/Header'
+import Logo from '../../components/Logo/Logo'
 import { AuthError, getCsrf } from '../../api/auth'
+import { fetchTariffs } from '../../api/economy'
 import { readJson } from '../../api/http'
-import Dropdown from '../../components/Dropdown/Dropdown'
+import {
+  mergeTariffCatalog,
+  resolveTariffSlug,
+  type MergedTariff,
+  type PreorderPlanCode,
+  type TariffSlug,
+} from '../../data/tariffs'
 import './Calculator.scss'
 
 interface Service {
@@ -17,6 +35,15 @@ interface Service {
   audience?: string
 }
 
+interface BonusSaving {
+  code: string
+  name: string
+  amount_minor: number
+  monthly_cap_minor: number | null
+  monthly_count_limit: number | null
+  is_assumption: boolean
+}
+
 interface Estimate {
   code: string
   name: string
@@ -26,7 +53,7 @@ interface Estimate {
   payback_months: number | null
   break_even_batches: number | null
   is_assumption: boolean
-  bonuses: { code: string; name: string; amount_minor: number; monthly_cap_minor: number | null; monthly_count_limit: number | null; is_assumption: boolean }[]
+  bonuses: BonusSaving[]
 }
 
 interface Quote {
@@ -35,7 +62,130 @@ interface Quote {
   explanation: string
 }
 
-const money = (minor: number) => (minor / 100).toLocaleString('ru-RU', { style: 'currency', currency: 'RUB' })
+interface NormalizedPlan {
+  slug: TariffSlug
+  preorderCode: PreorderPlanCode
+  name: string
+  priceMinor: number
+  totalMinor: number
+  netMinor: number
+  paybackDays: number | null
+  bonuses: BonusSaving[]
+  seats: number
+  isBusiness: boolean
+}
+
+interface Preset {
+  id: string
+  name: string
+  audience: 'b2c' | 'b2b'
+  seats?: number
+  description: string
+  values: Record<string, number>
+}
+
+const B2C_PRESETS: Preset[] = [
+  {
+    id: 'rare',
+    name: 'Захожу редко',
+    audience: 'b2c',
+    description: '1–2 посылки в месяц',
+    values: {
+      shipping_discount: 1,
+      packaging_discount: 1,
+      courier_discount: 0,
+      free_redirect: 0,
+      press_discount: 0,
+    },
+  },
+  {
+    id: 'medium',
+    name: 'Несколько посылок',
+    audience: 'b2c',
+    description: 'Для покупок и подарков',
+    values: {
+      shipping_discount: 4,
+      packaging_discount: 4,
+      courier_discount: 1,
+      free_redirect: 1,
+      press_discount: 0,
+    },
+  },
+  {
+    id: 'active',
+    name: 'Активный пользователь',
+    audience: 'b2c',
+    description: 'Частые отправления и курьер',
+    values: {
+      shipping_discount: 10,
+      packaging_discount: 8,
+      courier_discount: 3,
+      free_redirect: 2,
+      press_discount: 1,
+    },
+  },
+]
+
+const B2B_PRESETS: Preset[] = [
+  {
+    id: 'small-business',
+    name: 'Малый бизнес',
+    audience: 'b2b',
+    seats: 5,
+    description: 'До 15 отправлений в месяц',
+    values: {
+      shipping_discount: 15,
+      packaging_discount: 15,
+      courier_discount: 3,
+      po_box_or_fulfillment: 1,
+    },
+  },
+  {
+    id: 'ecommerce',
+    name: 'Интернет-магазин',
+    audience: 'b2b',
+    seats: 5,
+    description: 'Регулярные отправки заказов',
+    values: {
+      shipping_discount: 45,
+      packaging_discount: 40,
+      courier_discount: 10,
+      po_box_or_fulfillment: 4,
+    },
+  },
+  {
+    id: 'batch-shipping',
+    name: 'Партионные отправки',
+    audience: 'b2b',
+    seats: 8,
+    description: 'Крупный объём и команда',
+    values: {
+      shipping_discount: 90,
+      packaging_discount: 80,
+      courier_discount: 20,
+      po_box_or_fulfillment: 8,
+    },
+  },
+]
+
+const B2C_PLAN_ORDER: TariffSlug[] = ['start', 'premium', 'family']
+const B2B_PLAN_ORDER: TariffSlug[] = ['business']
+
+function formatMoney(minor: number): string {
+  const hasKopecks = Math.abs(minor) % 100 !== 0
+  return (minor / 100).toLocaleString('ru-RU', {
+    style: 'currency',
+    currency: 'RUB',
+    minimumFractionDigits: hasKopecks ? 2 : 0,
+    maximumFractionDigits: 2,
+  })
+}
+
+function formatNetAmount(netMinor: number): string {
+  if (netMinor > 0) return `+${formatMoney(netMinor)} / мес`
+  if (netMinor < 0) return `−${formatMoney(Math.abs(netMinor))} / мес`
+  return `${formatMoney(0)} / мес`
+}
 
 async function request<T>(path: string, init: RequestInit) {
   const response = await fetch(`/api${path}`, init)
@@ -43,51 +193,221 @@ async function request<T>(path: string, init: RequestInit) {
   return readJson<T>(response)
 }
 
-function Result({ plan, recommended, onSelect }: { plan: Estimate; recommended: boolean; onSelect?: (plan: string) => void }) {
+function normalizePlans(
+  rawPlans: Estimate[],
+  mergedCatalog: MergedTariff[],
+  audience: 'b2c' | 'b2b',
+  seats: number
+): { plans: NormalizedPlan[]; recommendedSlug: TariffSlug | null } {
+  const catalogBySlug = new Map(mergedCatalog.map((item) => [item.slug, item]))
+  const bySlug = new Map<TariffSlug, NormalizedPlan>()
+
+  for (const raw of rawPlans) {
+    const slug = resolveTariffSlug(raw.code)
+    if (!slug) continue
+    const meta = catalogBySlug.get(slug)
+    if (!meta) continue
+
+    const isBusiness = slug === 'business'
+    const extraSeats = isBusiness ? Math.max(0, seats - meta.includedSeats) : 0
+    const extraSeatPrice = meta.extraSeatPriceKopecks ?? 0
+    const priceMinor = meta.priceKopecks + extraSeats * extraSeatPrice
+
+    const totalMinor = raw.total_minor
+    const netMinor = totalMinor - priceMinor
+    const paybackDays =
+      totalMinor > 0 && priceMinor <= totalMinor
+        ? Math.max(1, Math.round((30 * priceMinor) / totalMinor))
+        : null
+
+    bySlug.set(slug, {
+      slug,
+      preorderCode: meta.preorderCode,
+      name: meta.name,
+      priceMinor,
+      totalMinor,
+      netMinor,
+      paybackDays,
+      bonuses: raw.bonuses,
+      seats: isBusiness ? seats : meta.includedSeats,
+      isBusiness,
+    })
+  }
+
+  const order = audience === 'b2b' ? B2B_PLAN_ORDER : B2C_PLAN_ORDER
+  const plans = order
+    .map((slug) => bySlug.get(slug))
+    .filter((item): item is NormalizedPlan => Boolean(item))
+
+  let best: NormalizedPlan | null = null
+  for (const item of plans) {
+    if (item.netMinor <= 0) continue
+    if (
+      !best ||
+      item.netMinor > best.netMinor ||
+      (item.netMinor === best.netMinor && item.priceMinor < best.priceMinor)
+    ) {
+      best = item
+    }
+  }
+
+  return {
+    plans,
+    recommendedSlug: best ? best.slug : null,
+  }
+}
+
+function ResultCard({
+  plan,
+  recommended,
+  onSelect,
+}: {
+  plan: NormalizedPlan
+  recommended: boolean
+  onSelect?: (plan: string) => void
+}) {
+  const isPositive = plan.netMinor > 0
+
+  const connectHref = plan.isBusiness
+    ? `/business/subscription/versioned?plan=${plan.slug}&seats=${plan.seats}`
+    : `/profile/subscription/versioned?plan=${plan.slug}`
+
   return (
-    <article className={recommended ? "calculator__result calculator__result--recommended" : "calculator__result"}>
-      <h3>{plan.name}{recommended && ' · Рекомендуем'}</h3>
-      <p><strong>{money(plan.net_minor)} в месяц</strong> после оплаты подписки</p>
-      <p>Бонусы {money(plan.total_minor)} · Подписка {money(plan.price_minor)}{plan.is_assumption && ' · Допущение'}</p>
-      <p>{plan.payback_months === null ? 'При текущем объёме подписка не окупается.' : `Окупаемость при равномерном использовании: ${(plan.payback_months * 30).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} дн.`}</p>
-      <p>{plan.break_even_batches === null ? 'При таком наборе услуг окупаемость не достигается в пределах расчёта.' : `Порог окупаемости: ${plan.break_even_batches} × указанный месячный набор.`}</p>
-      <details>
-        <summary>Разбивка по бонусам</summary>
-        <ul>{plan.bonuses.map(bonus => (
-          <li key={bonus.code}>
-            {bonus.name} — {money(bonus.amount_minor)}
-            {bonus.monthly_cap_minor !== null && ` · до ${money(bonus.monthly_cap_minor)}`}
-            {bonus.monthly_count_limit !== null && ` · до ${bonus.monthly_count_limit} использований`}
-            {bonus.is_assumption && ' · Допущение'}
-          </li>
-        ))}</ul>
+    <article
+      className={`calculator__plan-card${recommended ? ' is-recommended' : ''}${isPositive ? ' is-profitable' : ''}`}
+    >
+      <div className="calculator__plan-header">
+        <h3 className="calculator__plan-name">{plan.name}</h3>
+
+        {recommended ? (
+          <span className="calculator__badge calculator__badge--recommended">
+            <Sparkles size={13} />
+            <span>Оптимальный выбор</span>
+          </span>
+        ) : isPositive ? (
+          <span className="calculator__badge calculator__badge--profitable">
+            <TrendingUp size={13} />
+            <span>Выгодно</span>
+          </span>
+        ) : (
+          <span className="calculator__badge calculator__badge--neutral">
+            <span>Не окупается</span>
+          </span>
+        )}
+      </div>
+
+      <div className="calculator__plan-net">
+        <div className={`calculator__net-amount ${isPositive ? 'positive' : 'neutral'}`}>
+          {formatNetAmount(plan.netMinor)}
+        </div>
+        <div className="calculator__net-sub">
+          {isPositive
+            ? 'чистая экономия после оплаты подписки'
+            : 'чистый итог после оплаты подписки'}
+        </div>
+      </div>
+
+      <div className="calculator__metrics-table">
+        <div className="calculator__metric-row">
+          <span className="calculator__metric-label">Экономия по бонусам</span>
+          <span className="calculator__metric-val font-semibold">{formatMoney(plan.totalMinor)}</span>
+        </div>
+        <div className="calculator__metric-row">
+          <span className="calculator__metric-label">Подписка</span>
+          <span className="calculator__metric-val">
+            {formatMoney(plan.priceMinor)} / мес
+            {plan.isBusiness && plan.seats > 5 ? ` (${plan.seats} мест)` : ''}
+          </span>
+        </div>
+        <div className="calculator__metric-row">
+          <span className="calculator__metric-label">Окупаемость</span>
+          <span className="calculator__metric-val">
+            {plan.paybackDays !== null ? `${plan.paybackDays} дн.` : 'Не окупается'}
+          </span>
+        </div>
+      </div>
+
+      <details className="calculator__bonus-accordion">
+        <summary className="calculator__accordion-summary">
+          <span>Разбивка по бонусам ({plan.bonuses.length})</span>
+          <ChevronDown size={16} className="calculator__accordion-arrow" />
+        </summary>
+        <ul className="calculator__bonus-list">
+          {plan.bonuses.map((bonus) => (
+            <li key={bonus.code} className="calculator__bonus-item">
+              <span className="calculator__bonus-item-title">{bonus.name}</span>
+              <div className="calculator__bonus-item-val">
+                <span className="font-semibold">{formatMoney(bonus.amount_minor)}</span>
+                {bonus.monthly_cap_minor !== null && (
+                  <span className="calculator__bonus-cap">лимит {formatMoney(bonus.monthly_cap_minor)}</span>
+                )}
+                {bonus.monthly_count_limit !== null && (
+                  <span className="calculator__bonus-cap">до {bonus.monthly_count_limit} шт.</span>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
       </details>
-      {onSelect ? <a className="btn btn-outline" href="#preorder" onClick={() => onSelect(plan.code)}>Выбрать {plan.name}</a>
-        : plan.code === 'business'
-        ? <p>Подключение Бизнеса появится в корпоративном кабинете.</p>
-        : <Link className="btn btn-outline" to={`/profile/subscription?plan=${plan.code}`}>Подключить {plan.name}</Link>}
+
+      <div className="calculator__action-row">
+        {onSelect ? (
+          <button
+            type="button"
+            className="calculator__btn calculator__btn--primary"
+            onClick={() => onSelect(plan.preorderCode)}
+          >
+            Подключить
+          </button>
+        ) : (
+          <Link to={connectHref} className="calculator__btn calculator__btn--primary">
+            Подключить
+          </Link>
+        )}
+
+        <Link to={`/plans/${plan.slug}`} className="calculator__btn calculator__btn--secondary">
+          <span>Подробнее</span>
+          <ArrowRight size={15} />
+        </Link>
+      </div>
     </article>
   )
 }
 
-export default function Calculator({ embedded = false, ready = true, onSelect }: {
+export default function Calculator({
+  embedded = false,
+  ready = true,
+  onSelect,
+}: {
   embedded?: boolean
   ready?: boolean
   onSelect?: (plan: string) => void
 }) {
   const path = embedded ? '/demand/calc' : '/calc'
-  const Container = embedded ? 'section' : 'main'
   const Title = embedded ? 'h2' : 'h1'
-  const [audience, setAudience] = useState('b2c')
+
+  const [audience, setAudience] = useState<'b2c' | 'b2b'>('b2c')
   const [seats, setSeats] = useState(5)
   const [quantities, setQuantities] = useState<Record<string, number>>({})
+  const [activePreset, setActivePreset] = useState<string | null>(null)
+
   const deferred = useDeferredValue(quantities)
+
   const catalog = useQuery({
     queryKey: ['calculator-catalog', path],
     queryFn: ({ signal }) => request<{ items: Service[] }>(`${path}/catalog`, { signal }),
     retry: false,
   })
-  const services = catalog.data?.items.filter(service => !service.audience || service.audience === audience) ?? []
+
+  const versionedTariffs = useQuery({
+    queryKey: ['versioned-tariffs'],
+    queryFn: ({ signal }) => fetchTariffs(signal),
+    retry: false,
+  })
+
+  const services =
+    catalog.data?.items.filter((service) => !service.audience || service.audience === audience) ?? []
+
   const quote = useQuery({
     queryKey: ['calculator-quote', path, audience, seats, deferred],
     queryFn: async ({ signal }) => {
@@ -96,71 +416,384 @@ export default function Calculator({ embedded = false, ready = true, onSelect }:
         method: 'POST',
         signal,
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token },
-        body: JSON.stringify({ audience, seats: audience === 'b2b' ? seats : 0, quantities: Object.fromEntries(services.map(({ code }) => [code, deferred[code] ?? 0])) }),
+        body: JSON.stringify({
+          audience,
+          seats: audience === 'b2b' ? seats : 0,
+          quantities: Object.fromEntries(services.map(({ code }) => [code, deferred[code] ?? 0])),
+        }),
       })
     },
     enabled: ready && Boolean(catalog.data?.items.length),
     retry: false,
   })
+
+  const mergedTariffs = useMemo(
+    () => mergeTariffCatalog(versionedTariffs.data?.items),
+    [versionedTariffs.data?.items]
+  )
+
+  const normalized = useMemo(() => {
+    if (!quote.data) return null
+    return normalizePlans(quote.data.plans, mergedTariffs, audience, seats)
+  }, [quote.data, mergedTariffs, audience, seats])
+
   const error = catalog.error ?? quote.error
+  const presets = audience === 'b2b' ? B2B_PRESETS : B2C_PRESETS
+  const recommendedPlan = normalized?.plans.find((p) => p.slug === normalized.recommendedSlug)
+  const hasProfitablePlan = Boolean(recommendedPlan)
+
+  const handleAudienceChange = (newAudience: 'b2c' | 'b2b') => {
+    setAudience(newAudience)
+    setQuantities({})
+    setActivePreset(null)
+    if (newAudience === 'b2b') {
+      setSeats(5)
+    }
+  }
+
+  const applyPreset = (preset: Preset) => {
+    setActivePreset(preset.id)
+    if (preset.audience === 'b2b' && preset.seats) {
+      setSeats(preset.seats)
+    }
+
+    const newQuantities: Record<string, number> = {}
+    const available =
+      catalog.data?.items.filter((s) => !s.audience || s.audience === preset.audience) ?? []
+
+    for (const service of available) {
+      newQuantities[service.code] = preset.values[service.code] ?? 0
+    }
+
+    setQuantities(newQuantities)
+  }
+
+  const handleQuantityChange = (code: string, delta: number) => {
+    setActivePreset(null)
+    setQuantities((prev) => {
+      const current = prev[code] ?? 0
+      const next = Math.max(0, Math.min(10000, current + delta))
+      return { ...prev, [code]: next }
+    })
+  }
+
+  const handleQuantityInput = (code: string, rawVal: string) => {
+    setActivePreset(null)
+    const val = rawVal === '' ? 0 : parseInt(rawVal, 10)
+    if (isNaN(val)) return
+    setQuantities((prev) => ({
+      ...prev,
+      [code]: Math.max(0, Math.min(10000, val)),
+    }))
+  }
+
+  const calculatorBody = (
+    <div className="calculator__inner">
+      {error instanceof AuthError && error.status === 401 ? (
+        <div className="calculator__auth-alert" role="alert">
+          <AlertCircle size={20} />
+          <span>
+            <Link to="/auth/login?return=calculator" className="calculator__auth-link">
+              Войдите в аккаунт
+            </Link>
+            , чтобы произвести детальный расчёт выгоды.
+          </span>
+        </div>
+      ) : error ? (
+        <div className="calculator__error-alert" role="alert">
+          <AlertCircle size={20} />
+          <span>Не удалось загрузить каталог или расчёт. Обновите страницу и попробуйте ещё раз.</span>
+        </div>
+      ) : null}
+
+      {catalog.isPending && (
+        <div className="calculator__loading-state" role="status">
+          <div className="calculator__spinner" />
+          <span>Загружаем каталог услуг…</span>
+        </div>
+      )}
+
+      {catalog.data?.items.length === 0 && (
+        <div className="calculator__empty-state">
+          <p>Каталог услуг пока не содержит доступных позиций.</p>
+        </div>
+      )}
+
+      {Boolean(catalog.data?.items.length) && (
+        <div className="calculator__split-grid">
+          {/* LEFT COLUMN: Controls & Service Inputs */}
+          <div className="calculator__inputs-col">
+            <div className="calculator__audience-segment" role="tablist" aria-label="Формат подписки">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={audience === 'b2c'}
+                className={`calculator__audience-pill${audience === 'b2c' ? ' active' : ''}`}
+                onClick={() => handleAudienceChange('b2c')}
+              >
+                Для себя (Физлицо)
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={audience === 'b2b'}
+                className={`calculator__audience-pill${audience === 'b2b' ? ' active' : ''}`}
+                onClick={() => handleAudienceChange('b2b')}
+              >
+                Для компании (Бизнес)
+              </button>
+            </div>
+
+            <div className="calculator__presets-wrapper">
+              <span className="calculator__presets-label">Быстрые пресеты</span>
+              <div className="calculator__presets-chips">
+                {presets.map((preset) => {
+                  const isSelected = activePreset === preset.id
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      className={`calculator__preset-chip${isSelected ? ' active' : ''}`}
+                      onClick={() => applyPreset(preset)}
+                      title={preset.description}
+                    >
+                      {preset.name}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <div className="calculator__services-section">
+              <div className="calculator__section-subtitle">
+                <span>Объём услуг в месяц</span>
+              </div>
+
+              {audience === 'b2b' && (
+                <div className="calculator__service-card calculator__service-card--seats">
+                  <div className="calculator__service-info">
+                    <div className="calculator__service-name">Количество сотрудников (мест)</div>
+                    <div className="calculator__service-meta">
+                      5 мест включено в «Бизнес», доп. место — 200 ₽/мес, бухгалтер бесплатно.
+                    </div>
+                  </div>
+                  <div className="calculator__stepper">
+                    <button
+                      type="button"
+                      className="calculator__stepper-btn"
+                      onClick={() => {
+                        setActivePreset(null)
+                        setSeats((prev) => Math.max(1, prev - 1))
+                      }}
+                      disabled={seats <= 1}
+                      aria-label="Уменьшить количество мест"
+                    >
+                      <Minus size={16} />
+                    </button>
+                    <input
+                      type="number"
+                      min="1"
+                      max="10000"
+                      className="calculator__stepper-input"
+                      aria-label="Количество мест"
+                      value={seats}
+                      onChange={(e) => {
+                        setActivePreset(null)
+                        const v = parseInt(e.target.value, 10)
+                        if (!isNaN(v)) setSeats(Math.max(1, Math.min(10000, v)))
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="calculator__stepper-btn"
+                      onClick={() => {
+                        setActivePreset(null)
+                        setSeats((prev) => Math.min(10000, prev + 1))
+                      }}
+                      disabled={seats >= 10000}
+                      aria-label="Увеличить количество мест"
+                    >
+                      <Plus size={16} />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="calculator__services-list">
+                {services.map((service) => {
+                  const qty = quantities[service.code] ?? 0
+                  return (
+                    <div key={service.code} className="calculator__service-card">
+                      <div className="calculator__service-info">
+                        <div className="calculator__service-name">{service.name}</div>
+                        <div className="calculator__service-meta">
+                          <span>{formatMoney(service.price_minor)} за ед.</span>
+                        </div>
+                      </div>
+
+                      <div className="calculator__stepper">
+                        <button
+                          type="button"
+                          className="calculator__stepper-btn"
+                          onClick={() => handleQuantityChange(service.code, -1)}
+                          disabled={qty <= 0}
+                          aria-label={`Уменьшить количество: ${service.name}`}
+                        >
+                          <Minus size={16} />
+                        </button>
+                        <input
+                          type="number"
+                          min="0"
+                          max="10000"
+                          className="calculator__stepper-input"
+                          aria-label={service.name}
+                          value={qty === 0 ? '' : qty}
+                          placeholder="0"
+                          onChange={(e) => handleQuantityInput(service.code, e.target.value)}
+                        />
+                        <button
+                          type="button"
+                          className="calculator__stepper-btn"
+                          onClick={() => handleQuantityChange(service.code, 1)}
+                          disabled={qty >= 10000}
+                          aria-label={`Увеличить количество: ${service.name}`}
+                        >
+                          <Plus size={16} />
+                        </button>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+
+            <details className="calculator__how-it-works">
+              <summary className="calculator__how-it-works-summary">
+                <span>Как производятся расчёты</span>
+                <ChevronDown size={16} className="calculator__how-it-works-arrow" />
+              </summary>
+              <div className="calculator__how-it-works-content">
+                <p>
+                  Суммируем скидки по каждой услуге в пределах месячных лимитов и возврат баллами (1 балл = 1 ₽),
+                  затем вычитаем актуальную стоимость подписки и дополнительных мест. Базовые цены услуг, лимиты
+                  и параметры скидок являются расчётными допущениями демонстрационного прототипа. Пробный период,
+                  партнёрские предложения и экономия времени в очереди в денежный итог не включаются.
+                </p>
+              </div>
+            </details>
+          </div>
+
+          {/* RIGHT COLUMN: Results & Verdict */}
+          <div className="calculator__results-col" role="region" aria-label="Результаты расчёта">
+            {quote.isFetching && (
+              <div className="calculator__fetching-indicator" role="status">
+                <div className="calculator__spinner-sm" />
+                <span>Пересчитываем выгоду…</span>
+              </div>
+            )}
+
+            {normalized && !hasProfitablePlan && (
+              <div className="calculator__verdict-card">
+                <div className="calculator__verdict-header">
+                  <CheckCircle2 size={18} className="calculator__verdict-icon" />
+                  <span className="calculator__verdict-title">Честный вердикт</span>
+                </div>
+                <p className="calculator__verdict-text">
+                  При таком объёме подписка не окупится — выгоднее пользоваться обычной Почтой без переплаты.
+                </p>
+              </div>
+            )}
+
+            {normalized && recommendedPlan && (
+              <div className="calculator__explanation-card">
+                <Sparkles size={18} className="calculator__explanation-icon" />
+                <p className="calculator__explanation-text">
+                  Наибольшая чистая экономия — с тарифом «{recommendedPlan.name}» ({formatNetAmount(recommendedPlan.netMinor)}).
+                </p>
+              </div>
+            )}
+
+            {normalized && (
+              <div className="calculator__plans-list">
+                {normalized.plans.map((plan) => (
+                  <ResultCard
+                    key={plan.slug}
+                    plan={plan}
+                    recommended={plan.slug === normalized.recommendedSlug}
+                    onSelect={onSelect}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+
+  if (embedded) {
+    return (
+      <section className="calculator calculator--embedded" aria-labelledby="calculator-title">
+        <header className="calculator__page-header">
+          <div className="calculator__page-badge">
+            <Sparkles size={13} />
+            <span>ТАРИФНЫЙ КАЛЬКУЛЯТОР</span>
+          </div>
+          <Title id="calculator-title" className="calculator__title">
+            Калькулятор выгоды
+          </Title>
+          <p className="calculator__desc">
+            Укажите привычный объём отправлений и услуг в месяц — сервис рассчитает чистую экономию по актуальным тарифам.
+          </p>
+        </header>
+        {calculatorBody}
+      </section>
+    )
+  }
 
   return (
-    <>
-      {!embedded && <Header />}
-      <Container className={embedded ? "calculator calculator--embedded" : "container calculator"} aria-labelledby="calculator-title">
-        <Title id="calculator-title">Калькулятор выгоды</Title>
-        <Link to="/calculator/versioned">Калькулятор новых тарифов</Link>
-        <p>Укажите, сколько услуг вы используете в месяц, чтобы сравнить подписки.</p>
-        {error instanceof AuthError && error.status === 401
-          ? <p><Link to="/auth/login?return=calculator">Войдите, чтобы рассчитать выгоду</Link></p>
-          : error && <p role="alert">Не удалось загрузить расчёт. Обновите страницу и попробуйте ещё раз.</p>}
-        {catalog.isPending && <p role="status">Загружаем каталог…</p>}
-        {catalog.data?.items.length === 0 && <p>Каталог услуг пока пуст.</p>}
-        {!!catalog.data?.items.length && (
-          <div className="calculator__layout">
-            <div className="calculator__form">
-              <fieldset className="calculator__inputs">
-                <legend>Месячный объём</legend>
-                <div className="calculator__audience">
-                  <span>Для кого</span>
-                  <Dropdown
-                    options={[{ value: 'b2c', label: 'Для себя' }, { value: 'b2b', label: 'Для компании' }]}
-                    value={audience}
-                    onChange={value => { setAudience(value); setQuantities({}) }}
-                    placeholder="Выберите аудиторию"
-                  />
-                </div>
-                {audience === 'b2b' && <label>Количество мест
-                  <input type="number" min="1" max="10000" value={seats} onChange={event => setSeats(Math.max(1, Math.min(10000, Math.trunc(Number(event.target.value)))))} />
-                </label>}
-                {services.map(service => (
-                  <label key={service.code}>
-                    {service.name}
-                    <small title={`${service.source}, ${service.as_of}`}>{money(service.price_minor)} за ед.{service.is_assumption && ' · Допущение'}</small>
-                    <input type="number" min="0" max="10000" value={quantities[service.code] ?? ''} placeholder="0"
-                      onChange={event => setQuantities({ ...quantities, [service.code]: Math.max(0, Math.min(10000, Math.trunc(Number(event.target.value)))) })} />
-                  </label>
-                ))}
-              </fieldset>
-              <details>
-                <summary>Как посчитано</summary>
-                <p>Складываем скидки в пределах месячных лимитов и возврат баллами по демонстрационным ценам. Баллы оцениваем по курсу 1 балл за 1 ₽. Вычитаем стоимость подписки и дополнительных мест. Пробный период, партнёрские предложения и немонетарные бонусы не входят в расчёт.</p>
-              </details>
-            </div>
-            <div className="calculator__output">
-              {quote.isFetching && <p role="status">Пересчитываем…</p>}
-              {quote.data && (
-                <section aria-label="Результаты расчёта">
-                  <p role="status">{quote.data.plans.length ? quote.data.explanation : 'Доступных тарифов сейчас нет.'}</p>
-                  <div className="calculator__results">
-                    {quote.data.plans.map(plan => <Result key={plan.code} plan={plan} recommended={plan.code === quote.data.recommended_plan} onSelect={onSelect} />)}
-                  </div>
-                </section>
-              )}
-            </div>
+    <div className="calculator-root">
+      <Header />
+      <main className="calculator-page" aria-labelledby="calculator-title">
+        <section className="calculator-band calculator-band--white">
+          <div className="calculator-wrap">
+            <header className="calculator__page-header">
+              <div className="calculator__page-badge">
+                <Sparkles size={13} />
+                <span>ТАРИФНЫЙ КАЛЬКУЛЯТОР</span>
+              </div>
+              <Title id="calculator-title" className="calculator__title">
+                Калькулятор выгоды
+              </Title>
+              <p className="calculator__desc">
+                Укажите привычный объём отправлений и услуг в месяц, чтобы увидеть честную экономию по тарифам «Старт», «Премиум», «Семья» и «Бизнес».
+              </p>
+            </header>
           </div>
-        )}
-      </Container>
-    </>
+        </section>
+
+        <section className="calculator-band calculator-band--gray calculator-workspace">
+          <div className="calculator-wrap">{calculatorBody}</div>
+        </section>
+      </main>
+
+      <footer className="calculator__footer">
+        <div className="calculator-wrap calculator__footer-inner">
+          <div className="calculator__footer-brand">
+            <Link to="/" className="calculator__footer-logo" aria-label="Почта Премиум — на главную">
+              <Logo />
+            </Link>
+            <p className="calculator__footer-caption">
+              Демонстрационный прототип «Почта Премиум» · Расчёты основаны на допущениях проекта.
+            </p>
+          </div>
+          <nav className="calculator__footer-links" aria-label="Навигация в подвале">
+            <Link to="/">На главную</Link>
+            <Link to="/#plans-title">Тарифы</Link>
+            <Link to="/terms">Условия подписки</Link>
+          </nav>
+        </div>
+      </footer>
+    </div>
   )
 }

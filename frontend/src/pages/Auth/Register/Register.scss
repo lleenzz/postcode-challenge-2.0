@@ -1,43 +1,5 @@
-.register-container {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-
-  > .input-container + .input-container,
-  > .input-container + .authorization-form-password-group,
-  > .authorization-form-password-group + .input-container {
-    margin-top: 16px;
-  }
-
-  .authorization-form-password-group {
-    gap: 8px;
-  }
-
-  .authorization-form-checkbox-wrapper {
-    margin-top: 16px;
-  }
-}
-
-.register-field-error {
-  margin-top: 8px;
-  color: var(--TRed);
-}
-
-.register-form-error {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  color: var(--TRed);
-  width: 100%;
-  margin: 8px 0;
-
-  svg {
-    flex-shrink: 0;
-    width: 24px;
-    height: 24px;
-  }
-
-  span {
-    overflow-wrap: anywhere;
-  }
+/* Register specific overrides if needed */
+.auth-consent-wrapper {
+  margin-top: 16px;
+  margin-bottom: 4px;
 }

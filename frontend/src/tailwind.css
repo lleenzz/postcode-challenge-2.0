@@ -3,17 +3,32 @@
 @import "tailwindcss/utilities.css" layer(utilities);
 
 @theme inline {
-  --radius-post-card: var(--radius-card);
-  --color-post-blue: var(--TBlue);
-  --color-post-light-blue: var(--TLightBlue);
-  --color-post-black: var(--TBlack);
-  --color-post-white: var(--TWhite);
-  --color-post-gray: var(--TGray);
-  --color-post-cream: var(--TCream);
-  --color-post-sand: var(--TSand);
-  --color-post-beige: var(--TBeige);
-  --color-post-gray-purple: var(--TGrayPurple);
-  --color-post-light-gray: var(--TLightGray);
-  --color-post-red: var(--TRed);
-  --color-post-green: var(--TGreen);
+  --color-post-blue: var(--post-blue);
+  --color-post-blue-hover: var(--post-blue-hover);
+  --color-post-sky: var(--post-sky);
+  --color-post-black: var(--post-black);
+  --color-post-white: var(--post-white);
+
+  --color-craft-dark: var(--craft-dark);
+  --color-craft-mid: var(--craft-mid);
+  --color-craft-light: var(--craft-light);
+
+  --color-metal-dark: var(--metal-dark);
+  --color-metal-warm: var(--metal-warm);
+  --color-metal-cold: var(--metal-cold);
+
+  --color-status-green: var(--status-green);
+  --color-status-green-bg: var(--status-green-bg);
+  --color-status-amber: var(--status-amber);
+  --color-status-amber-bg: var(--status-amber-bg);
+
+  /* Legacy mappings */
+  --color-post-cream: var(--craft-light);
+  --color-post-sand: var(--craft-dark);
+  --color-post-beige: var(--craft-mid);
+  --color-post-gray-purple: var(--metal-dark);
+  --color-post-light-gray: var(--metal-warm);
+  --color-post-gray: var(--metal-cold);
+  --color-post-red: var(--status-red);
+  --color-post-green: var(--status-green);
 }

@@ -148,6 +148,8 @@ test('регистрация, подключение, активация бон�
   await page.getByRole('button', { name: 'Подтвердить', exact: true }).click()
   await expect(page.getByRole('heading', { name: /Отменена/ })).toBeVisible()
   await expect(page.getByText(/Доступ до/)).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Подключение новых тарифов', exact: true })).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'Тариф', exact: true })).toBeEnabled()
   await openCabinetSection(page, 'Кэшбэк')
   await page.getByRole('button', { name: 'Рассчитать' }).click()
   await page.getByRole('button', { name: 'Имитировать оплату' }).click()

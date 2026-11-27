@@ -6,6 +6,7 @@ paths:
   /api/subscriptions/checkout:
     post:
       summary: Подключение текущей версии тарифа на 30 дней
+      description: Личный тариф можно подключить сразу после отмены предыдущего. Предыдущий доступ заканчивается при активации нового тарифа.
       parameters:
         - $ref: '#/components/parameters/MutationCSRF'
         - $ref: '#/components/parameters/MutationIdempotency'
@@ -1324,6 +1325,7 @@ paths:
           $ref: '#/components/responses/AuthError'
     post:
       operationId: createSubscription
+      description: Отменённая подписка не блокирует подключение. Её доступ сохраняется до конца оплаченного срока или до активации новой подписки.
       security:
       - SessionCookie: []
       parameters:

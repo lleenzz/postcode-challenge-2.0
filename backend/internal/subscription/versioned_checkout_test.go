@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"testing"
 	"time"
 
@@ -369,9 +370,12 @@ WHERE company_id=$1 AND id=$2`, company, subID); err != nil {
 
 func TestVersionedPendingCheckoutPostgres(t *testing.T) {
 	f := setup(t)
+	previous := f.want("POST", "/subscription", "old", f.purchase("tok_success", false), 201)
+	f.want("POST", "/subscription/cancel", "", nil, 200)
 	input := versionedPurchase{Plan: "start", Version: 1, Seats: 1, Categories: []string{"shipping_packaging"},
 		Token: "tok_pending", Accepted: true, Terms: VersionedTerms, PersonalDataConsent: true, ConsentVersion: CheckoutConsentVersion, Price: 2900}
 	out := f.want("POST", "/subscriptions/checkout", "pending-start", input, 202)
+	f.want("POST", "/bonuses/"+strconv.FormatInt(f.bonusID, 10)+"/activate", "", nil, 200)
 	assertPeriods := func(want int) {
 		t.Helper()
 		var count int
@@ -387,6 +391,10 @@ func TestVersionedPendingCheckoutPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertPeriods(1)
+	var oldStatus string
+	if err := f.db.QueryRow(t.Context(), "SELECT status FROM subscriptions WHERE id=$1", int64(previous["id"].(float64))).Scan(&oldStatus); err != nil || oldStatus != "expired" {
+		t.Fatalf("previous subscription status after payment: %s, %v", oldStatus, err)
+	}
 	if got := f.want("GET", "/subscription", "", nil, 200); got["status"] != "active" || got["plan_code"] != "start" {
 		t.Fatalf("pending status after payment = %v", got)
 	}

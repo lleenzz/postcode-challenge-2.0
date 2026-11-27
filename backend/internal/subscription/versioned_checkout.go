@@ -88,8 +88,10 @@ func validateVersionedCheckout(ctx context.Context, tx pgx.Tx, user int64, now t
 	err := tx.QueryRow(ctx, `
 SELECT EXISTS (SELECT 1 FROM subscriptions WHERE
            ((($2::bigint)=0 AND user_id=$1) OR (($2::bigint)<>0 AND company_id=$2))
-           AND (awaiting_payment OR (status IN ('active','paused','trial','cancelled')
-                AND (($2::bigint)=0 AND status<>'cancelled' OR current_period_end IS NULL OR current_period_end>$3))))
+           AND (awaiting_payment
+                OR ($2=0 AND status IN ('active','paused','trial'))
+                OR ($2<>0 AND status IN ('active','paused','trial','cancelled')
+                    AND (current_period_end IS NULL OR current_period_end>$3))))
        OR EXISTS (SELECT 1 FROM invoices WHERE company_id=$2 AND status='paid'
                   AND billing_month=date_trunc('month', $3::timestamptz AT TIME ZONE 'Europe/Moscow')::date),
        COALESCE((SELECT max(version)=$5 FROM tariff_versions WHERE code=$4), false),

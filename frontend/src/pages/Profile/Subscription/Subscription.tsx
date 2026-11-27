@@ -50,7 +50,7 @@ export default function Subscription() {
   const current = useQuery({ queryKey: ['subscription'], queryFn: ({ signal }) => loadSubscription(signal), retry: false, refetchInterval: ({ state }) => state.data?.status === 'pending' ? 5000 : false })
   const subscription = current.data
   const currentPlan = plans.data?.items.find(({ code }) => code === subscription?.plan_code)
-  const canJoin = current.isSuccess && (!subscription || subscription.status === 'expired')
+  const canJoin = current.isSuccess && (!subscription || subscription.status === 'expired' || subscription.status === 'cancelled')
   const canSwitch = subscription?.status === 'active' && !subscription.tariff_version
   const options = plans.data?.items.filter(({ code }) => !canSwitch || code !== subscription.plan_code) ?? []
   const plan = options.find(({ code }) => code === selectedCode)
@@ -68,7 +68,11 @@ export default function Subscription() {
     client.invalidateQueries({ queryKey: ['payments'] }),
     client.invalidateQueries({ queryKey: ['plan-quote'] }),
   ])
-  const update = useMutation({ mutationFn: ({ action, days }: { action: 'pause' | 'resume' | 'cancel'; days?: number }) => changeSubscription(action, days), onSuccess: () => { setAction(null); return refresh() } })
+  const update = useMutation({ mutationFn: ({ action, days }: { action: 'pause' | 'resume' | 'cancel'; days?: number }) => changeSubscription(action, days), onSuccess: (_, { action }) => {
+    setAction(null)
+    if (action === 'cancel') setStep('plan')
+    return refresh()
+  } })
   const submit = useMutation({
     mutationFn: ({ selected, priceQuote, tryFirst }: { selected: Plan; priceQuote?: PlanQuote; tryFirst: boolean }) => {
       const payload = JSON.stringify([selected.code, selected.price_minor, selected.terms_version, priceQuote?.quote, tryFirst, scenario])
@@ -91,6 +95,7 @@ export default function Subscription() {
     <CabinetSection title="Подписка" description="Подключение и управление подпиской.">
       <div className="cabinet-data">
         {canJoin && <Link to="/profile/subscription/versioned">Подключение новых тарифов</Link>}
+        {subscription?.status === 'cancelled' && <p>Можно подключить новый тариф сейчас. Он заменит отменённую подписку после подключения.</p>}
         {(plans.isPending || current.isPending) && <p role="status">Загружаем данные подписки…</p>}
         {error instanceof Error && <p className="cabinet-data__error" role="alert">{error.message}</p>}
         {subscription && (
@@ -122,7 +127,7 @@ export default function Subscription() {
         )}
         {subscription?.tariff_version && subscription.status === 'active' && <SubscriptionCategories key={subscription.id} />}
         {step === 'result' && subscription && <p role="status">
-          {subscription.status === 'pending' ? 'Платёж принят в обработку.' : subscription.status === 'expired' ? 'Подключение не завершено.' : 'Подписка подключена.'}
+          {subscription.status === 'pending' ? 'Платёж принят в обработку.' : canJoin ? 'Подключение не завершено.' : 'Подписка подключена.'}
         </p>}
         {step === 'result' && canJoin && <button type="button" onClick={() => setStep('plan')}>Начать заново</button>}
         {(canSwitch || canJoin && step !== 'result') && options.length > 0 && (

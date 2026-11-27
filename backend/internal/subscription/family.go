@@ -38,7 +38,7 @@ func (s *Service) family(ctx context.Context, user int64, action, token string, 
 			return acceptFamily(ctx, tx, user, token, now)
 		}
 
-		sub, err := current(ctx, tx, owner)
+		sub, err := currentEntitlement(ctx, tx, owner)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return Result{}, err
 		}
@@ -128,7 +128,7 @@ func acceptFamily(ctx context.Context, tx pgx.Tx, user int64, token string, now 
 	if err != nil {
 		return Result{}, err
 	}
-	sub, err := current(ctx, tx, owner)
+	sub, err := currentEntitlement(ctx, tx, owner)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return failure(404, "INVITE_UNAVAILABLE", "Invitation is invalid or expired"), nil
 	}

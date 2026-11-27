@@ -84,6 +84,12 @@ lint → test → security → build → deploy. Ветка этапа 0.5 та�
 `restrict,command="/home/morozzz/postpremium-stage0/receive-release.sh /home/morozzz/postpremium-stage0"`.
 Сам `receive-release.sh` устанавливается из каталога `deploy/`.
 
+## Каталог новой тарифной линейки
+
+`GET /api/tariffs` и `GET /api/categories` возвращают страницы каталога.
+`GET /api/tariffs/family/quote?seats=7` возвращает цену и оба бюджета в копейках с учётом двух дополнительных мест.
+Шаги прироста бюджетов за место являются демодопущениями. Расчёт доступен отдельно от оформления подписки.
+
 ## Этап 2. Личная подписка
 
 После `docker compose up --build` создайте демоаккаунты командой `make seed`

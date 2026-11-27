@@ -46,6 +46,37 @@ paths:
                         is_assumption: {type: boolean}
         '400':
           description: Некорректные параметры пагинации
+  /api/tariffs/{code}/quote:
+    get:
+      summary: Стоимость и бюджеты тарифа для указанного числа мест
+      security: []
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema: {type: string}
+        - name: seats
+          in: query
+          required: true
+          schema: {type: integer, minimum: 1, maximum: 10000}
+      responses:
+        '200':
+          description: Стоимость и бюджеты в копейках
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [price_kopecks, base_budget_kopecks, extra_budget_kopecks]
+                properties:
+                  price_kopecks: {type: integer, format: int64}
+                  base_budget_kopecks: {type: integer, format: int64}
+                  extra_budget_kopecks: {type: integer, format: int64}
+        '400':
+          description: Некорректное количество мест
+        '404':
+          description: Тариф не найден
+        '422':
+          description: Тариф недоступен для указанного количества мест
   /api/categories:
     get:
       summary: Категории конструктора

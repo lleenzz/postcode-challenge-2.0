@@ -2,11 +2,13 @@ package calc
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -90,3 +92,96 @@ ORDER BY price_kopecks, code LIMIT $1 OFFSET $2`
 
 const currentCategories = `
 SELECT code, name, available_to_business FROM tariff_categories ORDER BY code LIMIT $1 OFFSET $2`
+
+type seatQuote struct {
+	PriceKopecks       int64 `json:"price_kopecks"`
+	BaseBudgetKopecks  int64 `json:"base_budget_kopecks"`
+	ExtraBudgetKopecks int64 `json:"extra_budget_kopecks"`
+}
+
+type seatAmount struct{ initial, increment int64 }
+
+type seatPolicy struct {
+	price, base, extra, cost seatAmount
+	included                 int
+	supportsExtra            bool
+	netBPS, reserveBPS       int64
+}
+
+func (p seatPolicy) quote(seats int) (seatQuote, bool) {
+	if seats < 1 || seats > MaxQuantity || (seats > p.included && !p.supportsExtra) {
+		return seatQuote{}, false
+	}
+	count := int64(max(0, seats-p.included))
+	// Bound totals before multiplying by basis points. These limits exceed prototype prices.
+	const maxTotal = int64(1_000_000_000)
+	total := func(initial, increment int64) int64 {
+		if initial < 0 || initial > maxTotal || increment < 0 || increment > maxTotal ||
+			(count > 0 && increment > (maxTotal-initial)/count) {
+			return -1
+		}
+		return initial + count*increment
+	}
+	result := seatQuote{
+		PriceKopecks:       total(p.price.initial, p.price.increment),
+		BaseBudgetKopecks:  total(p.base.initial, p.base.increment),
+		ExtraBudgetKopecks: total(p.extra.initial, p.extra.increment),
+	}
+	cost := total(p.cost.initial, p.cost.increment)
+	if result.PriceKopecks < 0 || result.BaseBudgetKopecks < 0 || result.ExtraBudgetKopecks < 0 ||
+		cost < 0 || p.netBPS < 1 || p.netBPS > 10000 || p.reserveBPS < 0 || p.reserveBPS > 10000 {
+		return seatQuote{}, false
+	}
+	gross := result.PriceKopecks * p.netBPS
+	net := gross / 10000
+	afterReserve := gross * (10000 - p.reserveBPS) / 100000000
+	if result.BaseBudgetKopecks >= net-cost || result.BaseBudgetKopecks > afterReserve-cost {
+		return seatQuote{}, false
+	}
+	return result, true
+}
+
+func loadSeatPolicy(ctx context.Context, pool *pgxpool.Pool, code string) (seatPolicy, error) {
+	var p seatPolicy
+	err := pool.QueryRow(ctx, `
+SELECT price_kopecks, COALESCE(extra_seat_price_kopecks, 0),
+       base_budget_kopecks, COALESCE(extra_seat_base_budget_kopecks, 0),
+       extra_budget_kopecks, COALESCE(extra_seat_extra_budget_kopecks, 0),
+       account_cost_kopecks, COALESCE(extra_seat_account_cost_kopecks, 0),
+       included_seats, extra_seat_price_kopecks IS NOT NULL, net_revenue_bps, reserve_bps
+FROM tariff_versions WHERE code = $1 ORDER BY version DESC LIMIT 1`, code).Scan(
+		&p.price.initial, &p.price.increment, &p.base.initial, &p.base.increment,
+		&p.extra.initial, &p.extra.increment, &p.cost.initial, &p.cost.increment,
+		&p.included, &p.supportsExtra, &p.netBPS, &p.reserveBPS)
+	if err != nil {
+		return p, fmt.Errorf("read tariff seat policy: %w", err)
+	}
+	return p, nil
+}
+
+func seatQuoteHandler(pool *pgxpool.Pool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		seats, err := strconv.Atoi(r.URL.Query().Get("seats"))
+		if err != nil || seats < 1 || seats > MaxQuantity {
+			fail(w, 400, "invalid_request", "Invalid seat count")
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
+		defer cancel()
+		policy, err := loadSeatPolicy(ctx, pool, chi.URLParam(r, "code"))
+		if errors.Is(err, pgx.ErrNoRows) {
+			fail(w, 404, "tariff_not_found", "Tariff not found")
+			return
+		}
+		if err != nil {
+			fail(w, 500, "internal_error", "Could not load tariff")
+			return
+		}
+		quote, ok := policy.quote(seats)
+		if !ok {
+			fail(w, 422, "seat_quote_unavailable", "Tariff is unavailable for this seat count")
+			return
+		}
+		write(w, 200, quote)
+	}
+}

@@ -14,9 +14,9 @@ func TestForecastOptimizesCategoriesAndAppliesMargin(t *testing.T) {
 	shipping := economy.Offer{Code: "shipping", Budget: economy.Base, RateBPS: 5000, OperationCapKopecks: 300}
 	courier := economy.Offer{Code: "courier", Budget: economy.Extra, FixedKopecks: 250, OperationCapKopecks: 250,
 		MarginKopecks: 600, IncrementalBPS: 5000, OperationCostKopecks: 49}
-	tariff := tariffRules{code: "start", limit: 1, services: map[string]serviceRules{
-		"shipping": {"shipping", []economy.Offer{shipping}},
-		"courier":  {"courier", []economy.Offer{courier}},
+	tariff := tariffRules{code: "start", limit: 1, services: map[string]economy.ServiceRules{
+		"shipping": {Category: "shipping", Offers: []economy.Offer{shipping}},
+		"courier":  {Category: "courier", Offers: []economy.Offer{courier}},
 	}}
 	quote := seatQuote{PriceKopecks: 200, BaseBudgetKopecks: 200, ExtraBudgetKopecks: 250}
 	operations := []plannedOperation{{"shipping", 1, 500, 100}, {"courier", 1, 500, 0}}
@@ -27,7 +27,7 @@ func TestForecastOptimizesCategoriesAndAppliesMargin(t *testing.T) {
 	}
 
 	courier.OperationCostKopecks++
-	tariff.services["courier"] = serviceRules{"courier", []economy.Offer{courier}}
+	tariff.services["courier"] = economy.ServiceRules{Category: "courier", Offers: []economy.Offer{courier}}
 	result = forecastTariff(tariff, quote, operations)
 	if result.Base != 200 || result.Extra != 0 || result.Net != 0 || result.Categories[0] != "shipping" {
 		t.Fatalf("forecast at margin threshold = %+v", result)

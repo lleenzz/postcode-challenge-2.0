@@ -51,12 +51,7 @@ type tariffRules struct {
 	code           string
 	version, limit int
 	policy         seatPolicy
-	services       map[string]serviceRules
-}
-
-type serviceRules struct {
-	category string
-	offers   []economy.Offer
+	services       map[string]economy.ServiceRules
 }
 
 type forecastOperation struct {
@@ -69,16 +64,16 @@ func forecastTariff(t tariffRules, quote seatQuote, operations []plannedOperatio
 	categories := make([]string, 0, 6)
 	for _, op := range operations {
 		rule, ok := t.services[op.Service]
-		if ok && op.Quantity > 0 && !slices.Contains(categories, rule.category) {
-			categories = append(categories, rule.category)
+		if ok && op.Quantity > 0 && !slices.Contains(categories, rule.Category) {
+			categories = append(categories, rule.Category)
 		}
 	}
 	slices.Sort(categories)
 	basket := make([]forecastOperation, 0, len(operations))
 	for _, op := range operations {
 		rule := t.services[op.Service]
-		if i, ok := slices.BinarySearch(categories, rule.category); ok {
-			basket = append(basket, forecastOperation{op, 1 << i, rule.offers})
+		if i, ok := slices.BinarySearch(categories, rule.Category); ok {
+			basket = append(basket, forecastOperation{op, 1 << i, rule.Offers})
 		}
 	}
 
@@ -244,14 +239,14 @@ func estimateEconomy(ctx context.Context, pool *pgxpool.Pool, input economyInput
 		if !ok {
 			continue
 		}
-		tariff.services, err = forecastRules(ctx, tx, tariff, input.Mode)
+		tariff.services, err = economy.LoadRules(ctx, tx, tariff.code, tariff.version, "")
 		if err != nil {
 			return nil, err
 		}
 		if len(services) > 6 {
 			categories := make(map[string]struct{})
 			for _, rule := range tariff.services {
-				categories[rule.category] = struct{}{}
+				categories[rule.Category] = struct{}{}
 			}
 			if len(categories) > 6 {
 				return nil, errors.New("forecast catalog exceeds six categories")

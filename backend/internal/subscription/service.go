@@ -54,12 +54,13 @@ type Purchase struct {
 }
 type subscription struct {
 	ID, PlanID                        int64
-	Plan                              string
+	Plan, TariffName                  string
 	Status                            string
 	Start, End, PauseFrom, PauseUntil *time.Time
 	Price                             int64
 	Token                             string
 	Pending                           bool
+	Version                           int
 }
 
 func current(ctx context.Context, tx pgx.Tx, user int64) (subscription, error) {
@@ -70,9 +71,15 @@ func lookup(ctx context.Context, tx pgx.Tx, user, id int64) (subscription, error
 	var s subscription
 	err := tx.QueryRow(ctx, `SELECT id,status,period_start,current_period_end,pause_from,pause_until,
 		coalesce(price_minor_snapshot,0),coalesce(mock_token,''),awaiting_payment,plan_id,
-		(SELECT code FROM plans WHERE plans.id=subscriptions.plan_id) FROM subscriptions
+		coalesce((SELECT tariff_code FROM versioned_subscription_options v WHERE v.subscription_id=subscriptions.id),
+		         (SELECT code FROM plans WHERE plans.id=subscriptions.plan_id)),
+		coalesce((SELECT tariff_version FROM versioned_subscription_options v WHERE v.subscription_id=subscriptions.id),0),
+		coalesce((SELECT t.name FROM versioned_subscription_options v
+		          JOIN tariff_versions t ON (t.code,t.version)=(v.tariff_code,v.tariff_version)
+		          WHERE v.subscription_id=subscriptions.id),'')
+		FROM subscriptions
 		WHERE user_id=$1 AND ($2::bigint=0 OR id=$2) ORDER BY (status IN ('trial','active','paused') OR awaiting_payment) DESC,
-		current_period_end DESC NULLS LAST,id DESC LIMIT 1 FOR UPDATE`, user, id).Scan(&s.ID, &s.Status, &s.Start, &s.End, &s.PauseFrom, &s.PauseUntil, &s.Price, &s.Token, &s.Pending, &s.PlanID, &s.Plan)
+		current_period_end DESC NULLS LAST,id DESC LIMIT 1 FOR UPDATE`, user, id).Scan(&s.ID, &s.Status, &s.Start, &s.End, &s.PauseFrom, &s.PauseUntil, &s.Price, &s.Token, &s.Pending, &s.PlanID, &s.Plan, &s.Version, &s.TariffName)
 	return s, err
 }
 
@@ -86,7 +93,21 @@ func (s subscription) view() map[string]any {
 	if allowed == nil {
 		allowed = []string{}
 	}
-	return map[string]any{"id": s.ID, "plan_code": s.Plan, "status": status, "period_start": s.Start, "current_period_end": s.End, "access_until": s.End, "pause_until": s.PauseUntil, "auto_resume_at": s.PauseUntil, "price_minor_snapshot": s.Price, "auto_renew": status == "active" || status == "trial", "available_actions": allowed}
+	view := map[string]any{"id": s.ID, "plan_code": s.Plan, "status": status, "period_start": s.Start, "current_period_end": s.End, "access_until": s.End, "pause_until": s.PauseUntil, "auto_resume_at": s.PauseUntil, "price_minor_snapshot": s.Price, "auto_renew": status == "active" || status == "trial", "available_actions": allowed}
+	if s.Version > 0 {
+		view["tariff_version"] = s.Version
+		view["tariff_name"] = s.TariffName
+		view["pause_until"], view["auto_resume_at"] = nil, nil
+		if s.Status == "active" && s.PauseFrom != nil {
+			view["pause_effective_at"] = s.PauseFrom
+			view["auto_renew"] = false
+			view["available_actions"] = []string{"resume", "cancel"}
+		}
+		if s.Status == "paused" {
+			view["access_until"] = nil
+		}
+	}
+	return view
 }
 
 type operation func(context.Context, pgx.Tx, time.Time) (Result, error)
@@ -141,6 +162,8 @@ func (s *Service) transition(ctx context.Context, tx pgx.Tx, user int64, sub *su
 	switch reason {
 	case "subscribe", "trial_start", "pause", "cancel":
 		return s.Events(ctx, tx, user, reason)
+	case "pause_scheduled":
+		return s.Events(ctx, tx, user, "pause")
 	case "renew":
 		if from == "trial" {
 			return s.Events(ctx, tx, user, "subscribe")
@@ -259,7 +282,7 @@ func (s *Service) Create(ctx context.Context, user int64, key string, p Purchase
 	})
 }
 
-func (s *Service) Action(ctx context.Context, user int64, action string, days int) (Result, error) {
+func (s *Service) Action(ctx context.Context, user int64, action string, days int, key string) (Result, error) {
 	return s.run(ctx, user, func(ctx context.Context, tx pgx.Tx, now time.Time) (Result, error) {
 		sub, err := current(ctx, tx, user)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -267,6 +290,9 @@ func (s *Service) Action(ctx context.Context, user int64, action string, days in
 		}
 		if err != nil {
 			return Result{}, err
+		}
+		if sub.Version > 0 {
+			return s.versionedAction(ctx, tx, user, &sub, action, key, now)
 		}
 		if action == "get" || action == "cancel" && sub.Status == "cancelled" {
 			return reply(200, sub.view()), nil

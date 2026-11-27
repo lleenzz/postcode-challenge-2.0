@@ -42,13 +42,17 @@ func (s *Service) family(ctx context.Context, user int64, action, token string, 
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return Result{}, err
 		}
-		active := sub.Plan == "ultra" && availableExtras(sub, now)
+		limit, err := familyMemberLimit(ctx, tx, sub, now)
+		if err != nil {
+			return Result{}, err
+		}
+		active := limit > 0
 		switch action {
 		case "invite":
 			if user != owner || !active {
-				return failure(409, "FAMILY_CONFLICT", "Only an active Ultra owner can invite"), nil
+				return failure(409, "FAMILY_CONFLICT", "Only an active family subscription owner can invite"), nil
 			}
-			return inviteFamily(ctx, tx, owner, now)
+			return inviteFamily(ctx, tx, owner, limit, now)
 		case "leave":
 			_, err := tx.Exec(ctx, "DELETE FROM subscription_family_members WHERE member_id=$1 AND owner_id=$2", user, owner)
 			return reply(200, map[string]bool{"ok": true}), err
@@ -68,19 +72,40 @@ func (s *Service) family(ctx context.Context, user int64, action, token string, 
 				if active || len(state.Members) > 0 {
 					state.Owner = owner
 				}
-				state.CanInvite = active && len(state.Members) < 4
+				state.CanInvite = active && len(state.Members) < limit
 			}
 			return reply(200, state), err
 		}
 	})
 }
 
-func inviteFamily(ctx context.Context, tx pgx.Tx, owner int64, now time.Time) (Result, error) {
+func familyMemberLimit(ctx context.Context, tx pgx.Tx, sub subscription, now time.Time) (int, error) {
+	if !availableExtras(sub, now) {
+		return 0, nil
+	}
+	if sub.Plan == "ultra" {
+		return 4, nil
+	}
+	if sub.Version == 0 || sub.Plan != "family" {
+		return 0, nil
+	}
+	var seats int
+	err := tx.QueryRow(ctx, `SELECT greatest(v.seats,t.included_seats) FROM versioned_subscription_options v
+		JOIN tariff_versions t ON (t.code,t.version)=(v.tariff_code,v.tariff_version)
+		JOIN tariff_budget_periods p ON p.subscription_id=v.subscription_id
+		WHERE v.subscription_id=$1 AND p.starts_at <= $2 AND p.ends_at > $2`, sub.ID, now).Scan(&seats)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil
+	}
+	return max(0, seats-1), err
+}
+
+func inviteFamily(ctx context.Context, tx pgx.Tx, owner int64, limit int, now time.Time) (Result, error) {
 	var count int
 	if err := tx.QueryRow(ctx, "SELECT count(*) FROM subscription_family_members WHERE owner_id=$1", owner).Scan(&count); err != nil {
 		return Result{}, err
 	}
-	if count >= 4 {
+	if count >= limit {
 		return failure(409, "FAMILY_CONFLICT", "Family limit reached"), nil
 	}
 	token := rand.Text()
@@ -104,11 +129,18 @@ func acceptFamily(ctx context.Context, tx pgx.Tx, user int64, token string, now 
 		return Result{}, err
 	}
 	sub, err := current(ctx, tx, owner)
-	if errors.Is(err, pgx.ErrNoRows) || err == nil && (sub.Plan != "ultra" || !availableExtras(sub, now)) {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return failure(404, "INVITE_UNAVAILABLE", "Invitation is invalid or expired"), nil
 	}
 	if err != nil {
 		return Result{}, err
+	}
+	limit, err := familyMemberLimit(ctx, tx, sub, now)
+	if err != nil {
+		return Result{}, err
+	}
+	if limit == 0 {
+		return failure(404, "INVITE_UNAVAILABLE", "Invitation is invalid or expired"), nil
 	}
 	var ownsFamily, ownerIsMember bool
 	var members int
@@ -118,7 +150,7 @@ func acceptFamily(ctx context.Context, tx pgx.Tx, user int64, token string, now 
 	if err != nil {
 		return Result{}, err
 	}
-	if ownsFamily || ownerIsMember || members >= 4 {
+	if ownsFamily || ownerIsMember || members >= limit {
 		return failure(409, "FAMILY_CONFLICT", "Account or family is unavailable"), nil
 	}
 	if _, err = tx.Exec(ctx, "INSERT INTO subscription_family_members(owner_id,member_id) VALUES($1,$2)", owner, user); err != nil {

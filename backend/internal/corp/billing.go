@@ -20,9 +20,12 @@ type invoice struct {
 	Month   string     `json:"month"`
 	Created time.Time  `json:"created_at"`
 	Paid    *time.Time `json:"paid_at"`
+	HasAct  bool       `json:"has_act"`
 }
 
-const invoiceColumns = "id,amount_kopecks,status,coalesce(to_char(billing_month,'YYYY-MM'),''),created_at,paid_at"
+const invoiceColumns = `id,amount_kopecks,status,
+	coalesce(to_char(billing_month,'YYYY-MM'),to_char(created_at AT TIME ZONE 'Europe/Moscow','YYYY-MM')),
+	created_at,paid_at,subscription_id IS NOT NULL`
 
 func requireFinance(ctx context.Context, tx pgx.Tx, company, user int64) error {
 	var role string
@@ -44,7 +47,26 @@ func listInvoices(ctx context.Context, tx pgx.Tx, company, before int64) ([]invo
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[invoice])
 }
 
+var errVersionedBilling = errors.New("company has a paid versioned tariff")
+
+func requireLegacyBilling(ctx context.Context, tx pgx.Tx, company int64) error {
+	var active bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS (
+SELECT 1 FROM subscriptions s JOIN versioned_subscription_options v ON v.subscription_id=s.id
+WHERE s.company_id=$1 AND s.status='active' AND s.current_period_end>now())`, company).Scan(&active)
+	if err != nil {
+		return fmt.Errorf("check company tariff before legacy billing: %w", err)
+	}
+	if active {
+		return errVersionedBilling
+	}
+	return nil
+}
+
 func issueInvoice(ctx context.Context, tx pgx.Tx, company int64) (invoice, error) {
+	if err := requireLegacyBilling(ctx, tx, company); err != nil {
+		return invoice{}, err
+	}
 	// The first issue for the month freezes the employee count and tariff price.
 	_, err := tx.Exec(ctx, `INSERT INTO invoices(company_id,amount_kopecks,status,billing_month)
 		SELECT $1,p.price_kopecks+p.extra_seat_price_kopecks*greatest(0,m.seats-p.seats_included),
@@ -61,7 +83,7 @@ func fetchInvoice(ctx context.Context, tx pgx.Tx, company, id int64) (invoice, e
 	var out invoice
 	err := tx.QueryRow(ctx, "SELECT "+invoiceColumns+` FROM invoices WHERE company_id=$1 AND
 		(( $2<>0 AND id=$2) OR ($2=0 AND billing_month=date_trunc('month',now() AT TIME ZONE 'Europe/Moscow')::date))`,
-		company, id).Scan(&out.ID, &out.Amount, &out.Status, &out.Month, &out.Created, &out.Paid)
+		company, id).Scan(&out.ID, &out.Amount, &out.Status, &out.Month, &out.Created, &out.Paid, &out.HasAct)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return out, errCompanyHidden
 	}
@@ -76,6 +98,11 @@ func payInvoice(ctx context.Context, tx pgx.Tx, company, id int64, key string) (
 	}
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return invoice{}, err
+	}
+	if previous == 0 {
+		if err := requireLegacyBilling(ctx, tx, company); err != nil {
+			return invoice{}, err
+		}
 	}
 	tag, err := tx.Exec(ctx, `UPDATE invoices SET status='paid',paid_at=now(),payment_key=$3
 		WHERE company_id=$1 AND id=$2 AND status='issued'`, company, id, key)
@@ -92,7 +119,7 @@ func payInvoice(ctx context.Context, tx pgx.Tx, company, id int64, key string) (
 func financeTransaction(repo repository, r *http.Request, operation func(pgx.Tx, int64) error) error {
 	company, _ := positiveID(chi.URLParam(r, "companyID"))
 	actor := auth.CustomerID(r.Context())
-	return repo.staffTransaction(r.Context(), company, actor, false, func(tx pgx.Tx) error {
+	return repo.staffTransaction(r.Context(), company, actor, r.Method != http.MethodGet, func(tx pgx.Tx) error {
 		if err := requireFinance(r.Context(), tx, company, actor); err != nil {
 			return err
 		}
@@ -110,6 +137,14 @@ func optionalCursor(w http.ResponseWriter, r *http.Request) (int64, bool) {
 		fail(w, 400, "invalid_cursor", "Invalid cursor")
 	}
 	return id, ok
+}
+
+func rejectVersionedBilling(w http.ResponseWriter, err error) bool {
+	if errors.Is(err, errVersionedBilling) {
+		fail(w, 409, "versioned_tariff_active", "Company already has a paid versioned tariff")
+		return true
+	}
+	return false
 }
 
 func invoiceRoutes(r chi.Router, repo repository) {
@@ -133,6 +168,9 @@ func invoiceRoutes(r chi.Router, repo repository) {
 			out, err = issueInvoice(r.Context(), tx, company)
 			return err
 		})
+		if rejectVersionedBilling(w, err) {
+			return
+		}
 		staffResult(w, 201, out, err)
 	})
 	r.Post("/invoices/{invoiceID}/pay", func(w http.ResponseWriter, r *http.Request) {
@@ -148,13 +186,21 @@ func invoiceRoutes(r chi.Router, repo repository) {
 			out, err = payInvoice(r.Context(), tx, company, id, key)
 			return err
 		})
+		if rejectVersionedBilling(w, err) {
+			return
+		}
 		if errors.Is(err, errUsageReplay) {
 			fail(w, 409, "idempotency_key_reused", "Request differs from original")
 			return
 		}
 		staffResult(w, 200, out, err)
 	})
-	r.Get("/invoices/{invoiceID}/html", func(w http.ResponseWriter, r *http.Request) {
+	r.Get("/invoices/{invoiceID}/html", invoiceDocument(repo, false))
+	r.Get("/invoices/{invoiceID}/act", invoiceDocument(repo, true))
+}
+
+func invoiceDocument(repo repository, act bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
 		id, ok := positiveID(chi.URLParam(r, "invoiceID"))
 		if !ok {
 			fail(w, 400, "invalid_invoice", "Invalid invoice ID")
@@ -168,6 +214,9 @@ func invoiceRoutes(r chi.Router, repo repository) {
 			if err != nil {
 				return err
 			}
+			if act && !out.HasAct {
+				return errCompanyHidden
+			}
 			return tx.QueryRow(r.Context(), "SELECT name FROM companies WHERE id=$1", company).Scan(&name)
 		})
 		if err != nil {
@@ -176,12 +225,17 @@ func invoiceRoutes(r chi.Router, repo repository) {
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		status := "Выставлен"
+		title := "Счёт"
 		if out.Status == "paid" {
 			status = "Оплачен (имитация)"
 		}
-		_, _ = fmt.Fprintf(w, `<!doctype html><html lang="ru"><meta charset="utf-8"><title>Счёт №%d</title>
-		<main><h1>Счёт №%d</h1><p>Компания: %s</p><p>Тариф «Бизнес» · %s</p>
-		<p>Сумма: %d,%02d ₽</p><p>%s</p><p>Демонстрационный счёт. Оплата имитируется.</p></main></html>`,
-			out.ID, out.ID, html.EscapeString(name), html.EscapeString(out.Month), out.Amount/100, out.Amount%100, status)
-	})
+		if act {
+			title = "Акт оказания услуг"
+			status = "Доступ к тарифу предоставлен"
+		}
+		_, _ = fmt.Fprintf(w, `<!doctype html><html lang="ru"><meta charset="utf-8"><title>%s №%d</title>
+		<main><h1>%s №%d</h1><p>Компания: %s</p><p>Тариф «Бизнес» · %s</p>
+		<p>Сумма: %d,%02d ₽</p><p>%s</p><p>Демонстрационный документ. Оплата имитируется.</p></main></html>`,
+			title, out.ID, title, out.ID, html.EscapeString(name), html.EscapeString(out.Month), out.Amount/100, out.Amount%100, status)
+	}
 }

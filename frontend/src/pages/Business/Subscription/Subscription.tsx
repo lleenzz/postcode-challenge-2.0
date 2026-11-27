@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { readJson } from '../../../api/http'
 import './Subscription.scss'
@@ -35,6 +36,7 @@ export default function Subscription() {
   return (
     <section className="cabinet-workspace">
       <h1>Корпоративный тариф</h1>
+      <Link to="/business/subscription/versioned">Подключение новых тарифов</Link>
       {isPending && <p role="status">Загружаем тариф…</p>}
       {isError && <p role="alert">Не удалось загрузить тариф.</p>}
       {data && (

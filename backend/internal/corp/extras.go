@@ -40,7 +40,7 @@ func companyExtraUsage(ctx context.Context, tx pgx.Tx, company int64) (string, i
 	var spent int64
 	err := tx.QueryRow(ctx, `SELECT coalesce((SELECT service FROM company_extra_choices
 		WHERE company_id=$1 AND month_start=`+companyChoiceMonth+`),''),
-		(SELECT coalesce(sum(extra_saved_minor),0)::bigint FROM company_usage WHERE company_id=$1 AND `+currentCompanyMonth+`)`,
+		(SELECT coalesce(sum(extra_saved_minor),0)::bigint FROM company_usage WHERE company_id=$1 AND rules_version IS DISTINCT FROM 'tariff-versioned' AND `+currentCompanyMonth+`)`,
 		company).Scan(&selected, &spent)
 	return selected, spent, err
 }

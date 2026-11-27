@@ -58,4 +58,4 @@ test:subscription-postgres:
     - cd ..
     - make test-stage2
     - cd backend
-    - go test -race ./internal/demand
+    - go test -race ./internal/demand ./internal/economy ./internal/calc

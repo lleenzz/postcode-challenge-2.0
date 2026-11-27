@@ -15,7 +15,10 @@ const Login: React.FC = () => {
     const location = useLocation();
     const navigate = useNavigate();
     const returnTo = new URLSearchParams(location.search).get("return");
-    const destination = returnTo === "calculator" ? "/calculator"
+    const from = location.state?.from as { pathname?: string; search?: string } | undefined;
+    const checkout = from?.pathname === "/profile/subscription/versioned" || from?.pathname === "/business/subscription/versioned";
+    const destination = checkout ? { pathname: from?.pathname, search: from?.search }
+        : returnTo === "calculator" ? "/calculator"
         : returnTo === "subscription" ? "/profile/subscription"
         : returnTo === "metrics" ? "/admin/demand" : "/profile";
     const queryClient = useQueryClient();

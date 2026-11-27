@@ -1,6 +1,15 @@
 const { randomUUID } = require('node:crypto')
 const { expect, test } = require('@playwright/test')
 
+test('нулевой объём операций скрывает ссылки на подключение', async ({ page }) => {
+  const base = process.env.CABINET_TEST_URL ?? 'https://localhost:8443'
+  await page.goto(new URL('/calculator/versioned', base).href)
+  await page.getByRole('button', { name: 'Рассчитать', exact: true }).click()
+  const results = page.getByRole('region', { name: 'Прогноз выгоды' })
+  await expect(results.getByText('При этих условиях подписка не окупается.')).toBeVisible()
+  await expect(results.getByRole('link')).toHaveCount(0)
+})
+
 test('расчёт выгоды, выбор тарифа и предзапись', async ({ page }) => {
   const base = process.env.CABINET_TEST_URL ?? 'https://localhost:8443'
   await page.goto(base)

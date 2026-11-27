@@ -326,6 +326,9 @@ test('компания: сотрудник, лимит, расход, счёт �
     await launcher.click()
     await expect(dialog.getByText(other.name, { exact: false })).toBeVisible()
     await expect(dialog.getByText(/операций 1/)).toHaveCount(0)
+    await test.step('Бизнес на семь мест и защита от выставления старого счёта', async () => {
+      await checkVersionedCompany(page, base, other)
+    })
   } finally {
     await employeeContext.close()
   }
@@ -393,7 +396,55 @@ test('Ultra: общий выбор семьи и предложение Почт
     await expect(page.getByText('Предложение использовано в этом периоде.')).toBeVisible()
     await openCabinetSection(page, 'Обзор')
     await expect(page.getByText(/Скидки по личным бонусам 50,00/)).toBeVisible()
+    await test.step('Прогноз Семьи и подключение с допместами и выбранной категорией', async () => {
+      await checkVersionedFamily(member, base)
+    })
   } finally {
     await memberContext.close()
   }
 })
+
+async function checkVersionedFamily(page, base) {
+  await page.goto(new URL('/calculator/versioned', base).href)
+  await page.getByLabel('Режим расчёта').selectOption('family')
+  await page.getByLabel('Число мест').fill('7')
+  const shipping = page.getByRole('group', { name: 'Нерегулируемое отправление' })
+  await shipping.getByLabel('Количество').fill('100')
+  await shipping.getByLabel('Цена за единицу, ₽').fill('500')
+  await page.getByLabel('Приоритетные визиты').fill('20')
+  await page.getByRole('button', { name: 'Рассчитать', exact: true }).click()
+  const result = page.getByRole('region', { name: 'Прогноз выгоды' })
+  await expect(result.getByText(/Базовая экономия 133,00/)).toBeVisible()
+  await result.getByText('Оценка сервисных привилегий').click()
+  await expect(result.getByText('Экономия времени 30 мин.')).toBeVisible()
+  await result.getByRole('link', { name: 'Условия подключения' }).click()
+  await expect(page.getByLabel('Число мест')).toHaveValue('7')
+  await expect(page.getByRole('checkbox', { name: 'Отправления и упаковка' })).toBeChecked()
+  await expect(page.getByText(/К оплате 247,00/)).toBeVisible()
+  const submit = page.getByRole('button', { name: 'Подключить с тестовой оплатой' })
+  await expect(submit).toBeDisabled()
+  await page.getByRole('checkbox', { name: /Подтверждаю цену/ }).check()
+  await submit.click()
+  await expect(page.getByText('Тариф подключён.')).toBeVisible()
+  await page.getByRole('link', { name: 'Вернуться к подписке' }).click()
+  await expect(page.getByRole('heading', { name: 'Семья · Действует' })).toBeVisible()
+}
+
+async function checkVersionedCompany(page, base, company) {
+  await page.goto(new URL('/business/subscription/versioned', base).href)
+  await page.getByRole('combobox', { name: 'Компания', exact: true }).selectOption({ label: company.name })
+  await page.getByLabel('Число мест').fill('7')
+  await page.getByRole('checkbox', { name: 'Курьер и доставка' }).check()
+  await expect(page.getByText(/К оплате 1\s650,00/)).toBeVisible()
+  await page.getByRole('checkbox', { name: /Подтверждаю цену/ }).check()
+  await page.getByRole('button', { name: 'Подключить с тестовой оплатой' }).click()
+  await expect(page.getByText('Тариф подключён.')).toBeVisible()
+  await page.reload()
+  await page.getByRole('combobox', { name: 'Компания', exact: true }).selectOption({ label: company.name })
+  await expect(page.getByText(/Действует тариф Бизнес на 7 мест/)).toBeVisible()
+  const csrf = await page.request.get(new URL('/api/auth/csrf', base).href)
+  const legacyInvoice = await page.request.post(new URL(`/api/business/companies/${company.id}/invoices`, base).href, {
+    headers: { 'X-CSRF-Token': (await csrf.json()).token },
+  })
+  expect(legacyInvoice.status()).toBe(409)
+}

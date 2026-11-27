@@ -109,6 +109,7 @@ export default function Calculator({ embedded = false, ready = true, onSelect }:
       {!embedded && <Header />}
       <Container className={embedded ? "calculator calculator--embedded" : "container calculator"} aria-labelledby="calculator-title">
         <Title id="calculator-title">Калькулятор выгоды</Title>
+        <Link to="/calculator/versioned">Калькулятор новых тарифов</Link>
         <p>Укажите, сколько услуг вы используете в месяц, чтобы сравнить подписки.</p>
         {error instanceof AuthError && error.status === 401
           ? <p><Link to="/auth/login?return=calculator">Войдите, чтобы рассчитать выгоду</Link></p>

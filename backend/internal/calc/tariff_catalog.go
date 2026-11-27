@@ -92,7 +92,12 @@ FROM (
 ORDER BY price_kopecks, code LIMIT $1 OFFSET $2`
 
 const currentCategories = `
-SELECT code, name, available_to_business FROM tariff_categories ORDER BY code LIMIT $1 OFFSET $2`
+SELECT c.code, c.name, c.available_to_business FROM tariff_categories c
+WHERE EXISTS (
+    SELECT 1 FROM tariff_services s JOIN tariff_offer_rules r ON r.service_code = s.code
+    WHERE s.category_code = c.code
+)
+ORDER BY c.code LIMIT $1 OFFSET $2`
 
 func loadSeatPolicy(ctx context.Context, pool *pgxpool.Pool, code string) (economy.SeatPolicy, error) {
 	var p economy.SeatPolicy

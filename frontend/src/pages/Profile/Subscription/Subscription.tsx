@@ -6,6 +6,7 @@ import Checkbox from '../../../components/Checkbox/Checkbox'
 import { changeSubscription, confirmPlanChange, createSubscription, loadPlanQuote, loadPlans, loadSubscription } from '../../../api/subscription'
 import type { PaymentScenario, Plan, PlanQuote } from '../../../api/subscription'
 import CabinetSection from '../../shared/CabinetSection/CabinetSection'
+import SubscriptionCategories from './SubscriptionCategories'
 import './Subscription.scss'
 
 const labels = { pending: 'Ожидает оплаты', trial: 'Пробный период', active: 'Действует', paused: 'На паузе', cancelled: 'Отменена', expired: 'Завершена' }
@@ -119,6 +120,7 @@ export default function Subscription() {
             </form>}
           </article>
         )}
+        {subscription?.tariff_version && subscription.status === 'active' && <SubscriptionCategories key={subscription.id} />}
         {step === 'result' && subscription && <p role="status">
           {subscription.status === 'pending' ? 'Платёж принят в обработку.' : subscription.status === 'expired' ? 'Подключение не завершено.' : 'Подписка подключена.'}
         </p>}

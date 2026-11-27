@@ -49,8 +49,9 @@ function CheckoutForm({ plan, business, initialSeats, initialCategories }: {
     enabled: business && Boolean(session && company),
   })
   const admins = companies.data?.filter(item => item.role === 'company_admin') ?? []
+  const requiredSeats = admins.find(item => String(item.id) === company)?.required_seats ?? 1
   const next = companies.data?.[19]?.id
-  const seatsValid = Number.isInteger(seats) && seats >= 1 && seats <= 10000
+  const seatsValid = Number.isInteger(seats) && seats >= requiredSeats && seats <= 10000
   const quote = useQuery({
     queryKey: ['tariff-seat-quote', plan.code, plan.version, seats],
     queryFn: ({ signal }) => quoteSeats(plan.code, seats, signal), enabled: seatsValid,
@@ -94,7 +95,13 @@ function CheckoutForm({ plan, business, initialSeats, initialCategories }: {
       {companies.isPending && <p role="status">Загружаем компании…</p>}
       {companies.isError && <p role="alert">Не удалось загрузить компании.</p>}
       {companies.isSuccess && admins.length === 0 && <p>На этой странице нет компаний, в которых вы администратор.</p>}
-      <label>Компания <select required value={company} disabled={mutation.isPending} onChange={event => { setCompany(event.target.value); setConfirmedPrice(null) }}>
+      <label>Компания <select required value={company} disabled={mutation.isPending} onChange={event => {
+        const id = event.target.value
+        const minimum = admins.find(item => String(item.id) === id)?.required_seats ?? 1
+        setCompany(id)
+        setSeats(previous => Math.max(minimum, Number.isFinite(previous) ? previous : plan.included_seats))
+        setConfirmedPrice(null)
+      }}>
         <option value="">Выберите компанию</option>
         {admins.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select></label>
@@ -105,9 +112,10 @@ function CheckoutForm({ plan, business, initialSeats, initialCategories }: {
       {next && <button type="button" onClick={() => { setAfter(next); setCompany(''); setConfirmedPrice(null) }}>Следующая страница</button>}
     </div>}
     {plan.extra_seat_price_kopecks !== null && <div>
-      <label>Число мест <input type="number" min="1" max="10000" required value={Number.isFinite(seats) ? seats : ''}
+      <label>Число мест <input type="number" min={requiredSeats} max="10000" required value={Number.isFinite(seats) ? seats : ''}
         disabled={mutation.isPending} onChange={event => { setSeats(event.target.valueAsNumber); setConfirmedPrice(null) }} /></label>
       <p>В тариф включено {plan.included_seats} мест. Допместо стоит {money(plan.extra_seat_price_kopecks)} за 30 дней.</p>
+      {business && company && <p>По составу компании требуется {requiredSeats} мест. Бухгалтеры в расчёт не входят.</p>}
     </div>}
     <fieldset className="space-y-1" disabled={mutation.isPending}>
       <legend>Выберите до {plan.category_limit} категорий</legend>

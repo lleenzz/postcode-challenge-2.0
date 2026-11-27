@@ -111,7 +111,8 @@ export default function TariffCalculator() {
               {item.layer1.courier_calls_avoided > 0 && <p>На {item.layer1.courier_calls_avoided} выз. курьера меньше. Оценка {money(item.layer1.courier_savings_estimate_kopecks)}.</p>}
               <p>{item.layer1.is_assumption && 'Допущение. '}{item.layer1.source}</p>
             </details>}
-            <Link className="btn btn-outline" to={checkoutLink(item, submitted.mode, submitted.seats)}>Условия подключения</Link>
+            {forecast.data?.verdict !== 'anti_sale' &&
+              <Link className="btn btn-outline" to={checkoutLink(item, submitted.mode, submitted.seats)}>Условия подключения</Link>}
           </article>
         })}
       </section>}

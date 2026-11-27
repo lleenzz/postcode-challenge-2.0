@@ -16,12 +16,12 @@ export default function FamilyBenefits({ user }: { user: number }) {
   const busy = invite.isPending || accept.isPending || membership.isPending
 
   return <article className="cabinet-data__card">
-    <h3>Семейный доступ Ultra</h3>
+    <h3>Семейный доступ</h3>
     {family.isPending && <p role="status">Загружаем семейный доступ…</p>}
     {family.isError && <p role="alert">Не удалось загрузить семейный доступ.</p>}
     {data && <>
-      <p>До пяти человек с общим лимитом дополнительных преимуществ. У каждого свой кэшбэк и баланс баллов.</p>
-      {data.owner_id > 0 && <p>{data.active ? 'Семейный доступ действует.' : 'Семейный доступ приостановлен до восстановления Ultra у владельца.'}</p>}
+      <p>Число участников зависит от оплаченных мест. Семейные льготы общие, баланс баллов у каждого свой.</p>
+      {data.owner_id > 0 && <p>{data.active ? 'Семейный доступ действует.' : 'Семейный доступ приостановлен до восстановления подписки у владельца.'}</p>}
       {owner && <ul>
         {data.members.map(id => <li key={id}>Участник №{id}{' '}
           <button type="button" disabled={busy} onClick={() => membership.mutate(id)}>Отключить участника №{id}</button>

@@ -166,9 +166,22 @@ func (s *Service) cashbackCheckout(ctx context.Context, user int64, input cashba
 			return Result{}, err
 		}
 		defer func() { _ = budgetTx.Rollback(ctx) }()
-		discount, period, err := cashbackDiscount(ctx, budgetTx, user, now, input, price, key)
-		if err != nil {
-			return Result{}, err
+		var voucherPeriod, voucherAmount int64
+		if input.Service == "storage" {
+			err := budgetTx.QueryRow(ctx, `SELECT period_id,amount_kopecks FROM tariff_storage_vouchers
+				WHERE user_id=$1 AND order_id IS NULL AND expires_at>$2 ORDER BY expires_at,period_id LIMIT 1`, user, now).
+				Scan(&voucherPeriod, &voucherAmount)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return Result{}, err
+			}
+		}
+		discount := min(voucherAmount, price)
+		var period *int64
+		if voucherPeriod == 0 {
+			discount, period, err = cashbackDiscount(ctx, budgetTx, user, now, input, price, key)
+			if err != nil {
+				return Result{}, err
+			}
 		}
 		total := price*int64(input.Quantity) - discount
 		limit := min(balance, total*30/100)
@@ -204,6 +217,11 @@ func (s *Service) cashbackCheckout(ctx context.Context, user int64, input cashba
 			user, key, input.Service, input.Quantity, total, spent, input.Spend, receipt.Earned, now, cashbackExpiry(now), limit, min(debt, receipt.Earned), decision, period, discount).Scan(&receipt.ID)
 		if err != nil {
 			return Result{}, err
+		}
+		if voucherPeriod > 0 && voucherAmount > 0 {
+			if _, err := tx.Exec(ctx, "UPDATE tariff_storage_vouchers SET order_id=$3 WHERE period_id=$1 AND user_id=$2", voucherPeriod, user, receipt.ID); err != nil {
+				return Result{}, err
+			}
 		}
 		for _, lot := range lots {
 			if spent == 0 {
@@ -245,6 +263,9 @@ func (s *Service) cashbackRefund(ctx context.Context, user, id int64, key string
 			return failure(404, "ORDER_NOT_FOUND", "Order not found"), nil
 		}
 		if err := refundCashbackBudget(ctx, tx, user, id); err != nil {
+			return Result{}, err
+		}
+		if _, err := tx.Exec(ctx, "UPDATE tariff_storage_vouchers SET order_id=NULL WHERE user_id=$1 AND order_id=$2", user, id); err != nil {
 			return Result{}, err
 		}
 		return reply(200, map[string]any{"id": id, "refunded": true}), nil

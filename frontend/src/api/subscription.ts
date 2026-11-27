@@ -14,6 +14,10 @@ type Summary = { subscription: null } | {
   period_tariff_minor: number
   total_savings_minor: number
   net_savings_minor: number
+  base_budget_remaining_minor: number | null
+  extra_budget_remaining_minor: number | null
+  auto_pause_eligible: boolean
+  shared_budget: boolean
 }
 export const loadSummary = (signal: AbortSignal) => request<Summary>('/subscription/summary', { signal })
 
@@ -39,6 +43,7 @@ async function request<T>(path: string, init?: RequestInit, optional = false): P
       TRIAL_ALREADY_USED: 'Пробный период уже использован. Подключите тариф без триала.',
       PAUSE_LIMIT_EXCEEDED: 'Срок или число пауз превышает лимит.',
       INVALID_TRANSITION: 'Действие недоступно в текущем состоянии подписки.',
+      INVALID_TARIFF_OPTIONS: 'Проверьте доступность и число выбранных категорий.',
     }
     const message = errors[payload?.error?.code ?? '']
     if (message) throw new Error(message)
@@ -58,6 +63,10 @@ async function mutate<T>(path: string, body?: object, idempotencyKey?: string): 
 
 export const loadPlans = (signal: AbortSignal) => request<Page<Plan>>('/plans', { signal })
 export const loadSubscription = (signal: AbortSignal) => request<Subscription>('/subscription', { signal }, true)
+type CategorySelection = { current: string[]; next: string[] | null; limit: number }
+export const loadSubscriptionCategories = (signal: AbortSignal) => request<CategorySelection>('/subscription/categories', { signal })
+export const scheduleSubscriptionCategories = (categories: string[]) => mutate<CategorySelection>('/subscription/categories', { categories })
+export const exchangeUnusedBudget = () => mutate<{ amount_minor: number; expires_at: string }>('/subscription/budget/exchange')
 export const loadBenefits = (signal: AbortSignal) => request<Page<Benefit>>('/bonuses', { signal })
 export const loadUsage = (signal: AbortSignal, filters = new URLSearchParams()) => request<Page<Usage>>(`/usage?${filters}`, { signal })
 export const loadPayments = (signal: AbortSignal, filters = new URLSearchParams()) => request<Page<Payment>>(`/subscription/payments?${filters}`, { signal })

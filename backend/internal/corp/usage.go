@@ -182,12 +182,20 @@ func legacyUsageDiscount(ctx context.Context, tx pgx.Tx, company int64, item usa
 func versionedUsageDiscount(ctx context.Context, tx pgx.Tx, company, actor int64, key string, item usageItem, quantity int) (saved, extra int64, versioned bool, err error) {
 	var scope economy.OperationScope
 	var categories []string
+	var covered bool
 	err = tx.QueryRow(ctx, `
-SELECT p.id, s.id, p.selected_categories
+SELECT p.id, s.id, p.selected_categories, EXISTS (
+	SELECT 1 FROM (
+		SELECT user_id FROM company_members WHERE company_id=$1 AND role<>'company_accountant'
+		ORDER BY created_at,user_id LIMIT greatest(v.seats,t.included_seats)
+	) paid_members WHERE user_id=$2
+)
 FROM subscriptions s JOIN tariff_budget_periods p ON p.subscription_id=s.id
+JOIN versioned_subscription_options v ON v.subscription_id=s.id
+JOIN tariff_versions t ON (t.code,t.version)=(v.tariff_code,v.tariff_version)
 WHERE s.company_id=$1 AND s.status='active' AND s.current_period_end>statement_timestamp()
   AND p.starts_at<=statement_timestamp() AND p.ends_at>statement_timestamp()
-ORDER BY p.starts_at DESC, p.id DESC LIMIT 1`, company).Scan(&scope.PeriodID, &scope.SubscriptionID, &categories)
+ORDER BY p.starts_at DESC, p.id DESC LIMIT 1`, company, actor).Scan(&scope.PeriodID, &scope.SubscriptionID, &categories, &covered)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// A previously paid versioned tariff stays on versioned rules after expiry.
 		// Failed checkouts have no paid period and do not change the discount path.
@@ -201,6 +209,9 @@ SELECT EXISTS (
 	}
 	if err != nil {
 		return 0, 0, false, err
+	}
+	if !covered {
+		return 0, 0, true, nil
 	}
 	digest := sha256.Sum256([]byte(key))
 	for unit := range quantity {

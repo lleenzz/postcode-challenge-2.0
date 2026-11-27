@@ -156,6 +156,10 @@ func (s *Service) chargeDue(ctx context.Context, tx pgx.Tx, user int64, sub *sub
 		if err != nil {
 			return err
 		}
+		if _, err := tx.Exec(ctx, `UPDATE versioned_subscription_options SET categories=next_categories,next_categories=NULL
+			WHERE subscription_id=$1 AND next_categories IS NOT NULL`, sub.ID); err != nil {
+			return fmt.Errorf("apply scheduled tariff categories: %w", err)
+		}
 		now, end = period.StartsAt, period.EndsAt
 	}
 	sub.Start, sub.End = &now, &end

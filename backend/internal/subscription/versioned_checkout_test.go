@@ -1,6 +1,7 @@
 package subscription
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"testing"
@@ -10,6 +11,7 @@ import (
 	"postcode-challenge/backend/internal/auth"
 	"postcode-challenge/backend/internal/corp"
 	"postcode-challenge/backend/internal/economy"
+	"postcode-challenge/backend/internal/payment"
 )
 
 func versionedFixtureConsent(t *testing.T, f *fixture) {
@@ -40,6 +42,11 @@ func TestVersionedFamilyCheckoutPostgres(t *testing.T) {
 	bad := input
 	bad.Price = 16900
 	f.want("POST", path, "wrong-price", bad, 400)
+	for _, category := range []string{"press_documents_goods", "cashback"} {
+		unavailable := input
+		unavailable.Categories = []string{category}
+		f.want("POST", path, "unavailable-"+category, unavailable, 400)
+	}
 	denied := input
 	denied.Token = "tok_fail_card_declined"
 	f.want("POST", path, "declined", denied, 402)
@@ -48,6 +55,15 @@ func TestVersionedFamilyCheckoutPostgres(t *testing.T) {
 	replay := f.want("POST", path, "family", input, 201)
 	if out["id"] != replay["id"] || out["plan_code"] != "family" || out["price_minor_snapshot"] != float64(24700) {
 		t.Fatalf("unexpected receipts = %v %v", out, replay)
+	}
+	var legacyPrice int64
+	var legacyToken string
+	if err := f.db.QueryRow(t.Context(), `SELECT p.price_kopecks,s.mock_token FROM plans p JOIN subscriptions s ON s.plan_id=p.id
+		WHERE s.id=$1 AND s.user_id=$2`, int64(out["id"].(float64)), f.user).Scan(&legacyPrice, &legacyToken); err != nil {
+		t.Fatal(err)
+	}
+	if legacyPrice != input.Price || !payment.ValidToken(legacyToken) || legacyToken != input.Token {
+		t.Fatalf("previous worker would receive wrong price or invalid token")
 	}
 	var consents int
 	if err := f.db.QueryRow(t.Context(), `SELECT count(*) FROM consents WHERE user_id=$1 AND
@@ -58,6 +74,14 @@ func TestVersionedFamilyCheckoutPostgres(t *testing.T) {
 	charge := f.want("POST", "/cashback/orders", "shipping", cashbackInput{Service: "shipping", Quantity: 1}, 201)
 	if charge["premium_discount_kopecks"] != float64(1500) {
 		t.Fatalf("budget was not applied: %v", charge)
+	}
+	summary := f.want("GET", "/subscription/summary", "", nil, 200)
+	if summary["base_budget_remaining_minor"] != float64(11800) || summary["extra_budget_remaining_minor"] != float64(35700) {
+		t.Fatalf("incorrect remaining budgets: %v", summary)
+	}
+	selection := f.want("POST", "/subscription/categories", "", map[string][]string{"categories": {"courier_delivery"}}, 200)
+	if current := selection["current"].([]any); len(current) != 1 || current[0] != "shipping_packaging" {
+		t.Fatalf("current categories changed before renewal: %v", selection)
 	}
 	f.now = f.now.Add(economy.PaidPeriodDuration)
 	if err := f.service.ProcessDue(t.Context()); err != nil {
@@ -71,7 +95,7 @@ ORDER BY starts_at`, f.user)
 		t.Fatal(err)
 	}
 	defer rows.Close()
-	for _, used := range []int64{1500, 0} {
+	for i, used := range []int64{1500, 0} {
 		var start, end time.Time
 		var base, extra, actualUsed int64
 		var categories []string
@@ -82,12 +106,157 @@ ORDER BY starts_at`, f.user)
 			t.Fatal(err)
 		}
 		if end.Sub(start) != economy.PaidPeriodDuration || base != 13300 || extra != 35700 ||
-			actualUsed != used || len(categories) != 1 || categories[0] != "shipping_packaging" {
+			actualUsed != used || len(categories) != 1 || categories[0] != []string{"shipping_packaging", "courier_delivery"}[i] {
 			t.Fatalf("period %v %v %d %d %d %v", start, end, base, extra, actualUsed, categories)
 		}
 	}
 	if rows.Next() || rows.Err() != nil {
 		t.Fatalf("unexpected additional row or error: %v", rows.Err())
+	}
+}
+
+func TestSharedVersionedFamilyBudgetPostgres(t *testing.T) {
+	owner, member, outsider := setup(t), setup(t), setup(t)
+	versionedFixtureConsent(t, owner)
+	input := versionedPurchase{Plan: "family", Version: 1, Seats: 5, Categories: []string{"shipping_packaging"},
+		Token: "tok_success", Accepted: true, Terms: VersionedTerms, PersonalDataConsent: true, ConsentVersion: CheckoutConsentVersion, Price: 16900}
+	owner.want("POST", "/subscriptions/checkout", "family", input, 201)
+	const family = "/subscription/family"
+	invite := owner.want("POST", family+"/invite", "", nil, 201)
+	member.want("POST", family+"/accept", "", map[string]any{"token": invite["token"]}, 200)
+	order := cashbackInput{Service: "shipping", Quantity: 1}
+	for _, actor := range []*fixture{owner, member} {
+		if got := actor.want("POST", "/cashback/orders", "same-key", order, 201); got["premium_discount_kopecks"] != float64(1500) {
+			t.Fatalf("missing family budget discount: %v", got)
+		}
+	}
+	summary := member.want("GET", "/subscription/summary", "", nil, 200)
+	if summary["family_saved_minor"] != float64(1500) || summary["base_budget_remaining_minor"] != float64(6500) ||
+		summary["shared_budget"] != true {
+		t.Fatalf("incorrect family budget summary: %v", summary)
+	}
+	if got := outsider.want("POST", "/cashback/orders", "same-key", order, 201); got["premium_discount_kopecks"] != float64(0) {
+		t.Fatalf("outsider used the family budget: %v", got)
+	}
+	got := member.want("POST", "/cashback/orders", "same-key", order, 201)
+	member.want("POST", family+"/leave", "", nil, 200)
+	member.want("POST", fmt.Sprintf("/cashback/orders/%.0f/refund", got["id"]), "family-refund", nil, 200)
+	var used int64
+	if err := owner.db.QueryRow(t.Context(), `SELECT p.base_used_kopecks FROM tariff_budget_periods p
+		JOIN subscriptions s ON s.id=p.subscription_id WHERE s.user_id=$1`, owner.user).Scan(&used); err != nil || used != 1500 {
+		t.Fatalf("shared budget after member refund: %d, %v", used, err)
+	}
+	for range 4 {
+		other := setup(t)
+		token := owner.want("POST", family+"/invite", "", nil, 201)["token"]
+		other.want("POST", family+"/accept", "", map[string]any{"token": token}, 200)
+	}
+	owner.want("POST", family+"/invite", "", nil, 409)
+}
+
+func TestUnusedTariffBudgetPostgres(t *testing.T) {
+	f := setup(t)
+	versionedFixtureConsent(t, f)
+	input := versionedPurchase{Plan: "family", Version: 1, Seats: 5, Categories: []string{"shipping_packaging"},
+		Token: "tok_success", Accepted: true, Terms: VersionedTerms, PersonalDataConsent: true, ConsentVersion: CheckoutConsentVersion, Price: 16900}
+	f.want("POST", "/subscriptions/checkout", "family", input, 201)
+	const summary = "/subscription/summary"
+	f.now = f.now.Add(24*24*time.Hour - time.Second)
+	if got := f.want("GET", summary, "", nil, 200); got["auto_pause_eligible"] != false {
+		t.Fatalf("premature auto-pause eligibility: %v", got)
+	}
+	f.now = f.now.Add(time.Second)
+	if got := f.want("GET", summary, "", nil, 200); got["auto_pause_eligible"] != true {
+		t.Fatalf("day 25 should be eligible: %v", got)
+	}
+	const exchange = "/subscription/budget/exchange"
+	if got := f.want("POST", exchange, "", nil, 200); got["amount_minor"] != float64(15000) {
+		t.Fatalf("unexpected storage voucher: %v", got)
+	}
+	f.want("POST", exchange, "", nil, 409)
+	if got := f.want("GET", summary, "", nil, 200); got["auto_pause_eligible"] != false ||
+		got["base_budget_remaining_minor"] != float64(0) || got["extra_budget_remaining_minor"] != float64(0) {
+		t.Fatalf("budget remains available after exchange: %v", got)
+	}
+	storage := cashbackInput{Service: "storage", Quantity: 1}
+	if got := f.want("POST", "/cashback/orders", "storage-voucher", storage, 201); got["paid_minor"] != float64(0) {
+		t.Fatalf("voucher not spent on storage: %v", got)
+	}
+	if got := f.want("POST", "/cashback/orders", "storage-full-price", storage, 201); got["paid_minor"] != float64(15000) {
+		t.Fatalf("voucher was reusable: %v", got)
+	}
+}
+
+func TestSixthCompanySeatPostgres(t *testing.T) {
+	admin := setup(t)
+	var company int64
+	err := admin.db.QueryRow(t.Context(), "INSERT INTO companies(name) VALUES('Fixture seats') RETURNING id").Scan(&company)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if _, err := admin.db.Exec(t.Context(), "DELETE FROM companies WHERE id=$1", company); err != nil {
+			t.Error(err)
+		}
+	}()
+	router := chi.NewRouter()
+	Routes(router, admin.service)
+	router.Mount("/business", corp.Routes(admin.service.Pool))
+	admin.router = router
+	if _, err := admin.db.Exec(t.Context(), "INSERT INTO company_members(company_id,user_id,role) VALUES($1,$2,'company_admin')", company, admin.user); err != nil {
+		t.Fatal(err)
+	}
+	for _, role := range []string{"company_user", "company_user", "company_user", "company_user", "company_accountant"} {
+		person := setup(t)
+		if _, err := admin.db.Exec(t.Context(), "INSERT INTO company_members(company_id,user_id,role) VALUES($1,$2,$3)", company, person.user, role); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seats := func(want int) {
+		list := admin.request("GET", "/business/companies", "", admin.session, true, nil)
+		var companies []corp.Company
+		if err := json.Unmarshal(list.Body.Bytes(), &companies); list.Code != 200 || err != nil ||
+			len(companies) != 1 || companies[0].RequiredSeats != want {
+			t.Fatalf("expected %d billable seats: %d %s", want, list.Code, list.Body)
+		}
+	}
+	seats(5)
+	input := versionedPurchase{Company: company, Plan: "business", Version: 1, Seats: 5, Categories: []string{"courier_delivery"},
+		Token: "tok_success", Accepted: true, Terms: VersionedTerms, PersonalDataConsent: true, ConsentVersion: CheckoutConsentVersion, Price: 125000}
+	const checkout = "/subscriptions/checkout"
+	five := admin.want("POST", checkout, "paid-five", input, 201)
+	sixth := setup(t)
+	sixth.router = router
+	var email string
+	if err := admin.db.QueryRow(t.Context(), "SELECT email FROM users WHERE id=$1", sixth.user).Scan(&email); err != nil {
+		t.Fatal(err)
+	}
+	invites := fmt.Sprintf("/business/companies/%d/invites", company)
+	invite := admin.want("POST", invites, "", map[string]string{"email": email, "role": "company_user"}, 201)
+	if res := sixth.request("POST", invites+"/accept", "", sixth.session, true, map[string]any{"token": invite["token"]}); res.Code != 204 {
+		t.Fatalf("failed to add sixth employee: %d %s", res.Code, res.Body)
+	}
+	seats(6)
+	fiveID := int64(five["id"].(float64))
+	var paidPrice, paidBase, paidExtra int64
+	err = admin.db.QueryRow(t.Context(), `SELECT s.price_minor_snapshot,p.base_limit_kopecks,p.extra_limit_kopecks
+		FROM tariff_budget_periods p JOIN subscriptions s ON s.id=p.subscription_id WHERE s.id=$1`, fiveID).
+		Scan(&paidPrice, &paidBase, &paidExtra)
+	if err != nil || paidPrice != 125000 || paidBase != 74000 || paidExtra != 176000 {
+		t.Fatalf("sixth employee changed the terms of the paid period: %d %d %d, %v", paidPrice, paidBase, paidExtra, err)
+	}
+	admin.now = admin.now.Add(economy.PaidPeriodDuration)
+	admin.want("POST", checkout, "five-seats", input, 409)
+	input.Seats = 6
+	admin.want("POST", checkout, "six-stale-price", input, 400)
+	input.Price = 145000
+	out := admin.want("POST", checkout, "six-seats", input, 201)
+	var price, base, extra int64
+	err = admin.db.QueryRow(t.Context(), `SELECT s.price_minor_snapshot,p.base_limit_kopecks,p.extra_limit_kopecks
+		FROM tariff_budget_periods p JOIN subscriptions s ON s.id=p.subscription_id WHERE s.id=$1`,
+		int64(out["id"].(float64))).Scan(&price, &base, &extra)
+	if err != nil || price != 145000 || base != 85000 || extra != 211200 {
+		t.Fatalf("incorrect six-seat checkout: price %d base %d extra %d, %v", price, base, extra, err)
 	}
 }
 
@@ -133,6 +302,29 @@ VALUES ($1,149000,'paid',date_trunc('month',$2::timestamptz AT TIME ZONE 'Europe
 	Routes(router, f.service)
 	router.Mount("/business", corp.Routes(f.service.Pool))
 	f.router = router
+	accountant := setup(t)
+	accountant.router = router
+	if _, err := f.db.Exec(t.Context(), "INSERT INTO company_members(company_id,user_id,role) VALUES($1,$2,'company_accountant')", company, accountant.user); err != nil {
+		t.Fatal(err)
+	}
+	f.want("POST", path, "business", input, 201)
+	invoicePath := fmt.Sprintf("/business/companies/%d/invoices", company)
+	accountant.want("POST", invoicePath, "", nil, 403)
+	invoiceList := accountant.request("GET", invoicePath, "", accountant.session, true, nil)
+	var invoices []struct {
+		ID     int64 `json:"id"`
+		Amount int64 `json:"amount_minor"`
+		HasAct bool  `json:"has_act"`
+	}
+	if err := json.Unmarshal(invoiceList.Body.Bytes(), &invoices); invoiceList.Code != 200 || err != nil || len(invoices) != 1 || invoices[0].Amount != input.Price || !invoices[0].HasAct {
+		t.Fatalf("incorrect accountant invoice list: %d %s", invoiceList.Code, invoiceList.Body)
+	}
+	for _, kind := range []string{"html", "act"} {
+		document := accountant.request("GET", fmt.Sprintf("%s/%d/%s", invoicePath, invoices[0].ID, kind), "", accountant.session, true, nil)
+		if document.Code != 200 {
+			t.Fatalf("accountant cannot open %s: %d", kind, document.Code)
+		}
+	}
 	usagePath := fmt.Sprintf("/business/companies/%d/usage", company)
 	courier := map[string]any{"service": "courier", "quantity": 2}
 	f.want("POST", usagePath, "courier", courier, 409)

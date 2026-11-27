@@ -50,7 +50,7 @@ func OpenPaidPeriodInTx(ctx context.Context, tx pgx.Tx, input PeriodOptions) (Pe
 	if err != nil {
 		return Period{}, fmt.Errorf("lock subscription for budget period: %w", err)
 	}
-	quote, err := ValidatePeriodOffer(ctx, tx, input, company)
+	quote, err := validatePeriodOffer(ctx, tx, input, company, false)
 	if err != nil {
 		return Period{}, err
 	}
@@ -96,6 +96,10 @@ VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`, input.SubscriptionID, input.Tari
 }
 
 func ValidatePeriodOffer(ctx context.Context, tx pgx.Tx, input PeriodOptions, company bool) (SeatQuote, error) {
+	return validatePeriodOffer(ctx, tx, input, company, true)
+}
+
+func validatePeriodOffer(ctx context.Context, tx pgx.Tx, input PeriodOptions, company, requireOfferRules bool) (SeatQuote, error) {
 	categories := slices.Clone(input.Categories)
 	slices.Sort(categories)
 	if input.TariffVersion < 1 || len(categories) == 0 || len(categories) > 6 ||
@@ -120,8 +124,12 @@ func ValidatePeriodOffer(ctx context.Context, tx pgx.Tx, input PeriodOptions, co
 	}
 
 	var count int
-	err = tx.QueryRow(ctx, `SELECT count(*) FROM tariff_categories WHERE code = ANY($1) AND (NOT $2 OR available_to_business)`,
-		categories, company).Scan(&count)
+	err = tx.QueryRow(ctx, `SELECT count(*) FROM tariff_categories c
+		WHERE c.code = ANY($1) AND (NOT $2 OR c.available_to_business)
+		AND (NOT $5 OR EXISTS (
+			SELECT 1 FROM tariff_services s JOIN tariff_offer_rules r ON r.service_code = s.code
+			WHERE s.category_code = c.code AND r.tariff_code = $3 AND r.tariff_version = $4
+		))`, categories, company, input.TariffCode, input.TariffVersion, requireOfferRules).Scan(&count)
 	if err != nil {
 		return SeatQuote{}, fmt.Errorf("validate budget period categories: %w", err)
 	}

@@ -30,6 +30,14 @@ func Routes(r chi.Router, s *Service) {
 		r.Use(auth.RequireCustomer(s.Pool))
 		cashbackRoutes(r, s)
 		extraRoutes(r, s)
+		categoryRoutes(r, s)
+		r.Post("/subscription/budget/exchange", func(w http.ResponseWriter, r *http.Request) {
+			if !empty(w, r) {
+				return
+			}
+			result, err := s.exchangeUnusedBudget(r.Context(), auth.CustomerID(r.Context()))
+			send(w, result, err)
+		})
 		r.Get("/subscription/summary", func(w http.ResponseWriter, r *http.Request) {
 			result, err := s.summary(r.Context(), auth.CustomerID(r.Context()))
 			send(w, result, err)

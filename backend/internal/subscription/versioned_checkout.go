@@ -158,6 +158,10 @@ WHERE id=$1 AND company_id=$4`, sub.ID, sub.Start, sub.End, p.Company)
 		}
 		view := sub.view()
 		if p.Company > 0 {
+			if _, err := tx.Exec(ctx, `INSERT INTO invoices(company_id,subscription_id,amount_kopecks,status,created_at,paid_at)
+				VALUES($1,$2,$3,'paid',$4,$4)`, p.Company, sub.ID, p.Price, now); err != nil {
+				return Result{}, fmt.Errorf("record paid business invoice: %w", err)
+			}
 			view["auto_renew"], view["available_actions"] = false, []string{}
 		}
 		result = reply(201, view)
@@ -192,7 +196,7 @@ VALUES($1,$2,$3,$4,$4,$5,nullif($6,''),$7,$8,$9)`, sub.ID, user, key, p.Price, p
 func versionedOptions(ctx context.Context, tx pgx.Tx, sub subscription) (economy.PeriodOptions, string, error) {
 	input := economy.PeriodOptions{SubscriptionID: sub.ID, TariffCode: sub.Plan, TariffVersion: sub.Version, ConfirmedPrice: sub.Price}
 	var token string
-	err := tx.QueryRow(ctx, `SELECT seats,categories,mock_token FROM versioned_subscription_options WHERE subscription_id=$1`,
+	err := tx.QueryRow(ctx, `SELECT seats,coalesce(next_categories,categories),mock_token FROM versioned_subscription_options WHERE subscription_id=$1`,
 		sub.ID).Scan(&input.Seats, &input.Categories, &token)
 	return input, token, err
 }
@@ -203,7 +207,7 @@ func (s *Service) companyTariff(ctx context.Context, user, company int64) (Resul
 	var sub subscription
 	var seats int
 	err := s.Pool.QueryRow(ctx, `
-SELECT s.id,s.price_minor_snapshot,s.period_start,s.current_period_end,t.code,t.version,t.name,v.seats
+SELECT s.id,s.price_minor_snapshot,s.period_start,s.current_period_end,t.code,t.version,t.name,greatest(v.seats,t.included_seats)
 FROM subscriptions s JOIN versioned_subscription_options v ON s.id=v.subscription_id
 JOIN tariff_versions t ON (t.code,t.version)=(v.tariff_code,v.tariff_version)
 WHERE s.company_id=$1 AND s.status='active' AND s.current_period_end>$3

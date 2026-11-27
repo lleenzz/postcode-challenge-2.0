@@ -88,7 +88,7 @@ export interface CheckoutResult {
   price_minor_snapshot: number
 }
 
-interface Company { id: number; name: string; role: string }
+interface Company { id: number; name: string; role: string; required_seats?: number }
 
 const rubles = new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB' })
 export const money = (kopecks: number) => rubles.format(kopecks / 100)

@@ -1,26 +1,32 @@
 .cabinet-section {
-  max-width: 840px;
+  max-width: 1020px;
+  width: 100%;
 
   h1 {
-    font-size: 32px;
-    line-height: 38px;
+    font-size: 30px;
+    line-height: 36px;
     font-weight: 700;
     letter-spacing: -0.02em;
     color: var(--post-black);
+
+    @media (max-width: 600px) {
+      font-size: 26px;
+      line-height: 32px;
+    }
   }
 
   &__description {
-    margin-top: 8px;
+    margin-top: 6px;
     font-size: 15px;
     line-height: 22px;
     color: var(--metal-dark);
   }
 
   &__notice {
-    margin-top: 28px;
+    margin-top: 24px;
     padding: 22px 24px;
     background: var(--post-white);
-    border: 1px solid var(--craft-mid);
+    border: 1px solid var(--metal-warm);
     border-left: 4px solid var(--post-blue);
     border-radius: var(--radius-card);
     box-shadow: var(--shadow-sm);
@@ -45,19 +51,18 @@
 .cabinet-data {
   display: grid;
   gap: 16px;
-  margin-top: 28px;
+  margin-top: 24px;
 
   &__card {
     padding: 24px;
     background: var(--post-white);
-    border: 1px solid var(--craft-mid);
+    border: 1px solid var(--metal-warm);
     border-radius: var(--radius-card);
     box-shadow: var(--shadow-sm);
     transition: var(--transition-base);
 
-    &:hover {
-      border-color: var(--craft-dark);
-      box-shadow: var(--shadow-card);
+    @media (max-width: 600px) {
+      padding: 18px 16px;
     }
   }
 
@@ -73,11 +78,17 @@
   &__actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 12px;
-    margin-top: 18px;
+    gap: 10px;
+    margin-top: 16px;
   }
 
   &__error {
+    padding: 12px 16px;
+    border-radius: 12px;
+    background: var(--status-red-bg);
+    border: 1px solid rgba(226, 17, 25, 0.25);
     color: var(--status-red);
+    font-size: 14px;
+    font-weight: 500;
   }
 }

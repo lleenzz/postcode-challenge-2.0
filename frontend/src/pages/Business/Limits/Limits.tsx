@@ -147,7 +147,7 @@ export default function Limits() {
     queryFn: ({ signal }) => get<LimitsConfig>(`${base}/${company}/limits`, signal),
   })
   return (
-    <section className="space-y-4">
+    <section className="cabinet-workspace space-y-4">
       <h1>Лимиты компании</h1>
       {companies.isPending && <p role="status">Загружаем компании…</p>}
       {companies.isError && <p role="alert">{companies.error.message}</p>}
@@ -158,7 +158,7 @@ export default function Limits() {
       {after > 0 && <button type="button" onClick={() => { setCompany(''); setAfter(0) }}>К началу списка</button>}
       {nextCompany && <button type="button" onClick={() => { setCompany(''); setAfter(nextCompany) }}>Следующие компании</button>}
       {company && limits.isPending && <p role="status">Загружаем лимиты…</p>}
-      {limits.isError && <p role="alert">{limits.error.message}</p>}
+      {limits.isError && <p role="alert">{limits.error.message} <button type="button" onClick={() => void limits.refetch()}>Повторить</button></p>}
       {session && limits.data && <LimitEditor key={`${company}:${limits.data.version}`} company={company} sessionID={session.id} initial={limits.data} />}
     </section>
   )

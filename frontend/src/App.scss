@@ -42,6 +42,8 @@
     --radius-card: 16px;
     --control-height: 48px;
     --transition-base: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+    --border-surface: 1px solid var(--TLightGray);
+    --public-gutter: clamp(16px, 4vw, 48px);
     --shadow-card: 0 8px 24px color-mix(in srgb, var(--TBlack) 6%, transparent);
 }
 
@@ -200,4 +202,9 @@ h4 { font-size: var(--font-size-h4); font-weight: 500; line-height: var(--line-h
         max-width: 412px;
         padding: 88px 24px 24px 24px;
     }
+}
+
+:where(a, button, input, textarea, select, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--TBlue);
+    outline-offset: 3px;
 }

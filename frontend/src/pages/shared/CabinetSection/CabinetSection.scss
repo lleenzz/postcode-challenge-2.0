@@ -1,20 +1,33 @@
 .cabinet-section {
-  max-width: 760px;
-  &__description { margin-top: 24px; }
-  &__notice { margin-top: 32px; padding: 24px; background: var(--TWhite); border-left: 4px solid var(--TBlue); }
-  &__notice + &__notice { margin-top: 16px; }
-  &__notice p { margin-top: 8px; }
-  &__notice .btn { margin-top: 16px; }
+  max-width: 1040px;
+  &__description { margin-top: var(--space-2); color: var(--TGrayPurple); }
+  &__notice {
+    margin-top: var(--space-6);
+    padding: var(--space-4);
+    background: var(--TCream);
+    border: var(--border-surface);
+    border-radius: var(--radius-card);
+  }
+  &__notice + &__notice { margin-top: var(--space-4); }
+  &__notice p { margin-top: var(--space-2); }
+  &__notice .btn { margin-top: var(--space-4); }
 }
 
 .cabinet-data {
   display: grid;
-  gap: 16px;
-  margin-top: 32px;
+  gap: var(--space-4);
+  margin-top: var(--space-6);
 
-  &__card { padding: 24px; background: var(--TWhite); border: 1px solid var(--TSand); border-radius: 4px; }
-  &__card p + p { margin-top: 8px; }
-  &__list { display: grid; gap: 12px; }
-  &__actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+  &__card {
+    min-width: 0;
+    padding: clamp(16px, 3vw, 24px);
+    background: var(--TWhite);
+    border: var(--border-surface);
+    border-radius: var(--radius-card);
+  }
+  &__card p + p { margin-top: var(--space-2); }
+  &__list { display: grid; gap: var(--space-3); }
+  &__actions { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-4); }
+  &__actions .btn { white-space: normal; }
   &__error { color: var(--TRed); }
 }

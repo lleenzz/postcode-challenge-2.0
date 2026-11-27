@@ -45,7 +45,7 @@ async function request<T>(path: string, init: RequestInit) {
 
 function Result({ plan, recommended, onSelect }: { plan: Estimate; recommended: boolean; onSelect?: (plan: string) => void }) {
   return (
-    <article className="calculator__result">
+    <article className={recommended ? "calculator__result calculator__result--recommended" : "calculator__result"}>
       <h3>{plan.name}{recommended && ' · Рекомендуем'}</h3>
       <p><strong>{money(plan.net_minor)} в месяц</strong> после оплаты подписки</p>
       <p>Бонусы {money(plan.total_minor)} · Подписка {money(plan.price_minor)}{plan.is_assumption && ' · Допущение'}</p>
@@ -62,10 +62,10 @@ function Result({ plan, recommended, onSelect }: { plan: Estimate; recommended: 
           </li>
         ))}</ul>
       </details>
-      {onSelect ? <a className="calculator__link" href="#preorder" onClick={() => onSelect(plan.code)}>Выбрать {plan.name}</a>
+      {onSelect ? <a className="btn btn-outline" href="#preorder" onClick={() => onSelect(plan.code)}>Выбрать {plan.name}</a>
         : plan.code === 'business'
         ? <p>Подключение Бизнеса появится в корпоративном кабинете.</p>
-        : <Link className="calculator__link" to={`/profile/subscription?plan=${plan.code}`}>Подключить {plan.name}</Link>}
+        : <Link className="btn btn-outline" to={`/profile/subscription?plan=${plan.code}`}>Подключить {plan.name}</Link>}
     </article>
   )
 }
@@ -116,44 +116,48 @@ export default function Calculator({ embedded = false, ready = true, onSelect }:
         {catalog.isPending && <p role="status">Загружаем каталог…</p>}
         {catalog.data?.items.length === 0 && <p>Каталог услуг пока пуст.</p>}
         {!!catalog.data?.items.length && (
-          <>
-            <fieldset className="calculator__inputs">
-              <legend>Месячный объём</legend>
-              <div className="calculator__audience">
-                <span>Для кого</span>
-                <Dropdown
-                  options={[{ value: 'b2c', label: 'Для себя' }, { value: 'b2b', label: 'Для компании' }]}
-                  value={audience}
-                  onChange={value => { setAudience(value); setQuantities({}) }}
-                  placeholder="Выберите аудиторию"
-                />
-              </div>
-              {audience === 'b2b' && <label>Количество мест
-                <input type="number" min="1" max="10000" value={seats} onChange={event => setSeats(Math.max(1, Math.min(10000, Math.trunc(Number(event.target.value)))))} />
-              </label>}
-              {services.map(service => (
-                <label key={service.code}>
-                  {service.name}
-                  <small title={`${service.source}, ${service.as_of}`}>{money(service.price_minor)} за ед.{service.is_assumption && ' · Допущение'}</small>
-                  <input type="number" min="0" max="10000" value={quantities[service.code] ?? ''} placeholder="0"
-                    onChange={event => setQuantities({ ...quantities, [service.code]: Math.max(0, Math.min(10000, Math.trunc(Number(event.target.value)))) })} />
-                </label>
-              ))}
-            </fieldset>
-            <details>
-              <summary>Как посчитано</summary>
-              <p>Складываем скидки в пределах месячных лимитов и возврат баллами по демонстрационным ценам. Баллы оцениваем по курсу 1 балл за 1 ₽. Вычитаем стоимость подписки и дополнительных мест. Пробный период, партнёрские предложения и немонетарные бонусы не входят в расчёт.</p>
-            </details>
-            {quote.isFetching && <p role="status">Пересчитываем…</p>}
-            {quote.data && (
-              <section aria-label="Результаты расчёта">
-                <p role="status">{quote.data.plans.length ? quote.data.explanation : 'Доступных тарифов сейчас нет.'}</p>
-                <div className="calculator__results">
-                  {quote.data.plans.map(plan => <Result key={plan.code} plan={plan} recommended={plan.code === quote.data.recommended_plan} onSelect={onSelect} />)}
+          <div className="calculator__layout">
+            <div className="calculator__form">
+              <fieldset className="calculator__inputs">
+                <legend>Месячный объём</legend>
+                <div className="calculator__audience">
+                  <span>Для кого</span>
+                  <Dropdown
+                    options={[{ value: 'b2c', label: 'Для себя' }, { value: 'b2b', label: 'Для компании' }]}
+                    value={audience}
+                    onChange={value => { setAudience(value); setQuantities({}) }}
+                    placeholder="Выберите аудиторию"
+                  />
                 </div>
-              </section>
-            )}
-          </>
+                {audience === 'b2b' && <label>Количество мест
+                  <input type="number" min="1" max="10000" value={seats} onChange={event => setSeats(Math.max(1, Math.min(10000, Math.trunc(Number(event.target.value)))))} />
+                </label>}
+                {services.map(service => (
+                  <label key={service.code}>
+                    {service.name}
+                    <small title={`${service.source}, ${service.as_of}`}>{money(service.price_minor)} за ед.{service.is_assumption && ' · Допущение'}</small>
+                    <input type="number" min="0" max="10000" value={quantities[service.code] ?? ''} placeholder="0"
+                      onChange={event => setQuantities({ ...quantities, [service.code]: Math.max(0, Math.min(10000, Math.trunc(Number(event.target.value)))) })} />
+                  </label>
+                ))}
+              </fieldset>
+              <details>
+                <summary>Как посчитано</summary>
+                <p>Складываем скидки в пределах месячных лимитов и возврат баллами по демонстрационным ценам. Баллы оцениваем по курсу 1 балл за 1 ₽. Вычитаем стоимость подписки и дополнительных мест. Пробный период, партнёрские предложения и немонетарные бонусы не входят в расчёт.</p>
+              </details>
+            </div>
+            <div className="calculator__output">
+              {quote.isFetching && <p role="status">Пересчитываем…</p>}
+              {quote.data && (
+                <section aria-label="Результаты расчёта">
+                  <p role="status">{quote.data.plans.length ? quote.data.explanation : 'Доступных тарифов сейчас нет.'}</p>
+                  <div className="calculator__results">
+                    {quote.data.plans.map(plan => <Result key={plan.code} plan={plan} recommended={plan.code === quote.data.recommended_plan} onSelect={onSelect} />)}
+                  </div>
+                </section>
+              )}
+            </div>
+          </div>
         )}
       </Container>
     </>

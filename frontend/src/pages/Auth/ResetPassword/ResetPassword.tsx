@@ -24,7 +24,7 @@ const ResetPassword: React.FC = () => {
     return (
         <AuthLayout>
             <form className="reset-password-container" onSubmit={handleSubmit}>
-                <h3 className="authorization-form-title">Создайте новый пароль</h3>
+                <h1 className="authorization-form-title">Создайте новый пароль</h1>
                 <div className="authorization-form-password-group">
                     <Input
                         label="Пароль"

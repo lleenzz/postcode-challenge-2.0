@@ -1,59 +1,63 @@
 .calculator {
   display: grid;
-  gap: 16px;
-  padding-block: 32px 56px;
+  gap: var(--space-4);
+  padding-block: var(--space-8) 56px;
 
-  &__inputs,
-  &__results {
+  &__layout {
     display: grid;
-    gap: 16px;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    align-items: start;
+    gap: var(--space-6);
   }
 
-  &__inputs,
-  &__result {
-    padding: 16px;
-    border: 1px solid var(--TSand);
-    border-radius: 12px;
-  }
-
-  label {
+  &__form, &__output, &__results, &__inputs, &__result {
     display: grid;
-    align-content: end;
-    gap: 6px;
-  }
-
-  &__audience {
-    display: grid;
-    align-content: end;
-    gap: 6px;
-
-    .custom-dropdown-wrapper { width: 100%; }
-  }
-
-  input,
-  select {
+    gap: var(--space-4);
     min-width: 0;
-    padding: 8px;
-    color: inherit;
-    border: 1px solid currentColor;
-    border-radius: 6px;
   }
 
-  &__result {
+  &__output section { display: grid; gap: var(--space-4); }
+
+  &__inputs, &__result {
+    padding: var(--space-4);
+    border: var(--border-surface);
+    border-radius: var(--radius-card);
+    background: var(--TWhite);
+  }
+
+  &__inputs legend { padding-inline: var(--space-2); font-weight: 600; }
+  &__result--recommended { border-color: var(--TBlue); }
+  &__result strong { font-size: var(--font-size-h3); }
+  &__result .btn { justify-self: start; white-space: normal; }
+
+  label, &__audience {
     display: grid;
-    align-content: start;
-    gap: 12px;
+    gap: var(--space-1);
   }
 
-  &__link {
-    text-decoration: underline;
+  small { color: var(--TGrayPurple); }
+  .custom-dropdown-wrapper { width: 100%; }
+
+  input {
+    min-width: 0;
+    width: 100%;
+    min-height: var(--control-height);
+    padding-inline: var(--space-3);
+    border: var(--border-surface);
+    border-radius: var(--radius-input);
+    background: var(--TWhite);
+  }
+
+  summary { cursor: pointer; color: var(--TBlue); }
+
+  @media (max-width: 720px) {
+    &__layout { grid-template-columns: minmax(0, 1fr); }
   }
 }
 
 .calculator--embedded {
   padding: clamp(1rem, 4vw, 2rem);
-  background: color-mix(in srgb, var(--TLightBlue) 18%, var(--TWhite));
-  border-radius: 14px;
-  .calculator__result, input, select { background: white; }
+  background: var(--TGray);
+  border: var(--border-surface);
+  border-radius: var(--radius-card);
 }

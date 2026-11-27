@@ -3,7 +3,7 @@
   line-height: 1.55;
 
   :focus-visible { outline: 3px solid var(--TBlue); outline-offset: 4px; }
-  a:not(.landing__button), button:not(.landing__button):not(.base-dropdown):not(.dropdown-item) { color: var(--TBlue); text-decoration: underline; }
+  a:not(.btn), button:not(.btn):not(.base-dropdown):not(.dropdown-item) { color: var(--TBlue); text-decoration: underline; }
   .custom-dropdown-wrapper,
   .custom-dropdown-wrapper .base-dropdown,
   .custom-dropdown-wrapper .dropdown-item { color: var(--TBlack); text-decoration: none; }
@@ -30,44 +30,43 @@
 }
 
 .landing__hero {
-  color: var(--TWhite);
-  background: var(--TBlue);
-  padding-block: clamp(3.5rem, 10vw, 7.5rem);
-  h1 { font-size: clamp(2.25rem, 8vw, 5.5rem); line-height: 1.03; }
-  p { font-size: clamp(1.05rem, 2vw, 1.35rem); max-width: 46ch; margin-block: 1.25rem 2rem; }
-  :focus-visible { outline-color: white; }
+  background: var(--TCream);
+  padding-block: clamp(2.75rem, 7vw, 6rem);
+  h1 { font-size: clamp(2.5rem, 6vw, 5rem); line-height: 1.04; letter-spacing: -.045em; }
+  p { font-size: clamp(1.05rem, 2vw, 1.3rem); max-width: 46ch; margin-block: 1rem 1.75rem; color: var(--TGrayPurple); }
+}
+
+.landing__hero-layout {
+  display: grid;
+  align-items: center;
+  gap: clamp(1.5rem, 5vw, 5rem);
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+}
+
+.landing__hero-guide {
+  display: grid;
+  gap: 1rem;
+  padding: clamp(1.25rem, 3vw, 2rem);
+  background: var(--TWhite);
+  border: var(--border-surface);
+  box-shadow: var(--shadow-card);
+  h2 { font-size: 1.25rem; }
+  ul { display: grid; gap: .65rem; list-style: disc; padding-inline-start: 1.2em; }
+  li::marker { color: var(--TBlue); }
 }
 
 .landing__actions { display: flex; flex-wrap: wrap; gap: 12px; }
 
-.landing__button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  padding: .65rem 1rem;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  background: var(--TBlue);
-  color: var(--TWhite);
-  font-weight: 600;
-  width: fit-content;
-
-  &:hover { background: color-mix(in srgb, var(--TBlue) 88%, var(--TBlack)); }
-  &:disabled { cursor: default; background: var(--TLightGray); color: var(--TGrayPurple); }
+@media (max-width: 720px) {
+  .landing__hero-layout { grid-template-columns: 1fr; }
 }
-
-.landing__button--secondary { background: var(--TWhite); color: var(--TBlue); border-color: var(--TBlue); }
-.landing__button--secondary:hover { background: color-mix(in srgb, var(--TBlue) 10%, var(--TWhite)); }
-.landing__hero .landing__button:not(.landing__button--secondary) { background: var(--TCream); color: var(--TBlue); }
-.landing__hero .landing__button--secondary { background: transparent; color: var(--TWhite); border-color: var(--TWhite); }
 
 .landing__content {
   display: grid;
   gap: clamp(2.5rem, 7vw, 5rem);
   padding-block: clamp(2.5rem, 6vw, 5rem);
   > section { display: grid; align-content: start; gap: 14px; min-width: 0; }
-  #preorder, #savings { scroll-margin-top: 128px; }
+  #preorder, #savings, #plans-title { scroll-margin-top: 128px; }
 }
 .landing__grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); }
 .landing__plan {
@@ -75,11 +74,14 @@
   align-content: start;
   gap: 10px;
   padding: clamp(1rem, 3vw, 1.6rem);
-  border: 1px solid var(--TLightGray);
-  border-radius: 12px;
-  background: var(--TGray);
+  border: var(--border-surface);
+  border-radius: var(--radius-card);
+  background: var(--TWhite);
+  box-shadow: var(--shadow-card);
   ul { display: grid; gap: 12px; margin-top: 12px; }
 }
+.landing__assumption { color: var(--TGrayPurple); font-size: var(--font-size-caption); }
+.landing__plan .landing__highlights { list-style: disc; padding-inline-start: 1.2em; gap: 4px; margin: 0; }
 .landing__price { font-size: 1.65rem; font-weight: 700; }
 .landing__price small { font-size: 1rem; font-weight: 400; }
 .landing__table, .landing-document__table {
@@ -102,7 +104,7 @@
   h2 { margin-bottom: 10px; }
   form { display: grid; gap: 1rem; }
   label:not([hidden]) { display: grid; gap: 6px; }
-  input:not([type="checkbox"]), select { padding: .55rem; border: 1px solid var(--TGrayPurple); border-radius: 10px; background: var(--TWhite); width: 100%; min-height: 44px; }
+  input:not([type="checkbox"]), select { padding: .55rem; border: 1px solid var(--TGrayPurple); border-radius: var(--radius-input); background: var(--TWhite); width: 100%; min-height: var(--control-height); }
   label.landing__check { grid-template-columns: 22px 1fr; align-items: start; }
   input[type="checkbox"] { width: 18px; height: 18px; margin-top: 4px; }
 }
@@ -111,4 +113,24 @@
   display: grid;
   gap: 1.5rem;
   section { display: grid; gap: 1rem; scroll-margin-top: 100px; }
+}
+
+.landing-document {
+  width: min(100% - 2 * var(--public-gutter), 1040px);
+  margin-inline: auto;
+  gap: var(--space-6);
+  padding-block: clamp(24px, 5vw, 64px) 104px;
+
+  &--terms { max-width: 800px; }
+  &__toc { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-6); }
+  > section, &__notice {
+    padding: clamp(16px, 3vw, 28px);
+    background: var(--TCream);
+    border: var(--border-surface);
+    border-radius: var(--radius-card);
+  }
+  :is(h2, section)[id] { scroll-margin-top: 140px; }
+  &__table { border: var(--border-surface); border-radius: var(--radius-input); }
+  &__table caption { padding-inline: var(--space-3); }
+  &__table td { white-space: nowrap; }
 }

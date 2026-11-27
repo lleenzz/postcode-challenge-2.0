@@ -10,8 +10,16 @@ export default function Terms() {
   }, [hash])
   return <>
     <Header />
-    <main className="container-page landing-document">
+    <main className="landing-document landing-document--terms">
       <h1>Условия Почта Премиум</h1>
+      <nav className="landing-document__toc" aria-label="Разделы условий">
+        <Link to="#offer">Оферта</Link>
+        <Link to="#cancellation">Отказ и отмена</Link>
+        <Link to="#benefit-rules">Правила бонусов</Link>
+        <Link to="#points-rules">Кэшбэк</Link>
+        <Link to="#company-rules">Корпоративный тариф</Link>
+        <Link to="#privacy">Персональные данные</Link>
+      </nav>
       <section aria-labelledby="offer">
         <h2 id="offer">Демонстрационная оферта</h2>
         <p>Подписка открывает бонусы выбранного тарифа в прототипе. Цены и лимиты являются допущениями. Перед подтверждением в кабинете показываются цена, период, срок пробного доступа и ограничения каждого бонуса.</p>

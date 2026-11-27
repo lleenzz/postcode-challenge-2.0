@@ -1,4 +1,6 @@
 import React from "react";
+import { Link } from "react-router-dom";
+import Logo from "../../../components/Logo/Logo";
 import "./AuthLayout.scss";
 
 interface AuthLayoutProps {
@@ -8,10 +10,10 @@ interface AuthLayoutProps {
 const AuthLayout: React.FC<AuthLayoutProps> = ({ children }) => {
     return (
         <main className="authorization">
-            <div className="container-page">
+            <div className="authorization-card">
+                <Link className="authorization-brand" to="/" aria-label="Почта Премиум — главная"><Logo /></Link>
                 <section className="authorization-form">{children}</section>
             </div>
-            <section className="authorization-banner" aria-hidden="true" />
         </main>
     );
 };

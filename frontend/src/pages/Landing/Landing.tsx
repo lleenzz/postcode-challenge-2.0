@@ -33,12 +33,15 @@ function PlanDetails({ plan, hypothesis, onSelect }: {
       <h3>{plan.name}</h3>
       <p className="landing__price">{money(hypothesis ?? plan.price_minor)} <small>/ мес.</small></p>
       {hypothesis !== undefined && <p>Цена для оценки спроса. В кабинете — {money(plan.price_minor)} в месяц по условиям демо.</p>}
-      {plan.is_assumption && <p>Допущение</p>}
+      {plan.is_assumption && <p className="landing__assumption">Допущение</p>}
+      {plan.bonuses.length > 0 && <ul className="landing__highlights">
+        {plan.bonuses.slice(0, 3).map(bonus => <li key={bonus.id}>{bonus.name}{bonus.is_assumption && ' · Допущение'}</li>)}
+      </ul>}
       {plan.code === 'business' && plan.seats_included !== null && <p>
         Мест в пакете — {plan.seats_included}.
         {plan.extra_seat_price_minor !== null && ` Дополнительное место — ${money(plan.extra_seat_price_minor)} в месяц.`}
       </p>}
-      <a className="landing__button landing__button--secondary" href="#preorder" onClick={() => onSelect(plan.code)}>Выбрать {plan.name}</a>
+      <a className="btn btn-outline" href="#preorder" onClick={() => onSelect(plan.code)}>Выбрать {plan.name}</a>
       <details>
         <summary>Бонусы, лимиты и исключения</summary>
         <ul>{plan.bonuses.map(bonus => <li key={bonus.id}>
@@ -79,16 +82,28 @@ export default function Landing() {
       <Header />
       <main id="main" className="landing" tabIndex={-1}>
         <section className="landing__hero">
-          <div className="landing__wrap">
-            <h1>Почта Премиум</h1>
-            <p>Экономьте на отправлениях и получайте больше от услуг Почты. Сравните тарифы и посчитайте выгоду на своих отправлениях.</p>
-            <div className="landing__actions">
-              <a className="landing__button" href="#preorder" onClick={() => emit('cta_click')}>Записаться</a>
-              <Link className="landing__button landing__button--secondary" to="/calculator" onClick={() => emit('cta_click')}>Рассчитать выгоду</Link>
+          <div className="landing__wrap landing__hero-layout">
+            <div>
+              <h1>Почта Премиум</h1>
+              <p>Подписка на услуги Почты со скидками и бонусами. Узнайте, сколько можно сэкономить на ваших отправлениях.</p>
+              <div className="landing__actions">
+                <a className="btn btn-blue" href="#savings" onClick={() => emit('cta_click')}>Рассчитать выгоду</a>
+                <a className="btn btn-outline" href="#preorder" onClick={() => emit('cta_click')}>Записаться</a>
+              </div>
+            </div>
+            <div className="landing__hero-guide rounded-post-card">
+              <h2>Что входит в подписку</h2>
+              <ul>
+                <li>Скидки на почтовые услуги</li>
+                <li>Почтовый кэшбэк баллами</li>
+                <li>Дополнительные преимущества по тарифу</li>
+              </ul>
+              <a href="#plans-title">Сравнить тарифы</a>
             </div>
           </div>
         </section>
         <div className="landing__wrap landing__content">
+          <div id="savings"><Calculator embedded ready={!visit.isPending} onSelect={choose} /></div>
           <section aria-labelledby="plans-title">
             <h2 id="plans-title">Тарифы для себя</h2>
             <p>Цены и бонусы — допущения прототипа.</p>
@@ -131,7 +146,6 @@ export default function Landing() {
             </ol>
             <Link to="/auth/login?return=subscription" onClick={() => emit('cta_click')}>Посмотреть условия пробного периода</Link>
           </section>
-          <div id="savings"><Calculator embedded ready={!visit.isPending} onSelect={choose} /></div>
           <section className="landing__faq">
             <h2>Частые вопросы</h2>
             <details><summary>Сколько стоит подписка?</summary><p>Оплата имитируется каждый месяц. Цена зависит от выбранного тарифа и показывается перед подтверждением в личном кабинете.</p></details>

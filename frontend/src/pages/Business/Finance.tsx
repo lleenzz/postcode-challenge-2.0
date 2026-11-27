@@ -54,7 +54,7 @@ export function CompanyFinance({ title, admin = false, children }: {
   }
   const next = companies.data?.[19]?.id
   const visible = companies.data?.filter(item => item.role === 'company_admin' || !admin && item.role === 'company_accountant')
-  return <section className="space-y-4">
+  return <section className="cabinet-workspace space-y-4">
     <h1>{title}</h1>
     {companies.isPending && <p role="status">Загружаем компании…</p>}
     {companies.isError && <p role="alert">{companies.error.message}</p>}
@@ -127,10 +127,10 @@ export function CompanyReport({ path, user }: { path: string; user: number }) {
       <a href={`${path}/reports?month=${encodeURIComponent(month)}&format=xlsx`}>Скачать XLSX</a>
     </div>}
     {month && report.isPending && <p role="status">Загружаем отчёт…</p>}
-    {report.isError && <p role="alert">{report.error.message}</p>}
+    {report.isError && <p role="alert">{report.error.message} <button type="button" onClick={() => void report.refetch()}>Повторить</button></p>}
     {report.data?.length === 0 && <p>В этом месяце операций нет.</p>}
-    {!!report.data?.length && <div className="overflow-x-auto"><table>
-      <thead><tr><th>Сотрудник</th><th>Операции</th><th>Расход</th><th>Экономия</th></tr></thead>
+    {!!report.data?.length && <div className="cabinet-table" tabIndex={0} role="region" aria-label="Расход и экономия по сотрудникам"><table>
+      <thead><tr><th scope="col">Сотрудник</th><th scope="col">Операции</th><th scope="col">Расход</th><th scope="col">Экономия</th></tr></thead>
       <tbody>{report.data.map(row => <tr key={row.user_id ?? 'deleted'}>
         <td>{row.user_id === null ? 'Удалённые аккаунты' : `Сотрудник №${row.user_id}`}</td>
         <td>{row.operations}</td><td>{money(row.charged_minor)}</td><td>{money(row.saved_minor)}</td>

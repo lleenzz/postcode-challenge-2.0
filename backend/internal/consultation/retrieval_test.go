@@ -150,9 +150,10 @@ func TestConsultationChecksSpecificFactAndScope(t *testing.T) {
 func TestTariffQuestionKeepsRequestedInformation(t *testing.T) {
 	for _, tc := range []struct{ question, predicted, want string }{
 		{"какеи виды подписок есть", "plans", "plans"},
-		{"что в себя включает корпоративная подписка?", "plans", "plan_details"},
-		{"какие есть виды подписок и что каждая из них в себя включает?", "plans", "plan_details"},
-		{"во сколько мне обойдется подписка про на год?", "duration", "price"},
+		{"что в себя включает корпоративная подписка?", "plan_details", "plan_details"},
+		{"что в себя включает корпоративная подписка?", "unclear", "unclear"},
+		{"какие есть виды подписок и что каждая из них в себя включает?", "plan_details", "plan_details"},
+		{"во сколько мне обойдется подписка про на год?", "price", "price"},
 	} {
 		t.Run(tc.question, func(t *testing.T) {
 			provider := func(context.Context, string) classification { return classification{Intent: tc.predicted} }

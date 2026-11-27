@@ -85,6 +85,7 @@ func TestClassifierResponse(t *testing.T) {
 		{"valid", `{"intent":"offer"}`, "offer", "classified", 200},
 		{"out of scope", `{"intent":"off_topic"}`, "off_topic", "classified", 200},
 		{"quota", `{}`, "", "unavailable", 503},
+		{"unknown tariff", `{"intent":"price","plan":"premium-plus"}`, "", "invalid_response", 200},
 		{"invalid period", `{"intent":"report","period":"century"}`, "", "invalid_response", 200},
 		{"unknown passage", `{"intent":"offer","passages":[1]}`, "", "invalid_response", 200},
 		{"extra field", `{"intent":"offer","text":"untrusted answer"}`, "", "invalid_response", 200},
@@ -214,7 +215,7 @@ func TestClassifierPreservesQuestionContextWithoutExternalNames(t *testing.T) {
 		"Как отключить подписку «Ultra»?":             "отключить подписку ультра",
 		"Сколько баллов нужно для поступления в МГУ?": "сколько баллы поступление университет",
 		"Какую часть покупки можно оплатить баллами?": "часть покупка оплатить баллами",
-		"Какой остаток на моём банковском счёте?":     "остаток банковский счёт",
+		"Какой остаток на моём банковском счёте?":     "остаток на банковский счёт",
 	} {
 		if got, _ := classifierText(question); got != want {
 			t.Errorf("%q: got %q, want %q", question, got, want)

@@ -184,7 +184,7 @@ func interpret(ctx context.Context, provider classifyIntent, input request) (cla
 		result := outsideScope()
 		return model, withoutIDs, &result
 	}
-	if intent, _ := questionFocus(q); intent != "" && model.Intent != intent {
+	if intent, _ := questionFocus(q); intent != "" && model.Intent != intent && !isCatalogIntent(intent) {
 		model.Intent = intent
 		model.grounded = nil
 	}

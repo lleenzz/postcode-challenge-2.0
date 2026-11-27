@@ -36,7 +36,14 @@ func explicitCalculator(q string) bool {
 		!has(q, "телефон", "рецепт", "фильм")
 }
 
+func isCatalogIntent(intent string) bool {
+	return intent == "plans" || intent == "plan_details" || intent == "price"
+}
+
 func localIntent(input request, q string) string {
+	if intent, _ := questionFocus(q); isCatalogIntent(intent) {
+		return intent
+	}
 	personal := personalQuestion(q)
 	subscription := has(q, "подпис", "тариф", "премиум", "продлен", "продлён")
 	switch {
@@ -56,6 +63,12 @@ func localIntent(input request, q string) string {
 		return "activation"
 	case subscription && personal && has(q, "статус", "действует", "законч"):
 		return "account"
+	case subscription && has(q, "на какой срок", "сколько времени", "долго действует", "срок подписки", "сколько действует"):
+		return "duration"
+	case subscription && has(q, "цен", "стоит", "стоимост", "сколько плачу"):
+		return "price"
+	case subscription && has(q, "вид", "вариант", "какие тариф", "какие подпис"):
+		return "plans"
 	case subscription && has(q, "тариф", "услов", "цен", "стоит", "срок", "вид", "подписка", "подписки"):
 		return "offer"
 	case has(q, "балл", "кэшб"):

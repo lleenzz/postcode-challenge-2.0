@@ -485,4 +485,16 @@ test('консультант отвечает о составе и годово�
   expect(annual.text).toContain('Про — 1788,00 ₽ за 12 месяцев.')
   expect(annual.text).toContain('ежемесячных платежей')
   expect(annual.text).not.toContain('Ультра')
+
+  // The model must resolve the negation and pick one of two named plans.
+  if (process.env.CABINET_TEST_LIVE_AI === '1') {
+    const selectedPrice = await ask('сколько заплачу за двенадцать месяцев, не за Ультра, а за Стандарт?')
+    expect(selectedPrice.text).toContain('Стандарт — 348,00 ₽ за 12 месяцев.')
+    expect(selectedPrice.text).not.toMatch(/Ультра|Про/)
+    const monthlyPrice = await ask('сколько заплачу за Про не на год, а за месяц?')
+    expect(monthlyPrice.text).toContain('Про — 149,00 ₽ в месяц.')
+    const selectedBenefits = await ask('за что платят при оформлении Ультра?')
+    expect(selectedBenefits.text).toContain('Семейный доступ')
+    expect(selectedBenefits.text).not.toContain('«Стандарт»')
+  }
 })

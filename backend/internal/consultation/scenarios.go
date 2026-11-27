@@ -167,7 +167,7 @@ func (s scenarios) respond(ctx context.Context, rules []rule, provider classifyI
 		return *response, nil
 	}
 	now := time.Now()
-	annual := model.Period == "year" || annualPattern.MatchString(q)
+	annual := model.Period == "year" || model.Period != "month" && annualPattern.MatchString(q)
 	compared := comparisonPlans(q)
 	if len(compared) >= 2 && !has(q, "выгод", "эконом", "окуп") && has(q, "отлич", "разниц", "сравн", "различ") {
 		model.Intent = "compare"
@@ -218,6 +218,15 @@ func (s scenarios) respond(ctx context.Context, rules []rule, provider classifyI
 		return s.personalReply(ctx, q, operation)
 	}
 	audience, plan, ruleDate := ruleContext(input, now)
+	if isCatalogIntent(model.Intent) && model.Plan != "" && model.Intent != "plans" {
+		plan = model.Plan
+		compared = map[string]bool{plan: true}
+		audience = "b2c"
+		if plan == "business" {
+			audience = "b2b"
+		}
+	}
+
 	historicalTerms := ruleDate[:7] < now.In(time.FixedZone("MSK", 3*3600)).Format("2006-01")
 	rules = applicableRules(rules, audience, plan, ruleDate)
 	if historicalTerms && len(rules) == 0 {
@@ -291,16 +300,6 @@ func (s scenarios) respond(ctx context.Context, rules []rule, provider classifyI
 			}
 			body := "Сравнение за месяц. Цены и лимиты — демодопущения.\n" + strings.Join(lines, "\n") + "\n" + quote.Explanation
 			return replyTo("answer", body, "calculator", "demo-v1", "Калькулятор выгоды", "/calculator"), nil
-		}
-	}
-	if model.Intent == "offer" {
-		switch {
-		case has(q, "на какой срок", "сколько времени", "долго действует", "срок подписки", "сколько действует") && has(q, "подпис", "тариф", "премиум"):
-			model.Intent = "duration"
-		case has(q, "цен", "стоит", "стоимост", "сколько плачу") && has(q, "тариф", "подпис", "премиум", "стандарт", "ультра"):
-			model.Intent = "price"
-		case has(q, "вид", "вариант", "какие тариф", "какие подпис") && has(q, "тариф", "подпис"):
-			model.Intent = "plans"
 		}
 	}
 	result := resolveConsultation(rules, model, query, input.Context)

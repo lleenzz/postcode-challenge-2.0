@@ -66,6 +66,8 @@ class ProviderTest(unittest.TestCase):
         duration = Intent.model_validate_json('{"intent":"duration","period":"month","passages":[1]}')
         self.assertEqual(duration.period, "")
         self.assertEqual(duration.passages, [1])
+        price = Intent.model_validate_json('{"intent":"price","period":"month","plan":"pro"}')
+        self.assertEqual((price.period, price.plan), ("month", "pro"))
         with self.assertRaises(ValidationError):
             Intent.model_validate_json('{"intent":"report","period":"month"}')
 

@@ -37,6 +37,12 @@ var vocabulary = map[string]string{
 	"демооплата": "демооплата", "демооплаты": "демооплата", "имитируется": "имитация",
 	"семейных": "семейный", "льгот": "льготы", "работает": "работает",
 
+	"что": "что", "за": "за", "на": "на", "не": "не", "а": "а", "и": "и", "если": "если",
+	"получу": "получу", "получит": "получит", "получаем": "получаем", "дает": "дает",
+	"предлагает": "предлагает", "положено": "положено", "возможности": "возможности",
+	"заплачу": "заплачу", "заплатить": "заплатить", "сумма": "сумма", "выйдет": "выйдет",
+	"набежит": "набежит", "двенадцать": "двенадцать", "оформлении": "оформление", "при": "при", "платят": "платят",
+
 	"какеи": "какие", "подписок": "подписка", "корпоративная": "корпоративный",
 	"корпоративную": "корпоративный", "корпоративной": "корпоративный",
 	"включает": "включает", "включают": "включает", "входит": "входит", "входят": "входит",
@@ -115,6 +121,7 @@ func classifierText(question string) (string, string) {
 }
 
 type classification struct {
+	Plan     string `json:"plan,omitempty"`
 	Intent   string `json:"intent"`
 	Period   string `json:"period,omitempty"`
 	Service  string `json:"service,omitempty"`
@@ -176,8 +183,12 @@ func classify(ctx context.Context, client *http.Client, url, text string, passag
 	default:
 		return classification{}, "invalid_response"
 	}
+	if result.Plan != "" && !validQuotePlan(result.Plan) || result.Period == "month" && result.Intent != "price" {
+		return classification{}, "invalid_response"
+	}
+
 	switch result.Period {
-	case "", "current_month", "previous_month", "year":
+	case "", "month", "current_month", "previous_month", "year":
 	default:
 		return classification{}, "invalid_response"
 	}

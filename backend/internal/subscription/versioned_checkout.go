@@ -9,28 +9,33 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"postcode-challenge/backend/internal/auth"
 	"postcode-challenge/backend/internal/economy"
 	"postcode-challenge/backend/internal/payment"
 )
 
 const VersionedTerms = "tariff-30days-v1"
+const CheckoutConsentVersion = "tariff-checkout-privacy-v1"
 
 type versionedPurchase struct {
-	Plan       string   `json:"plan_code"`
-	Version    int      `json:"tariff_version"`
-	Seats      int      `json:"seats"`
-	Categories []string `json:"categories"`
-	Company    int64    `json:"company_id,omitempty"`
-	Token      string   `json:"payment_token"`
-	Accepted   bool     `json:"terms_accepted"`
-	Terms      string   `json:"terms_version"`
-	Price      int64    `json:"confirmed_price_minor"`
+	Plan                string   `json:"plan_code"`
+	Version             int      `json:"tariff_version"`
+	Seats               int      `json:"seats"`
+	Categories          []string `json:"categories"`
+	Company             int64    `json:"company_id,omitempty"`
+	Token               string   `json:"payment_token"`
+	Accepted            bool     `json:"terms_accepted"`
+	Terms               string   `json:"terms_version"`
+	PersonalDataConsent bool     `json:"personal_data_consent"`
+	ConsentVersion      string   `json:"consent_version"`
+	Price               int64    `json:"confirmed_price_minor"`
 }
 
 func (s *Service) checkoutVersioned(ctx context.Context, user int64, key string, p versionedPurchase) (Result, error) {
 	if !p.Accepted || p.Terms != VersionedTerms || p.Price <= 0 {
 		return failure(400, "TERMS_NOT_ACCEPTED", "Confirm the current terms and price"), nil
+	}
+	if !p.PersonalDataConsent || p.ConsentVersion != CheckoutConsentVersion {
+		return failure(400, "PERSONAL_DATA_CONSENT_REQUIRED", "Accept the current checkout personal data terms"), nil
 	}
 	if p.Company < 0 || !payment.ValidToken(p.Token) || (p.Company > 0 && p.Token != "tok_success" && p.Token != "tok_fail_card_declined") {
 		return failure(400, "INVALID_REQUEST", "Invalid company or mock payment token"), nil
@@ -78,25 +83,22 @@ WHERE user_id=$1 AND key=$2`, user, key, hash[:]).Scan(&same, &stored.Code, &sto
 func validateVersionedCheckout(ctx context.Context, tx pgx.Tx, user int64, now time.Time, p versionedPurchase) (economy.PeriodOptions, Result, error) {
 	options := economy.PeriodOptions{StartsAt: now, TariffCode: p.Plan, TariffVersion: p.Version,
 		Seats: p.Seats, ConfirmedPrice: p.Price, Categories: p.Categories}
-	var consent, busy, current bool
+	var busy, current bool
 	var members int
 	err := tx.QueryRow(ctx, `
-SELECT EXISTS (SELECT 1 FROM consents WHERE user_id=$1 AND purpose='registration_personal_data' AND version=$5 AND revoked_at IS NULL),
-       EXISTS (SELECT 1 FROM subscriptions WHERE
+SELECT EXISTS (SELECT 1 FROM subscriptions WHERE
            ((($2::bigint)=0 AND user_id=$1) OR (($2::bigint)<>0 AND company_id=$2))
            AND (awaiting_payment OR (status IN ('active','paused','trial','cancelled')
                 AND (($2::bigint)=0 AND status<>'cancelled' OR current_period_end IS NULL OR current_period_end>$3))))
        OR EXISTS (SELECT 1 FROM invoices WHERE company_id=$2 AND status='paid'
                   AND billing_month=date_trunc('month', $3::timestamptz AT TIME ZONE 'Europe/Moscow')::date),
-       COALESCE((SELECT max(version)=$6 FROM tariff_versions WHERE code=$4), false),
+       COALESCE((SELECT max(version)=$5 FROM tariff_versions WHERE code=$4), false),
        (SELECT count(*) FROM company_members WHERE company_id=$2 AND role<>'company_accountant')`,
-		user, p.Company, now, p.Plan, auth.RegistrationConsentVersion, p.Version).Scan(&consent, &busy, &current, &members)
+		user, p.Company, now, p.Plan, p.Version).Scan(&busy, &current, &members)
 	if err != nil {
 		return options, Result{}, err
 	}
 	switch {
-	case !consent:
-		return options, failure(400, "PERSONAL_DATA_CONSENT_REQUIRED", "Current personal data consent required"), nil
 	case busy:
 		return options, failure(409, "SUBSCRIPTION_ALREADY_EXISTS", "Subscription already exists"), nil
 	case !current || p.Seats < members:
@@ -130,7 +132,8 @@ FROM plans WHERE code='tariff-versioned' RETURNING id,plan_id`, user, p.Company,
 		return Result{}, err
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO consents(user_id,purpose,version,granted_at)
-VALUES($1,'subscription_terms',$2,$3) ON CONFLICT(user_id,purpose,version) DO NOTHING`, user, VersionedTerms, now); err != nil {
+VALUES($1,'subscription_terms',$2,$4),($1,'subscription_checkout_personal_data',$3,$4)
+ON CONFLICT(user_id,purpose,version) DO NOTHING`, user, p.Terms, p.ConsentVersion, now); err != nil {
 		return Result{}, err
 	}
 

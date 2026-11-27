@@ -153,7 +153,7 @@ func actionHandler(s *Service, action string) http.HandlerFunc {
 		} else if action != "get" && !empty(w, r) {
 			return
 		}
-		result, err := s.Action(r.Context(), auth.CustomerID(r.Context()), action, input.Days)
+		result, err := s.Action(r.Context(), auth.CustomerID(r.Context()), action, input.Days, r.Header.Get("Idempotency-Key"))
 		send(w, result, err)
 	}
 }

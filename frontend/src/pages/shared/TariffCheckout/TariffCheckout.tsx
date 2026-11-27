@@ -2,7 +2,7 @@ import { useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
 import { loadSession } from '../../../api/auth'
-import { checkoutTariff, fetchCategories, fetchCompanies, fetchCompanyTariff, fetchTariffs, money, quoteSeats, type CheckoutInput, type Tariff } from '../../../api/economy'
+import { checkoutConsentVersion, checkoutTariff, fetchCategories, fetchCompanies, fetchCompanyTariff, fetchTariffs, money, quoteSeats, type CheckoutInput, type Tariff } from '../../../api/economy'
 
 export default function TariffCheckout({ business = false }: { business?: boolean }) {
   const [params] = useSearchParams()
@@ -35,6 +35,7 @@ function CheckoutForm({ plan, business, initialSeats, initialCategories }: {
   const [seats, setSeats] = useState(initialSeats > 0 && initialSeats <= 10000 ? initialSeats : plan.included_seats)
   const [selected, setSelected] = useState(initialCategories)
   const [confirmedPrice, setConfirmedPrice] = useState<number | null>(null)
+  const [personalDataConsent, setPersonalDataConsent] = useState(false)
   const [company, setCompany] = useState('')
   const [after, setAfter] = useState(0)
   const retry = useRef<{ payload: string; key: string } | null>(null)
@@ -71,10 +72,11 @@ function CheckoutForm({ plan, business, initialSeats, initialCategories }: {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!accepted || !quote.data || !choices.length || choices.length > plan.category_limit || business && (!company || !currentCompany.isSuccess || Boolean(currentCompany.data))) return
+    if (!personalDataConsent || !accepted || !quote.data || !choices.length || choices.length > plan.category_limit || business && (!company || !currentCompany.isSuccess || Boolean(currentCompany.data))) return
     mutation.mutate({
       plan_code: plan.code, tariff_version: plan.version, seats, categories: choices,
       company_id: business ? Number(company) : undefined, confirmed_price_minor: quote.data.price_kopecks,
+      personal_data_consent: personalDataConsent, consent_version: checkoutConsentVersion,
     })
   }
 
@@ -131,9 +133,12 @@ function CheckoutForm({ plan, business, initialSeats, initialCategories }: {
         'Подписка продлевается каждые 30 дней. Автопродление можно отключить в кабинете, доступ сохранится до конца оплаченного периода.'}</p>
       <label className="flex gap-2"><input type="checkbox" required checked={accepted} disabled={mutation.isPending}
         onChange={event => setConfirmedPrice(event.target.checked ? quote.data.price_kopecks : null)} />Подтверждаю цену, выбранные категории и условия подписки</label>
+      <label className="flex gap-2"><input type="checkbox" required checked={personalDataConsent} disabled={mutation.isPending}
+        onChange={event => setPersonalDataConsent(event.target.checked)} />Соглашаюсь на обработку персональных данных для оформления и обслуживания подписки</label>
+      <Link to="/terms#checkout-privacy">Условия обработки персональных данных при подключении тарифа</Link>
     </>}
     {mutation.isError && <p role="alert">{mutation.error.message}</p>}
-    <button className="btn btn-primary" disabled={!accepted || !quote.data || quote.isFetching ||
+    <button className="btn btn-primary" disabled={!personalDataConsent || !accepted || !quote.data || quote.isFetching ||
       !choices.length || choices.length > plan.category_limit || business && (!company || !currentCompany.isSuccess || Boolean(currentCompany.data)) || mutation.isPending}>
       {mutation.isPending ? 'Подключаем…' : 'Подключить с тестовой оплатой'}
     </button>

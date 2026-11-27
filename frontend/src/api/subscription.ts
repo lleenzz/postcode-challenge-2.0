@@ -20,7 +20,7 @@ export const loadSummary = (signal: AbortSignal) => request<Summary>('/subscript
 export interface BonusDetails { monthly_limit: number | null; percent: number | null; extra_days: number | null; monthly_cap_minor: number | null; pending_terms?: string[]; free_calls?: number; discount_after_free_calls?: number }
 export interface PlanBonus { id: number; code: string; name: string; details: BonusDetails; exclusions: string; is_assumption: boolean }
 export interface Plan { id: number; code: string; name: string; price_minor: number; terms_version: string; cancellation: string; trial_days: number; pause_max_days: number; pause_window_months: number; is_assumption: boolean; bonuses: PlanBonus[] }
-export interface Subscription { id: number; plan_code: string; tariff_version?: number; tariff_name?: string; status: 'trial' | 'active' | 'paused' | 'cancelled' | 'expired' | 'pending'; period_start: string | null; current_period_end: string | null; access_until: string | null; pause_until: string | null; price_minor_snapshot: number; available_actions: Array<'pause' | 'resume' | 'cancel'> }
+export interface Subscription { id: number; plan_code: string; tariff_version?: number; tariff_name?: string; status: 'trial' | 'active' | 'paused' | 'cancelled' | 'expired' | 'pending'; period_start: string | null; current_period_end: string | null; access_until: string | null; pause_until: string | null; pause_effective_at?: string; auto_renew: boolean; price_minor_snapshot: number; available_actions: Array<'pause' | 'resume' | 'cancel'> }
 export interface Benefit { id: number; code: string; name: string; exclusions: string; is_assumption: boolean; active: boolean; available: boolean; details: BonusDetails; limit: number | null; remaining: number | null; remaining_cap_minor: number | null; reset_at: string | null }
 export interface Usage { id: number; bonus_id: number; quantity: number; saved_minor: number; occurred_at: string | null }
 export interface Payment { id: number; kind: 'charge' | 'credit'; amount_minor: number; status: 'success' | 'fail' | 'pending'; decline_code: string | null; created_at: string | null }
@@ -34,6 +34,7 @@ async function request<T>(path: string, init?: RequestInit, optional = false): P
   if (!response.ok) {
     const payload = await readJson<{ error?: { code?: string } }>(response).catch(() => null)
     const errors: Record<string, string> = {
+      PAYMENT_REQUIRED: 'Тестовый платёж пока не подтверждён. Повторите попытку возобновления.',
       PAYMENT_FAILED: 'Тестовый платёж отклонён. Выберите другой сценарий и повторите.',
       TRIAL_ALREADY_USED: 'Пробный период уже использован. Подключите тариф без триала.',
       PAUSE_LIMIT_EXCEEDED: 'Срок или число пауз превышает лимит.',
@@ -62,7 +63,7 @@ export const loadUsage = (signal: AbortSignal, filters = new URLSearchParams()) 
 export const loadPayments = (signal: AbortSignal, filters = new URLSearchParams()) => request<Page<Payment>>(`/subscription/payments?${filters}`, { signal })
 export type PaymentScenario = 'tok_success' | 'tok_fail_card_declined' | 'tok_pending'
 export const createSubscription = (plan: Plan, trial: boolean, idempotencyKey: string, paymentToken: PaymentScenario = 'tok_success') => mutate<Subscription>('/subscription', { plan_code: plan.code, payment_token: paymentToken, trial, terms_accepted: true, terms_version: plan.terms_version, confirmed_price_minor: plan.price_minor }, idempotencyKey)
-export const changeSubscription = (action: 'pause' | 'resume' | 'cancel', days?: number) => mutate<Subscription>(`/subscription/${action}`, action === 'pause' ? { days } : undefined)
+export const changeSubscription = (action: 'pause' | 'resume' | 'cancel', days?: number) => mutate<Subscription>(`/subscription/${action}`, action === 'pause' ? { days } : undefined, action === 'resume' ? crypto.randomUUID() : undefined)
 export const activateBenefit = (id: number) => mutate<{ bonus_id: number; active: boolean; reset_at: string | null }>(`/bonuses/${id}/activate`)
 
 export interface PlanQuote { plan_code: string; price_minor: number; adjustment_minor: number; days_remaining: number; renews_at: string; quote: string }

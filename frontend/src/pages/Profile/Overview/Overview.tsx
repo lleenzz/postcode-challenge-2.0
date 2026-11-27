@@ -35,7 +35,7 @@ export default function Overview() {
           <h3>{sub.tariff_name || plan?.name || 'Подписка'} · {statuses[sub.status]}</h3>
           <p>{money(sub.price_minor_snapshot)} {sub.tariff_version ? 'за 30 дней' : 'в месяц'}</p>
           {sub.pause_until && <p>Автовозобновление {date(sub.pause_until)}</p>}
-          {!sub.pause_until && sub.access_until && <p>{sub.status === 'active' || sub.status === 'trial' ? 'Следующее списание' : 'Доступ до'} {date(sub.access_until)}</p>}
+          {!sub.pause_until && sub.access_until && <p>{sub.auto_renew ? 'Следующее списание' : 'Доступ до'} {date(sub.access_until)}</p>}
           <Link className="btn btn-outline" to="/profile/subscription">Управлять подпиской</Link>
         </article>}
       {savings &&

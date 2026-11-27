@@ -97,6 +97,15 @@ func (s subscription) view() map[string]any {
 	if s.Version > 0 {
 		view["tariff_version"] = s.Version
 		view["tariff_name"] = s.TariffName
+		view["pause_until"], view["auto_resume_at"] = nil, nil
+		if s.Status == "active" && s.PauseFrom != nil {
+			view["pause_effective_at"] = s.PauseFrom
+			view["auto_renew"] = false
+			view["available_actions"] = []string{"resume", "cancel"}
+		}
+		if s.Status == "paused" {
+			view["access_until"] = nil
+		}
 	}
 	return view
 }
@@ -139,11 +148,6 @@ func (s *Service) transition(ctx context.Context, tx pgx.Tx, user int64, sub *su
 	if err != nil {
 		return err
 	}
-	if sub.Version > 0 && sub.Start != nil && sub.End != nil && (reason == "resume" || reason == "auto_resume" || reason == "cancel") {
-		if _, err := tx.Exec(ctx, `UPDATE tariff_budget_periods SET ends_at=$3 WHERE subscription_id=$1 AND starts_at=$2`, sub.ID, sub.Start, sub.End); err != nil {
-			return err
-		}
-	}
 	_, err = tx.Exec(ctx, `INSERT INTO subscription_events(subscription_id,event_type,from_status,to_status,initiator,occurred_at) VALUES($1,$2,nullif($3,''),$4,$5,$6)`, sub.ID, reason, from, to, actor, now)
 	if err != nil {
 		return err
@@ -158,6 +162,8 @@ func (s *Service) transition(ctx context.Context, tx pgx.Tx, user int64, sub *su
 	switch reason {
 	case "subscribe", "trial_start", "pause", "cancel":
 		return s.Events(ctx, tx, user, reason)
+	case "pause_scheduled":
+		return s.Events(ctx, tx, user, "pause")
 	case "renew":
 		if from == "trial" {
 			return s.Events(ctx, tx, user, "subscribe")
@@ -276,7 +282,7 @@ func (s *Service) Create(ctx context.Context, user int64, key string, p Purchase
 	})
 }
 
-func (s *Service) Action(ctx context.Context, user int64, action string, days int) (Result, error) {
+func (s *Service) Action(ctx context.Context, user int64, action string, days int, key string) (Result, error) {
 	return s.run(ctx, user, func(ctx context.Context, tx pgx.Tx, now time.Time) (Result, error) {
 		sub, err := current(ctx, tx, user)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -284,6 +290,9 @@ func (s *Service) Action(ctx context.Context, user int64, action string, days in
 		}
 		if err != nil {
 			return Result{}, err
+		}
+		if sub.Version > 0 {
+			return s.versionedAction(ctx, tx, user, &sub, action, key, now)
 		}
 		if action == "get" || action == "cancel" && sub.Status == "cancelled" {
 			return reply(200, sub.view()), nil

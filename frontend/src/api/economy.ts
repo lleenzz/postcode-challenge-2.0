@@ -76,6 +76,8 @@ export interface CheckoutInput {
   categories: string[]
   company_id?: number
   confirmed_price_minor: number
+  personal_data_consent: boolean
+  consent_version: string
 }
 
 export interface CheckoutResult {
@@ -124,6 +126,8 @@ export const fetchCompanies = (after: number, signal: AbortSignal) => request<Co
 export const quoteSeats = (code: string, seats: number, signal: AbortSignal) =>
   request<SeatQuote>(`/tariffs/${encodeURIComponent(code)}/quote?seats=${seats}`, { signal })
 export const calculateEconomy = (input: Calculation) => post<Forecast>('/economy/calculate', input)
+export const checkoutConsentVersion = 'tariff-checkout-privacy-v1'
+
 export const checkoutTariff = (input: CheckoutInput, key: string) => post<CheckoutResult>('/subscriptions/checkout', {
   ...input, payment_token: 'tok_success', terms_accepted: true, terms_version: 'tariff-30days-v1',
 }, key)

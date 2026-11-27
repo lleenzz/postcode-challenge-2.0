@@ -16,7 +16,7 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [plan_code, tariff_version, seats, categories, payment_token, terms_accepted, terms_version, confirmed_price_minor]
+              required: [plan_code, tariff_version, seats, categories, payment_token, terms_accepted, terms_version, confirmed_price_minor, personal_data_consent, consent_version]
               properties:
                 plan_code: {type: string}
                 tariff_version: {type: integer, minimum: 1}
@@ -31,6 +31,8 @@ paths:
                 payment_token: {type: string, description: Тестовый сценарий оплаты}
                 terms_accepted: {const: true}
                 terms_version: {const: tariff-30days-v1}
+                personal_data_consent: {const: true}
+                consent_version: {const: tariff-checkout-privacy-v1}
                 confirmed_price_minor: {type: integer, minimum: 1, format: int64}
       responses:
         '201':
@@ -867,6 +869,7 @@ paths:
           description: Company unavailable
     post:
       summary: Record a demo service using company budgets
+      description: During a paid versioned period, each unit uses the tariff rules and selected categories. The discount debit and company spending limit checks are atomic.
       parameters:
         - $ref: '#/components/parameters/MutationCSRF'
         - $ref: '#/components/parameters/MutationIdempotency'
@@ -888,7 +891,7 @@ paths:
         '404':
           description: Company unavailable
         '409':
-          description: Budget exceeded or key reused with different inputs
+          description: Budget exceeded, paid period ended during the operation, or key reused with different inputs
   /api/business/companies/{companyID}/invoices:
     parameters:
       - name: companyID
@@ -1421,6 +1424,7 @@ paths:
   /api/subscription/pause:
     post:
       operationId: pauseSubscription
+      description: For versioned tariffs, schedules an indefinite pause at the end of the paid period and disables renewal.
       security:
       - SessionCookie: []
       parameters:
@@ -1454,19 +1458,24 @@ paths:
           application/json:
             schema:
               type: object
-              required:
-              - days
               properties:
                 days:
                   type: integer
                   minimum: 1
+                  description: Required for legacy plans. Omit for versioned tariffs.
   /api/subscription/resume:
     post:
       operationId: resumeSubscription
+      description: A scheduled pause can be withdrawn before the paid period ends. Resuming a paused versioned tariff opens a new 30-day period after successful mock payment.
       security:
       - SessionCookie: []
       parameters:
       - $ref: '#/components/parameters/CsrfToken'
+      - name: Idempotency-Key
+        in: header
+        required: false
+        description: Required when resuming a versioned tariff after its paid period ends.
+        schema: {type: string, pattern: '^[A-Za-z0-9_.-]{1,128}$'}
       responses:
         '200':
           description: Success
@@ -1478,6 +1487,8 @@ paths:
           $ref: '#/components/responses/AuthError'
         '401':
           $ref: '#/components/responses/AuthError'
+        '402':
+          description: Mock payment has not succeeded. The subscription remains paused.
         '403':
           $ref: '#/components/responses/AuthError'
         '404':
@@ -2731,6 +2742,10 @@ components:
           - string
           - 'null'
           format: date-time
+        pause_effective_at:
+          type: string
+          format: date-time
+          description: Paid period boundary at which the scheduled pause takes effect.
         pause_until:
           type:
           - string

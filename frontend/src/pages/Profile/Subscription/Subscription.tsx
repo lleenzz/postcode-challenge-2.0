@@ -98,17 +98,21 @@ export default function Subscription() {
             {subscription.access_until && <p>Доступ до {new Date(subscription.access_until).toLocaleDateString('ru-RU')}.</p>}
             <div className="cabinet-data__actions">
               {subscription.available_actions.includes('pause') && <Button text="Поставить на паузу" variant="btn-outline" onClick={() => setAction('pause')} disabled={update.isPending || submit.isPending} />}
-              {subscription.available_actions.includes('resume') && <Button text="Возобновить" variant="btn-outline" onClick={() => setAction('resume')} disabled={update.isPending} />}
+              {subscription.available_actions.includes('resume') && <Button text={subscription.pause_effective_at ? "Отменить паузу" : "Возобновить"} variant="btn-outline" onClick={() => setAction('resume')} disabled={update.isPending} />}
               {subscription.available_actions.includes('cancel') && <Button text="Отменить подписку" variant="btn-outline" onClick={() => setAction('cancel')} disabled={update.isPending || submit.isPending} />}
             </div>
             {subscription.status === 'pending' && <p role="status">Ожидаем результат тестовой оплаты. Статус обновится автоматически.</p>}
+            {subscription.pause_effective_at && <p>Пауза начнётся {new Date(subscription.pause_effective_at).toLocaleDateString('ru-RU')}.</p>}
             {subscription.pause_until && <p>Автовозобновление {new Date(subscription.pause_until).toLocaleString('ru-RU')}.</p>}
-            {action && <form onSubmit={event => { event.preventDefault(); if (!update.isPending) update.mutate({ action, days }) }}>
-              <h4>{action === 'pause' ? 'Подтвердите паузу' : action === 'cancel' ? 'Подтвердите отмену подписки' : 'Подтвердите возобновление'}</h4>
-              {action === 'pause' && <>
+            {action && <form onSubmit={event => { event.preventDefault(); if (!update.isPending) update.mutate({ action, days: subscription.tariff_version ? undefined : days }) }}>
+              <h4>{action === 'pause' ? 'Подтвердите паузу' : action === 'cancel' ? 'Подтвердите отмену подписки' : subscription.pause_effective_at ? 'Подтвердите отмену паузы' : 'Подтвердите возобновление'}</h4>
+              {action === 'pause' && subscription.tariff_version && <p>Доступ и бюджеты сохранятся до конца оплаченного периода. Следующее списание отключится.</p>}
+              {action === 'pause' && !subscription.tariff_version && <>
                 <p>На паузе списания и бонусы недоступны.{currentPlan && ` Лимит — одна пауза за ${currentPlan.pause_window_months} мес.`}</p>
                 <label>Длительность паузы в днях <input type="number" min={1} max={currentPlan?.pause_max_days} required value={days} onChange={event => setDays(event.target.valueAsNumber || 1)} /></label>
               </>}
+              {action === 'resume' && subscription.tariff_version && subscription.status === 'paused' &&
+                <p>Тестовая оплата {money(subscription.price_minor_snapshot)} откроет новый период на 30 дней.</p>}
               {action === 'cancel' && <p>Новых списаний не будет. {subscription.access_until && `Текущий период заканчивается ${new Date(subscription.access_until).toLocaleDateString('ru-RU')}.`}</p>}
               <button disabled={update.isPending} type="submit">Подтвердить</button>
               <button disabled={update.isPending} type="button" onClick={() => setAction(null)}>Назад</button>

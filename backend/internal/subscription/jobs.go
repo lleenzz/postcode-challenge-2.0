@@ -17,7 +17,7 @@ func (s *Service) ProcessDue(ctx context.Context) error {
 	for {
 		scanCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		rows, err := s.Pool.Query(scanCtx, `SELECT id,user_id FROM subscriptions WHERE user_id IS NOT NULL AND id>$1 AND
-			(awaiting_payment OR (status IN ('trial','active','cancelled') AND current_period_end<=$2) OR (status='paused' AND pause_until<=$2))
+			(awaiting_payment OR (status IN ('trial','active','cancelled') AND current_period_end<=$2) OR (status='paused' AND pause_until<=$2 AND NOT EXISTS (SELECT 1 FROM versioned_subscription_options WHERE subscription_id=subscriptions.id)))
 			ORDER BY id LIMIT 100`, cursor, s.Now().UTC())
 		if err != nil {
 			cancel()
@@ -41,11 +41,13 @@ func (s *Service) ProcessDue(ctx context.Context) error {
 				switch {
 				case sub.Pending:
 					return Result{}, s.chargeDue(ctx, tx, item.User, &sub, now)
-				case sub.Status == "paused" && sub.PauseUntil != nil && !sub.PauseUntil.After(now):
+				case sub.Version == 0 && sub.Status == "paused" && sub.PauseUntil != nil && !sub.PauseUntil.After(now):
 					resume(&sub, now)
 					return Result{}, s.transition(ctx, tx, item.User, &sub, "active", "auto_resume", "system", now)
 				case sub.End == nil || sub.End.After(now):
 					return Result{}, nil
+				case sub.Status == "active" && sub.Version > 0 && sub.PauseFrom != nil:
+					return Result{}, s.applyScheduledPause(ctx, tx, item.User, &sub, now)
 				case sub.Status == "cancelled":
 					return Result{}, s.transition(ctx, tx, item.User, &sub, "expired", "end_of_access", "system", now)
 				case sub.Status == "trial" || sub.Status == "active":
@@ -82,7 +84,11 @@ func (s *Service) chargeDue(ctx context.Context, tx pgx.Tx, user int64, sub *sub
 		}
 	}
 	if !sub.Pending {
-		key = fmt.Sprintf("renew:%d:%s", sub.ID, sub.End.UTC().Format(time.RFC3339Nano))
+		purpose := "renew"
+		if sub.Status == "paused" {
+			purpose = "resume"
+		}
+		key = fmt.Sprintf("%s:%d:%s", purpose, sub.ID, sub.End.UTC().Format(time.RFC3339Nano))
 	}
 	err := tx.QueryRow(ctx, `SELECT idempotency_key,status,attempts,price_minor_snapshot,next_attempt FROM payments_mock
 		WHERE subscription_id=$1 AND user_id=$2 AND (idempotency_key=$3 OR ($4 AND status='pending')) FOR UPDATE`, sub.ID, user, key, sub.Pending).Scan(&key, &status, &attempt, &price, &next)
@@ -102,7 +108,7 @@ func (s *Service) chargeDue(ctx context.Context, tx pgx.Tx, user int64, sub *sub
 	attempt++
 	result := s.Gateway(attempt).Charge(ctx, price, "RUB", token, key)
 	next = nil
-	if result.Status == "fail" && !sub.Pending && attempt <= len(retries) {
+	if result.Status == "fail" && !sub.Pending && sub.Status != "paused" && attempt <= len(retries) {
 		at := now.Add(time.Duration(retries[attempt-1]) * time.Hour)
 		next = &at
 	}
@@ -126,9 +132,16 @@ func (s *Service) chargeDue(ctx context.Context, tx pgx.Tx, user int64, sub *sub
 			_, err = tx.Exec(ctx, "UPDATE subscriptions SET awaiting_payment=false WHERE id=$1 AND user_id=$2", sub.ID, user)
 			return err
 		}
+		if sub.Status == "paused" {
+			return nil
+		}
 		return s.transition(ctx, tx, user, sub, "expired", "payment_failed", "system", now)
 	}
-	event := "renew"
+	event, actor := "renew", "system"
+	if sub.Status == "paused" {
+		event, actor = "resume", "user"
+		sub.PauseFrom, sub.PauseUntil = nil, nil
+	}
 	if sub.Pending {
 		sub.Status = ""
 		event = "subscribe"
@@ -146,5 +159,5 @@ func (s *Service) chargeDue(ctx context.Context, tx pgx.Tx, user int64, sub *sub
 		now, end = period.StartsAt, period.EndsAt
 	}
 	sub.Start, sub.End = &now, &end
-	return s.transition(ctx, tx, user, sub, "active", event, "system", now)
+	return s.transition(ctx, tx, user, sub, "active", event, actor, now)
 }

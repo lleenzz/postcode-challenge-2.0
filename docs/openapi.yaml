@@ -418,7 +418,7 @@ paths:
         $ref: '#/components/requestBodies/CashbackOrder'
       responses:
         '200':
-          description: Total, maximum available spend, deducted points, cash due and earnings in minor units
+          description: Total after the premium discount, premium_discount_kopecks, maximum available spend, deducted points, cash due and earnings in minor units
         '400':
           description: Invalid service, quantity or amount
   /api/cashback/orders:
@@ -431,12 +431,12 @@ paths:
         $ref: '#/components/requestBodies/CashbackOrder'
       responses:
         '201':
-          description: Receipt including the order ID
+          description: Receipt including the order ID and premium_discount_kopecks
         '409':
           description: Insufficient available points or conflicting retry
   /api/cashback/orders/{id}/refund:
     post:
-      summary: Fully refund an own mock order and reverse its cashback
+      summary: Fully refund an own mock order, reverse cashback and restore the original open tariff budget
       parameters:
         - $ref: '#/components/parameters/MutationCSRF'
         - $ref: '#/components/parameters/MutationIdempotency'

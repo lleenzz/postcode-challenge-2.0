@@ -121,12 +121,13 @@ func cashbackRate(ctx context.Context, tx pgx.Tx, user int64, now time.Time) (in
 }
 
 type cashbackReceipt struct {
-	ID       int64 `json:"id,omitempty"`
-	Total    int64 `json:"total_minor"`
-	Spent    int64 `json:"spent_minor"`
-	Paid     int64 `json:"paid_minor"`
-	Earned   int64 `json:"earned_minor"`
-	MaxSpend int64 `json:"max_spend_minor"`
+	ID              int64 `json:"id,omitempty"`
+	Total           int64 `json:"total_minor"`
+	Spent           int64 `json:"spent_minor"`
+	Paid            int64 `json:"paid_minor"`
+	Earned          int64 `json:"earned_minor"`
+	MaxSpend        int64 `json:"max_spend_minor"`
+	PremiumDiscount int64 `json:"premium_discount_kopecks"`
 }
 
 func (s *Service) cashbackCheckout(ctx context.Context, user int64, input cashbackInput, key string) (Result, error) {
@@ -143,9 +144,9 @@ func (s *Service) cashbackCheckout(ctx context.Context, user int64, input cashba
 		if key != "" {
 			var receipt cashbackReceipt
 			var same bool
-			err := tx.QueryRow(ctx, `SELECT id,total,spent,total-spent,earned,max_spend,
+			err := tx.QueryRow(ctx, `SELECT id,total,spent,total-spent,earned,max_spend,premium_discount_kopecks,
 				service=$3 AND quantity=$4 AND requested=$5 FROM cashback_orders WHERE user_id=$1 AND request_key=$2`,
-				user, key, input.Service, input.Quantity, input.Spend).Scan(&receipt.ID, &receipt.Total, &receipt.Spent, &receipt.Paid, &receipt.Earned, &receipt.MaxSpend, &same)
+				user, key, input.Service, input.Quantity, input.Spend).Scan(&receipt.ID, &receipt.Total, &receipt.Spent, &receipt.Paid, &receipt.Earned, &receipt.MaxSpend, &receipt.PremiumDiscount, &same)
 			if err == nil {
 				if !same {
 					return failure(409, "IDEMPOTENCY_KEY_REUSED", "Request differs from original"), nil
@@ -160,19 +161,31 @@ func (s *Service) cashbackCheckout(ctx context.Context, user int64, input cashba
 		if err != nil {
 			return Result{}, err
 		}
-		total := price * int64(input.Quantity)
+		budgetTx, err := tx.Begin(ctx)
+		if err != nil {
+			return Result{}, err
+		}
+		defer func() { _ = budgetTx.Rollback(ctx) }()
+		discount, period, err := cashbackDiscount(ctx, budgetTx, user, now, input, price, key)
+		if err != nil {
+			return Result{}, err
+		}
+		total := price*int64(input.Quantity) - discount
 		limit := min(balance, total*30/100)
 		if key != "" && input.Spend > limit {
 			return failure(409, "POINTS_UNAVAILABLE", "Recalculate available points"), nil
 		}
 		spent := min(input.Spend, limit)
-		rate, cap, err := cashbackRate(ctx, tx, user, now)
+		rate, cap, err := cashbackRate(ctx, budgetTx, user, now)
 		if err != nil {
 			return Result{}, err
 		}
-		receipt := cashbackReceipt{Total: total, Spent: spent, Paid: total - spent, Earned: min((total-spent)*rate/100, cap), MaxSpend: limit}
+		receipt := cashbackReceipt{Total: total, Spent: spent, Paid: total - spent, Earned: min((total-spent)*rate/100, cap), MaxSpend: limit, PremiumDiscount: discount}
 		if key == "" {
 			return reply(200, receipt), nil
+		}
+		if err := budgetTx.Commit(ctx); err != nil {
+			return Result{}, err
 		}
 		decision := "points_earned"
 		switch {
@@ -186,9 +199,9 @@ func (s *Service) cashbackCheckout(ctx context.Context, user int64, input cashba
 			decision = "points_spent_and_earned"
 		}
 		err = tx.QueryRow(ctx, `INSERT INTO cashback_orders
-			(user_id,request_key,service,quantity,total,spent,requested,earned,paid_at,expires_at,max_spend,debt_payment,decision_code,rules_version)
-			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'demo-v1') RETURNING id`,
-			user, key, input.Service, input.Quantity, total, spent, input.Spend, receipt.Earned, now, cashbackExpiry(now), limit, min(debt, receipt.Earned), decision).Scan(&receipt.ID)
+			(user_id,request_key,service,quantity,total,spent,requested,earned,paid_at,expires_at,max_spend,debt_payment,decision_code,rules_version,budget_period_id,premium_discount_kopecks)
+			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'demo-v1',$14,$15) RETURNING id`,
+			user, key, input.Service, input.Quantity, total, spent, input.Spend, receipt.Earned, now, cashbackExpiry(now), limit, min(debt, receipt.Earned), decision, period, discount).Scan(&receipt.ID)
 		if err != nil {
 			return Result{}, err
 		}
@@ -230,6 +243,9 @@ func (s *Service) cashbackRefund(ctx context.Context, user, id int64, key string
 				return failure(409, "ALREADY_REFUNDED", "Order already refunded"), nil
 			}
 			return failure(404, "ORDER_NOT_FOUND", "Order not found"), nil
+		}
+		if err := refundCashbackBudget(ctx, tx, user, id); err != nil {
+			return Result{}, err
 		}
 		return reply(200, map[string]any{"id": id, "refunded": true}), nil
 	})

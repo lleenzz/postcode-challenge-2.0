@@ -51,66 +51,88 @@ func NewOperations(pool *pgxpool.Pool) *Operations { return &Operations{pool: po
 // Complete records a purchase and its budget debit under the same period lock.
 // The caller must have already authorized access to the subscription.
 func (s *Operations) Complete(ctx context.Context, input Charge) (Operation, error) {
+	return s.inTransaction(ctx, func(ctx context.Context, tx pgx.Tx) (Operation, error) {
+		return CompleteInTx(ctx, tx, input)
+	})
+}
+
+// CompleteInTx joins an existing order transaction. The caller authorizes the
+// subscription and must roll back the transaction if this function fails.
+func CompleteInTx(ctx context.Context, tx pgx.Tx, input Charge) (Operation, error) {
 	if input.Service == "" || input.Price <= 0 || input.OrdinaryDiscount < 0 || input.OrdinaryDiscount > input.Price {
 		return Operation{}, ErrInvalidOperation
 	}
-	return s.withPeriod(ctx, input.OperationScope, func(ctx context.Context, tx pgx.Tx, p budgetPeriod, now time.Time) (Operation, error) {
-		op, err := readOperation(ctx, tx, input.OperationScope)
-		if err == nil {
-			if op.Service != input.Service || op.Price != input.Price || op.OrdinaryDiscount != input.OrdinaryDiscount {
-				return Operation{}, ErrOperationConflict
-			}
-			return op, nil
+	p, now, err := operationPeriod(ctx, tx, input.OperationScope)
+	if err != nil {
+		return Operation{}, err
+	}
+	op, err := readOperation(ctx, tx, input.OperationScope)
+	if err == nil {
+		if op.Service != input.Service || op.Price != input.Price || op.OrdinaryDiscount != input.OrdinaryDiscount {
+			return Operation{}, ErrOperationConflict
 		}
-		if !errors.Is(err, ErrOperationNotFound) {
-			return Operation{}, err
-		}
-		if !p.open(now) {
-			return Operation{}, ErrBudgetClosed
-		}
+		return op, nil
+	}
+	if !errors.Is(err, ErrOperationNotFound) {
+		return Operation{}, err
+	}
+	if !p.open(now) {
+		return Operation{}, ErrBudgetClosed
+	}
 
-		rules, err := LoadRules(ctx, tx, p.tariff, p.version, input.Service)
-		if err != nil {
-			return Operation{}, err
-		}
-		op = Operation{Service: input.Service, Price: input.Price, OrdinaryDiscount: input.OrdinaryDiscount, CompletedAt: now}
-		if rule, exists := rules[input.Service]; exists && slices.Contains(input.Categories, rule.Category) {
-			op.Discount = SelectDiscount(input.Price, input.OrdinaryDiscount, p.baseLimit-p.baseUsed, p.extraLimit-p.extraUsed, rule.Offers)
-		}
-		if err := insertOperation(ctx, tx, input.OperationScope, p, op); err != nil {
-			return Operation{}, err
-		}
-		return op, changeUsed(ctx, tx, input.PeriodID, op.Discount, 1)
-	})
+	rules, err := LoadRules(ctx, tx, p.tariff, p.version, input.Service)
+	if err != nil {
+		return Operation{}, err
+	}
+	op = Operation{Service: input.Service, Price: input.Price, OrdinaryDiscount: input.OrdinaryDiscount, CompletedAt: now}
+	if rule, exists := rules[input.Service]; exists && slices.Contains(input.Categories, rule.Category) {
+		op.Discount = SelectDiscount(input.Price, input.OrdinaryDiscount, p.baseLimit-p.baseUsed, p.extraLimit-p.extraUsed, rule.Offers)
+	}
+	if err := insertOperation(ctx, tx, input.OperationScope, p, op); err != nil {
+		return Operation{}, err
+	}
+	return op, changeUsed(ctx, tx, input.PeriodID, op.Discount, 1)
 }
 
 // Refund records the refund once. Only a refund within the original period
 // restores that period's budget. The caller authorizes access to the subscription.
 func (s *Operations) Refund(ctx context.Context, scope OperationScope) (Operation, error) {
-	return s.withPeriod(ctx, scope, func(ctx context.Context, tx pgx.Tx, p budgetPeriod, now time.Time) (Operation, error) {
-		op, err := readOperation(ctx, tx, scope)
-		if err != nil || op.RefundedAt != nil {
-			return op, err
-		}
-		op.RefundedAt = &now
-		op.RestoredBudget = p.open(now) && op.Discount.Kopecks > 0
-		if err := recordRefund(ctx, tx, scope, op); err != nil {
-			return Operation{}, err
-		}
-		if op.RestoredBudget {
-			return op, changeUsed(ctx, tx, scope.PeriodID, op.Discount, -1)
-		}
-		return op, nil
+	return s.inTransaction(ctx, func(ctx context.Context, tx pgx.Tx) (Operation, error) {
+		return RefundInTx(ctx, tx, scope)
 	})
 }
 
-type periodOperation func(context.Context, pgx.Tx, budgetPeriod, time.Time) (Operation, error)
+// RefundInTx joins an existing refund transaction. The caller authorizes the
+// subscription and must roll back the transaction if this function fails.
+func RefundInTx(ctx context.Context, tx pgx.Tx, scope OperationScope) (Operation, error) {
+	p, now, err := operationPeriod(ctx, tx, scope)
+	if err != nil {
+		return Operation{}, err
+	}
+	op, err := readOperation(ctx, tx, scope)
+	if err != nil || op.RefundedAt != nil {
+		return op, err
+	}
+	op.RefundedAt = &now
+	op.RestoredBudget = p.open(now) && op.Discount.Kopecks > 0
+	if err := recordRefund(ctx, tx, scope, op); err != nil {
+		return Operation{}, err
+	}
+	if op.RestoredBudget {
+		return op, changeUsed(ctx, tx, scope.PeriodID, op.Discount, -1)
+	}
+	return op, nil
+}
 
-func (s *Operations) withPeriod(ctx context.Context, scope OperationScope, run periodOperation) (Operation, error) {
+func operationPeriod(ctx context.Context, tx pgx.Tx, scope OperationScope) (budgetPeriod, time.Time, error) {
 	if scope.SubscriptionID <= 0 || scope.PeriodID <= 0 || strings.TrimSpace(scope.Key) == "" ||
 		utf8.RuneCountInString(scope.Key) > 128 || !utf8.ValidString(scope.Key) || strings.ContainsRune(scope.Key, 0) {
-		return Operation{}, ErrInvalidOperation
+		return budgetPeriod{}, time.Time{}, ErrInvalidOperation
 	}
+	return lockPeriod(ctx, tx, scope)
+}
+
+func (s *Operations) inTransaction(ctx context.Context, run func(context.Context, pgx.Tx) (Operation, error)) (Operation, error) {
 	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
 	tx, err := s.pool.Begin(ctx)
@@ -119,11 +141,7 @@ func (s *Operations) withPeriod(ctx context.Context, scope OperationScope, run p
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	p, now, err := lockPeriod(ctx, tx, scope)
-	if err != nil {
-		return Operation{}, err
-	}
-	op, err := run(ctx, tx, p, now)
+	op, err := run(ctx, tx)
 	if err != nil {
 		return Operation{}, err
 	}

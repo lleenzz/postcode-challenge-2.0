@@ -1,6 +1,6 @@
-import { CompanyFinance, CompanyReport } from '../Finance'
+import { BusinessFinance } from '../Finance'
 import './Reports.scss'
 
 export default function Reports() {
-  return <CompanyFinance title="Отчёты">{(path, user) => <CompanyReport key={`${user}:${path}`} path={path} user={user} />}</CompanyFinance>
+  return <BusinessFinance initialTab="history" />
 }

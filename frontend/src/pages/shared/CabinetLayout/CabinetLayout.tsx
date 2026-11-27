@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { LogOut } from 'lucide-react'
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { logout } from '../../../api/auth'
 import Header from '../../../components/Header/Header'
 import './CabinetLayout.scss'
@@ -23,7 +23,6 @@ export default function CabinetLayout({ title, links, support }: CabinetLayoutPr
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const client = useQueryClient()
-  const business = pathname.startsWith('/business')
 
   const signOut = useMutation({
     mutationFn: logout,
@@ -61,11 +60,6 @@ export default function CabinetLayout({ title, links, support }: CabinetLayoutPr
                   </NavLink>
                 )
               })}
-              {business && (
-                <Link className="cabinet-layout__switch" to="/profile">
-                  В личный кабинет
-                </Link>
-              )}
             </nav>
             {support && <div className="cabinet-layout__support">{support}</div>}
           </div>

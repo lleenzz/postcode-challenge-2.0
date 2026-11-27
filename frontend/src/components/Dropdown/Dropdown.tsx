@@ -103,7 +103,7 @@ const Dropdown: React.FC<DropdownProps> = ({
             className={`
                 custom-dropdown-wrapper
                 ${size}
-                ${variant}
+                variant-${variant}
                 ${isOpen ? 'is-open' : ''}
                 ${disabled ? 'disabled' : ''}
                 ${error ? 'is-error' : ''}
@@ -131,10 +131,10 @@ const Dropdown: React.FC<DropdownProps> = ({
                             </span>
                         )}
 
-                        <span>{selectedOption.label}</span>
+                        <span className={selectedOption.value === '' ? 'dropdown-placeholder' : undefined}>{selectedOption.label}</span>
                     </div>
                 ) : (
-                    placeholder
+                    <span className="dropdown-placeholder">{placeholder}</span>
                 )}
             </button>
 

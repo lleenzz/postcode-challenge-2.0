@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"postcode-challenge/backend/internal/demand"
 	"postcode-challenge/backend/internal/economy"
 )
 
@@ -209,6 +210,7 @@ func economyHandler(pool *pgxpool.Pool) http.HandlerFunc {
 			fail(w, 500, "internal_error", "Could not calculate tariff savings")
 			return
 		}
+		demand.RecordCalculation(r.Context(), pool, r)
 		write(w, 200, forecastVerdict(items, input.Selected))
 	}
 }

@@ -5,10 +5,12 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/csv"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -160,8 +162,8 @@ func TestDemandPostgres(t *testing.T) {
 			t.Error(err)
 		}
 	}()
-	for range 2 {
-		if response := call("POST", "/preorders", input); response.Code != 202 {
+	for _, path := range []string{"/waitlist", "/preorders"} {
+		if response := call("POST", path, input); response.Code != 202 {
 			t.Fatalf("preorder: %d %s", response.Code, response.Body)
 		}
 	}
@@ -173,6 +175,9 @@ func TestDemandPostgres(t *testing.T) {
 	anonymous := call("GET", "/admin/demand", nil)
 	if anonymous.Code != 401 {
 		t.Fatalf("anonymous metrics status: %d", anonymous.Code)
+	}
+	if got := call("GET", "/analytics/events/export", nil).Code; got != 401 {
+		t.Fatalf("anonymous analytics export: %d", got)
 	}
 	for _, role := range []string{"customer", "platform_admin"} {
 		var user int64
@@ -193,6 +198,9 @@ func TestDemandPostgres(t *testing.T) {
 		report := call("GET", "/admin/demand?format=csv", nil)
 		switch role {
 		case "customer":
+			if got := call("GET", "/analytics/events/export", nil).Code; got != 403 {
+				t.Fatalf("customer analytics export: %d", got)
+			}
 			if report.Code != 403 {
 				t.Fatalf("customer report status: %d", report.Code)
 			}
@@ -212,6 +220,27 @@ func TestDemandPostgres(t *testing.T) {
 		case "platform_admin":
 			if report.Code != 200 || !strings.Contains(report.Body.String(), "variant,event,count") || strings.Contains(report.Body.String(), input.Email) {
 				t.Fatalf("unexpected report status/body: %d %s", report.Code, report.Body)
+			}
+			if funnel := call("GET", "/analytics/funnel?format=csv", nil); funnel.Code != report.Code || funnel.Body.String() != report.Body.String() {
+				t.Fatalf("analytics funnel differs from existing report: HTTP %d", funnel.Code)
+			}
+			previous := int64(0)
+			path := "/analytics/events/export?limit=1"
+			for range 2 {
+				output := call("GET", path, nil)
+				lines, err := csv.NewReader(output.Body).ReadAll()
+				if output.Code != 200 || err != nil || len(lines) != 2 || len(lines[1]) != 5 {
+					t.Fatalf("analytics CSV status=%d, rows=%v, err=%v", output.Code, lines, err)
+				}
+				id, err := strconv.ParseInt(lines[1][0], 10, 64)
+				if err != nil || id < 1 || previous > 0 && id >= previous {
+					t.Fatalf("invalid event cursor: %d after %d", id, previous)
+				}
+				previous = id
+				path = "/analytics/events/export?limit=1&before=" + lines[1][0]
+			}
+			if got := call("GET", "/analytics/events/export?limit=501", nil).Code; got != 400 {
+				t.Fatalf("invalid analytics export limit: %d", got)
 			}
 		}
 	}

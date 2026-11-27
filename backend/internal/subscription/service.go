@@ -68,6 +68,14 @@ func current(ctx context.Context, tx pgx.Tx, user int64) (subscription, error) {
 }
 
 func lookup(ctx context.Context, tx pgx.Tx, user, id int64) (subscription, error) {
+	return lookupSubscription(ctx, tx, user, id, true)
+}
+
+func currentEntitlement(ctx context.Context, tx pgx.Tx, user int64) (subscription, error) {
+	return lookupSubscription(ctx, tx, user, 0, false)
+}
+
+func lookupSubscription(ctx context.Context, tx pgx.Tx, user, id int64, includePending bool) (subscription, error) {
 	var s subscription
 	err := tx.QueryRow(ctx, `SELECT id,status,period_start,current_period_end,pause_from,pause_until,
 		coalesce(price_minor_snapshot,0),coalesce(mock_token,''),awaiting_payment,plan_id,
@@ -78,8 +86,9 @@ func lookup(ctx context.Context, tx pgx.Tx, user, id int64) (subscription, error
 		          JOIN tariff_versions t ON (t.code,t.version)=(v.tariff_code,v.tariff_version)
 		          WHERE v.subscription_id=subscriptions.id),'')
 		FROM subscriptions
-		WHERE user_id=$1 AND ($2::bigint=0 OR id=$2) ORDER BY (status IN ('trial','active','paused') OR awaiting_payment) DESC,
-		current_period_end DESC NULLS LAST,id DESC LIMIT 1 FOR UPDATE`, user, id).Scan(&s.ID, &s.Status, &s.Start, &s.End, &s.PauseFrom, &s.PauseUntil, &s.Price, &s.Token, &s.Pending, &s.PlanID, &s.Plan, &s.Version, &s.TariffName)
+		WHERE user_id=$1 AND ($2::bigint=0 OR id=$2) AND ($3 OR NOT awaiting_payment)
+		ORDER BY (status IN ('trial','active','paused') OR awaiting_payment) DESC,
+		current_period_end DESC NULLS LAST,id DESC LIMIT 1 FOR UPDATE`, user, id, includePending).Scan(&s.ID, &s.Status, &s.Start, &s.End, &s.PauseFrom, &s.PauseUntil, &s.Price, &s.Token, &s.Pending, &s.PlanID, &s.Plan, &s.Version, &s.TariffName)
 	return s, err
 }
 
@@ -143,6 +152,15 @@ func (s *Service) transition(ctx context.Context, tx pgx.Tx, user int64, sub *su
 	from := sub.Status
 	if !transitions[from][to] {
 		return errInvalidTransition
+	}
+	if from == "" && (to == "active" || to == "trial") {
+		if _, err := tx.Exec(ctx, `WITH replaced AS (
+			UPDATE subscriptions SET status='expired',current_period_end=$2
+			WHERE user_id=$1 AND status='cancelled' AND current_period_end>$2 RETURNING id
+		) INSERT INTO subscription_events(subscription_id,event_type,from_status,to_status,initiator,occurred_at)
+		SELECT id,'end_of_access','cancelled','expired','system',$2 FROM replaced`, user, now); err != nil {
+			return fmt.Errorf("end replaced subscription access: %w", err)
+		}
 	}
 	_, err := tx.Exec(ctx, `UPDATE subscriptions SET status=$3,period_start=$4,current_period_end=$5,pause_from=$6,pause_until=$7,awaiting_payment=false WHERE id=$1 AND user_id=$2`, sub.ID, user, to, sub.Start, sub.End, sub.PauseFrom, sub.PauseUntil)
 	if err != nil {
@@ -220,7 +238,7 @@ func (s *Service) Create(ctx context.Context, user int64, key string, p Purchase
 			return Result{}, err
 		}
 		var live, used bool
-		err = tx.QueryRow(ctx, `SELECT coalesce(bool_or(status IN ('active','trial','paused') OR awaiting_payment OR (status='cancelled' AND current_period_end>$2)),false),coalesce(bool_or(used_trial),false) FROM subscriptions WHERE user_id=$1`, user, now).Scan(&live, &used)
+		err = tx.QueryRow(ctx, `SELECT coalesce(bool_or(status IN ('active','trial','paused') OR awaiting_payment),false),coalesce(bool_or(used_trial),false) FROM subscriptions WHERE user_id=$1`, user).Scan(&live, &used)
 		if err != nil {
 			return Result{}, err
 		}

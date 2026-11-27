@@ -51,7 +51,7 @@ func extraSubscription(ctx context.Context, tx pgx.Tx, user int64, family bool, 
 		var owner int64
 		err := tx.QueryRow(ctx, "SELECT owner_id FROM subscription_family_members WHERE member_id=$1", user).Scan(&owner)
 		if err == nil {
-			sub, err := current(ctx, tx, owner)
+			sub, err := currentEntitlement(ctx, tx, owner)
 			if err == nil && sub.Plan == "ultra" && availableExtras(sub, now) {
 				var member bool
 				err = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM subscription_family_members WHERE member_id=$1 AND owner_id=$2)", user, owner).Scan(&member)
@@ -66,7 +66,7 @@ func extraSubscription(ctx context.Context, tx pgx.Tx, user int64, family bool, 
 			return subscription{}, false, err
 		}
 	}
-	sub, err := current(ctx, tx, user)
+	sub, err := currentEntitlement(ctx, tx, user)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = nil
 	}

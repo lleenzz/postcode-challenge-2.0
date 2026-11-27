@@ -13,6 +13,7 @@ const Login = lazy(() => import('./pages/Auth/Login/Login'))
 const Register = lazy(() => import('./pages/Auth/Register/Register'))
 const ResetPassword = lazy(() => import('./pages/Auth/ResetPassword/ResetPassword'))
 const Terms = lazy(() => import('./pages/Landing/Terms'))
+const TariffDetail = lazy(() => import('./pages/TariffDetail/TariffDetail'))
 const DemandMetrics = lazy(() => import('./pages/Landing/DemandMetrics'))
 const Profile = lazy(() => import('./pages/Profile/Profile'))
 const ProfileOverview = lazy(() => import('./pages/Profile/Overview/Overview'))
@@ -38,6 +39,7 @@ function App() {
     <Suspense fallback={<main className="container-page" role="status">Загружаем страницу…</main>}>
       <Routes>
         <Route path="/" element={<Landing />} />
+        <Route path="/plans/:planSlug" element={<TariffDetail />} />
         <Route path="/terms" element={<Terms />} />
         <Route path="/admin/demand" element={<ProtectedRoute><DemandMetrics /></ProtectedRoute>} />
         <Route path="/calculator" element={<Calculator />} />

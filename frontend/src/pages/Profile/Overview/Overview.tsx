@@ -9,6 +9,7 @@ import {
   Layers,
   Package,
   ShieldCheck,
+  Snowflake,
   Sparkles,
   TrendingUp,
   Truck,
@@ -53,7 +54,7 @@ const formatDate = (value: string) => new Date(value).toLocaleDateString('ru-RU'
 const STATUS_LABELS: Record<string, string> = {
   active: 'Активна',
   trial: 'Пробный период',
-  paused: 'На паузе',
+  paused: 'Заморожена',
   cancelled: 'Отменена',
   expired: 'Завершена',
   pending: 'Ожидает оплаты',
@@ -217,6 +218,24 @@ export default function Overview() {
     .slice(0, 3)
 
   const recentOrders = cashback.data?.history.slice(0, 3) ?? []
+  const isPaused = Boolean(sub && (sub.status === 'paused' || Boolean(sub.pause_effective_at)))
+  const heroStatusModifier = sub
+    ? isPaused
+      ? 'paused'
+      : sub.status
+    : family.data?.active
+      ? 'active'
+      : 'paused'
+  const heroStatusLabel = sub
+    ? isPaused
+      ? sub.pause_until
+        ? `Заморожена до ${formatDate(sub.pause_until)}`
+        : 'Заморожена'
+      : STATUS_LABELS[sub.status] ?? sub.status
+    : family.data?.active
+      ? 'Активна'
+      : 'Заморожена'
+  const isHeroPaused = heroStatusModifier === 'paused'
 
   return (
     <CabinetSection title="Обзор" description="Тариф, экономия и управление привилегиями">
@@ -321,7 +340,10 @@ export default function Overview() {
         {summary.isSuccess && (sub || savings) && (
           <div className="profile-overview__active-state">
             {/* Главная карточка тарифа */}
-            <section className="profile-overview__hero-card" aria-label="Текущий тариф">
+            <section
+              className={`profile-overview__hero-card${isHeroPaused ? ' profile-overview__hero-card--paused' : ''}`}
+              aria-label="Текущий тариф"
+            >
               <div className="profile-overview__hero-card-top">
                 <div>
                   <div className="profile-overview__hero-meta">
@@ -329,11 +351,10 @@ export default function Overview() {
                       {sub ? resolveTariffDisplayName(sub.plan_code, sub.tariff_name, plan?.name) : 'Семейная подписка'}
                     </span>
                     <span
-                      className={`profile-overview__status-badge profile-overview__status-badge--${
-                        sub ? sub.status : family.data?.active ? 'active' : 'paused'
-                      }`}
+                      className={`profile-overview__status-badge profile-overview__status-badge--${heroStatusModifier}`}
                     >
-                      {sub ? STATUS_LABELS[sub.status] ?? sub.status : family.data?.active ? 'Активна' : 'На паузе'}
+                      {isHeroPaused && <Snowflake size={13} aria-hidden="true" />}
+                      <span>{heroStatusLabel}</span>
                     </span>
                   </div>
                   <h2 className="profile-overview__hero-title">
@@ -346,7 +367,10 @@ export default function Overview() {
                           {money(sub.price_minor_snapshot)} {sub.tariff_version ? 'за 30 дней' : 'в месяц'}
                         </span>
                         {sub.pause_until && <span> · Автовозобновление {formatDate(sub.pause_until)}</span>}
-                        {!sub.pause_until && sub.access_until && (
+                        {!sub.pause_until && sub.pause_effective_at && (
+                          <span> · Заморозка с {formatDate(sub.pause_effective_at)}</span>
+                        )}
+                        {!sub.pause_until && !sub.pause_effective_at && sub.access_until && (
                           <span> · {sub.auto_renew ? 'Следующее списание' : 'Доступ до'} {formatDate(sub.access_until)}</span>
                         )}
                       </>

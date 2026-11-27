@@ -42,6 +42,12 @@
     color: var(--post-white);
     box-shadow: 0 12px 32px -8px rgba(25, 40, 220, 0.28);
 
+    &--paused {
+      background: linear-gradient(135deg, #273B8C 0%, #1E2E70 55%, #162357 100%);
+      border-color: rgba(134, 187, 255, 0.55);
+      box-shadow: 0 12px 32px -8px rgba(22, 35, 87, 0.28);
+    }
+
     &::before {
       content: '';
       position: absolute;
@@ -320,6 +326,9 @@
   }
 
   &__status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
     padding: 4px 10px;
     border-radius: var(--radius-badge);
     font-size: 12px;
@@ -331,7 +340,12 @@
       color: var(--status-green);
     }
 
-    &--paused,
+    &--paused {
+      background: #E8F3FF;
+      color: #123693;
+      border: 1px solid rgba(134, 187, 255, 0.85);
+    }
+
     &--pending {
       background: var(--status-amber-bg);
       color: var(--status-amber);

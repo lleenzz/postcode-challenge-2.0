@@ -126,6 +126,12 @@
     padding: 36px 40px 56px;
   }
 
+  &__inner {
+    width: 100%;
+    max-width: 1200px;
+    margin-inline: auto;
+  }
+
   @media (max-width: 900px) {
     &__body {
       display: block;

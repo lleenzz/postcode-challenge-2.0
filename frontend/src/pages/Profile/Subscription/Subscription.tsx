@@ -106,7 +106,13 @@ export default function Subscription() {
   const savings = summary.data && 'saved_minor' in summary.data ? summary.data : undefined
   const currentPlan = plans.data?.items.find(({ code }) => code === subscription?.plan_code)
   const b2cTariffs = mergeTariffCatalog(versionedTariffs.data?.items).filter((item) => !item.isBusiness)
-  const canJoin = current.isSuccess && (!subscription || subscription.status === 'expired')
+  const subscriptionEnd = subscription?.access_until ?? subscription?.current_period_end ?? null
+  const cancelledPeriodEnded =
+    subscription?.status === 'cancelled' &&
+    Boolean(subscriptionEnd) &&
+    Date.parse(subscriptionEnd as string) <= Date.now()
+  const cancelledPeriodActive = subscription?.status === 'cancelled' && !cancelledPeriodEnded
+  const canJoin = current.isSuccess && (!subscription || subscription.status === 'expired' || cancelledPeriodEnded)
   const canSwitch = subscription?.status === 'active' && !subscription.tariff_version
   const options = plans.data?.items.filter(({ code }) => !canSwitch || code !== subscription.plan_code) ?? []
   const plan = options.find(({ code }) => code === selectedCode)
@@ -264,7 +270,15 @@ export default function Subscription() {
 
                 {subscription.status === 'pending' && (
                   <p className="profile-sub__info-note" role="status">
-                    Ожидаем результат тестовой оплаты. Статус обновится автоматически.
+                    Ожидаем подтверждение оплаты. Статус обновится автоматически.
+                  </p>
+                )}
+
+                {cancelledPeriodActive && (
+                  <p className="profile-sub__info-note" role="status">
+                    Текущая подписка действует
+                    {subscriptionEnd ? ` до ${new Date(subscriptionEnd).toLocaleDateString('ru-RU')}` : ''}. Новый
+                    тариф можно оформить после окончания оплаченного периода.
                   </p>
                 )}
 
@@ -407,7 +421,7 @@ export default function Subscription() {
                       </>
                     )}
                     {action === 'resume' && subscription.tariff_version && subscription.status === 'paused' && (
-                      <p>Тестовая оплата {money(subscription.price_minor_snapshot)} откроет новый период на 30 дней.</p>
+                      <p>Оплата {money(subscription.price_minor_snapshot)} откроет новый период на 30 дней.</p>
                     )}
                     <div className="cabinet-data__actions">
                       <Button text="Подтвердить" variant="btn-blue" size="sm" type="submit" disabled={update.isPending} />
@@ -426,7 +440,9 @@ export default function Subscription() {
                   <p>
                     {canJoin
                       ? 'Подключите тариф с настраиваемыми категориями выгоды на 30 дней.'
-                      : 'Смена версионированного тарифа доступна после завершения текущего 30-дневного периода.'}
+                      : cancelledPeriodActive && subscriptionEnd
+                        ? `Текущая подписка действует до ${new Date(subscriptionEnd).toLocaleDateString('ru-RU')}. Новый тариф можно оформить после окончания оплаченного периода.`
+                        : 'Смена версионированного тарифа доступна после завершения текущего 30-дневного периода.'}
                   </p>
                 </div>
 
@@ -505,7 +521,7 @@ export default function Subscription() {
                   <p>
                     {canSwitch
                       ? 'Перерасчёт стоимости за оставшиеся дни текущего периода выполняется автоматически.'
-                      : 'Тестовое подключение с возможностью выбора пробного периода и сценария оплаты.'}
+                      : 'Подключение тарифа с выбором пробного периода и условий оплаты.'}
                   </p>
                 </div>
 
@@ -563,10 +579,10 @@ export default function Subscription() {
                     {canJoin && (
                       <div className="profile-sub__trial-note">
                         <p>Первое списание {trial ? `через ${plan.trial_days} дн. после подключения` : 'при подключении'}.</p>
-                        <Link to="/terms#offer">Условия демонстрационной оферты</Link>
+                        <Link to="/terms#offer">Условия оферты</Link>
                         {!trial && step === 'payment' && (
                           <label className="profile-sub__field">
-                            <span>Сценарий тестовой оплаты</span>
+                            <span>Вариант подтверждения оплаты</span>
                             <select
                               value={scenario}
                               disabled={submit.isPending}

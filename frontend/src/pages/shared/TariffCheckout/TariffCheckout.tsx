@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Calculator, Check, CheckCircle2, CreditCard, ShieldCheck, Users } from 'lucide-react'
 import { loadSession } from '../../../api/auth'
+import { loadSubscription } from '../../../api/subscription'
 import {
   checkoutConsentVersion,
   checkoutTariff,
@@ -143,6 +144,12 @@ function CheckoutForm({
   const retry = useRef<{ payload: string; key: string } | null>(null)
 
   const categories = useQuery({ queryKey: ['tariff-categories'], queryFn: ({ signal }) => fetchCategories(signal) })
+  const currentPersonal = useQuery({
+    queryKey: ['subscription'],
+    queryFn: ({ signal }) => loadSubscription(signal),
+    enabled: !business && Boolean(session),
+    retry: false,
+  })
   const companies = useQuery({
     queryKey: ['tariff-checkout-companies', session?.id, after],
     queryFn: ({ signal }) => fetchCompanies(after, signal),
@@ -153,6 +160,22 @@ function CheckoutForm({
     queryFn: ({ signal }) => fetchCompanyTariff(Number(company), signal),
     enabled: business && Boolean(session && company),
   })
+
+  const personalSub = !business ? currentPersonal.data : null
+  const personalPeriodEnd = personalSub?.access_until ?? personalSub?.current_period_end ?? null
+  const personalPeriodActive = !personalPeriodEnd || Date.parse(personalPeriodEnd) > Date.now()
+  const isBlockingPersonalSub = Boolean(
+    personalSub &&
+      (personalSub.status === 'active' ||
+        personalSub.status === 'paused' ||
+        personalSub.status === 'trial' ||
+        personalSub.status === 'pending' ||
+        (personalSub.status === 'cancelled' && personalPeriodActive)),
+  )
+  const personalPlanSlug = resolveTariffSlug(personalSub?.plan_code)
+  const personalPlanName =
+    (personalPlanSlug && TARIFF_CATALOG[personalPlanSlug]?.name) || personalSub?.tariff_name || 'текущая подписка'
+  const personalEndFormatted = personalPeriodEnd ? new Date(personalPeriodEnd).toLocaleDateString('ru-RU') : null
 
   const admins = companies.data?.filter((item) => item.role === 'company_admin') ?? []
   const requiredSeats = admins.find((item) => String(item.id) === company)?.required_seats ?? 1
@@ -187,6 +210,7 @@ function CheckoutForm({
       !quote.data ||
       !choices.length ||
       choices.length > plan.category_limit ||
+      (!business && (isBlockingPersonalSub || (Boolean(session) && currentPersonal.isPending))) ||
       (business && (!company || !currentCompany.isSuccess || Boolean(currentCompany.data)))
     ) {
       return
@@ -209,7 +233,7 @@ function CheckoutForm({
         <span className="tariff-checkout__success-icon">
           <CheckCircle2 size={24} aria-hidden="true" />
         </span>
-        <h2>{mutation.data.status === 'active' ? 'Тариф подключён.' : 'Тестовый платёж в обработке.'}</h2>
+        <h2>{mutation.data.status === 'active' ? 'Тариф подключён.' : 'Платёж в обработке.'}</h2>
         {mutation.data.current_period_end && (
           <p>Доступ до {new Date(mutation.data.current_period_end).toLocaleDateString('ru-RU')}.</p>
         )}
@@ -222,6 +246,20 @@ function CheckoutForm({
 
   return (
     <form className="tariff-checkout__form" onSubmit={submit}>
+      {!business && isBlockingPersonalSub && personalSub && (
+        <div className="tariff-checkout__notice" role="status">
+          <p>
+            {personalSub.status === 'pending'
+              ? 'Предыдущий платёж по подписке ещё обрабатывается. Дождитесь обновления статуса в разделе «Подписка».'
+              : personalSub.status === 'paused'
+                ? `У вас уже есть подписка «${personalPlanName}» на заморозке. Управлять текущим тарифом можно в разделе «Подписка».`
+                : `Текущая подписка «${personalPlanName}» действует${personalEndFormatted ? ` до ${personalEndFormatted}` : ''}. Новый тариф можно оформить после окончания оплаченного периода.`}
+          </p>
+          <Link to="/profile/subscription" className="tariff-checkout__terms-link">
+            Перейти к управлению подпиской
+          </Link>
+        </div>
+      )}
       {business && (
         <div className="tariff-checkout__card tariff-checkout__block">
           {companies.isPending && <p role="status">Загружаем компании…</p>}
@@ -421,7 +459,7 @@ function CheckoutForm({
 
           <p className="tariff-checkout__hint">
             {business
-              ? 'Разовая имитация оплаты. Доступ заканчивается через 30 дней.'
+              ? 'Разовая оплата на 30 дней без автоматического продления.'
               : 'Подписка продлевается каждые 30 дней. Автопродление можно отключить в кабинете, доступ сохранится до конца оплаченного периода.'}
           </p>
 
@@ -473,11 +511,12 @@ function CheckoutForm({
             quote.isFetching ||
             !choices.length ||
             choices.length > plan.category_limit ||
+            (!business && (isBlockingPersonalSub || (Boolean(session) && currentPersonal.isPending))) ||
             (business && (!company || !currentCompany.isSuccess || Boolean(currentCompany.data))) ||
             mutation.isPending
           }
         >
-          {mutation.isPending ? 'Подключаем…' : 'Подключить с тестовой оплатой'}
+          {mutation.isPending ? 'Подключаем…' : 'Оформить подписку'}
         </button>
       </div>
     </form>

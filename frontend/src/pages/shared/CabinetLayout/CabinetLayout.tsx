@@ -83,7 +83,9 @@ export default function CabinetLayout({ title, links, support }: CabinetLayoutPr
           </div>
         </aside>
         <main className="cabinet-layout__content" aria-label={title}>
-          <Outlet />
+          <div className="cabinet-layout__inner">
+            <Outlet />
+          </div>
         </main>
       </div>
     </div>

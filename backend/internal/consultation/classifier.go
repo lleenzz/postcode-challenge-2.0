@@ -18,9 +18,25 @@ const classifierURL = "http://ai-service:8081/classify"
 
 var identifiers = regexp.MustCompile(`(?i)(?:https?://|www\.)[^\s]+|[^\s@]+@[^\s@]+|[\p{L}]*[0-9]+[\p{L}0-9-]*`)
 
+// A name after a subscription or tariff can identify another service. Keep the
+// distinction without sending the original name.
+var namedLatinSubscription = regexp.MustCompile(`(?i)(?:подпис[а-яё]*|тариф[а-яё]*)[ 	«"]+([a-z][a-z-]+)`)
+
 // Words sent to the classifier are chosen from this vocabulary. Unknown
 // words, including names and identifiers missed by the regexp, stay in Go.
 var vocabulary = map[string]string{
+	"pro": "про", "ultra": "ультра", "standard": "стандарт", "premium": "премиум", "business": "бизнес",
+	"netflix": "сторонний сервис", "нетфликс": "сторонний сервис", "кинопоиск": "сторонний сервис",
+	"оператора": "оператор", "мобильного": "мобильный", "мобильной": "мобильный", "связи": "связь",
+	"поступления": "поступление", "поступить": "поступление", "егэ": "егэ", "мгу": "университет",
+	"банковском": "банковский", "банковский": "банковский", "банка": "банк",
+	"счете": "счёт", "счету": "счёт", "счетом": "счёт",
+	"сгорают": "сгорают", "начисляются": "начисляются", "начисляют": "начисляются",
+	"часть": "часть", "покупки": "покупка", "оплатить": "оплатить", "баллами": "баллами",
+	"паузу": "пауза", "приостановка": "приостановить",
+	"демооплата": "демооплата", "демооплаты": "демооплата", "имитируется": "имитация",
+	"семейных": "семейный", "льгот": "льготы", "работает": "работает",
+
 	"почта": "почта", "почты": "почта", "премиум": "премиум", "приложение": "приложение",
 	"кабинет": "кабинет", "кабинете": "кабинет", "личный": "личный", "профиль": "профиль",
 	"стандарт": "стандарт", "ультра": "ультра", "компания": "компания", "бизнес": "бизнес",
@@ -76,6 +92,12 @@ func classifierText(question string) (string, string) {
 		return !unicode.IsLetter(r)
 	})
 	safe := make([]string, 0, min(len(words), 24))
+	for _, match := range namedLatinSubscription.FindAllStringSubmatch(withoutIDs, -1) {
+		if vocabulary[strings.ToLower(match[1])] == "" {
+			safe = append(safe, "сторонний сервис")
+			break
+		}
+	}
 	for _, word := range words {
 		if value := vocabulary[word]; value != "" {
 			safe = append(safe, value)

@@ -188,6 +188,9 @@ func TestConsultationScopeAndContinuation(t *testing.T) {
 		{request{Question: "Какую выгоду дают посылки?"}, offTopic, "calculator"},
 		{request{Question: "Какая выгода от покупки телефона по подписке?"}, offTopic, "off_topic"},
 		{request{Question: "5 посылок и 2 вызова курьера", Previous: "calculator", PreviousAnnual: true}, offTopic, "calculator"},
+		{request{Question: "5 посылок"}, func(context.Context, string) classification {
+			return classification{Intent: "calculator"}
+		}, "off_topic"},
 		{request{Question: "Где мои 5 посылок?", Previous: "calculator"}, nil, "off_topic"},
 		{request{Question: "Когда сгорят мои баллы?"}, nil, "points"},
 		{request{Question: "Когда сгорят мои баллы?"}, pointsRules, "points"},
@@ -202,5 +205,19 @@ func TestConsultationScopeAndContinuation(t *testing.T) {
 				t.Fatalf("intent = %+v, refusal = %+v, want %s", model, refusal, tc.want)
 			}
 		})
+	}
+}
+
+func TestClassifierPreservesQuestionContextWithoutExternalNames(t *testing.T) {
+	for question, want := range map[string]string{
+		"Как отключить подписку Spotify?":             "сторонний сервис отключить подписку",
+		"Как отключить подписку «Ultra»?":             "отключить подписку ультра",
+		"Сколько баллов нужно для поступления в МГУ?": "сколько баллы поступление университет",
+		"Какую часть покупки можно оплатить баллами?": "часть покупка оплатить баллами",
+		"Какой остаток на моём банковском счёте?":     "остаток банковский счёт",
+	} {
+		if got, _ := classifierText(question); got != want {
+			t.Errorf("%q: got %q, want %q", question, got, want)
+		}
 	}
 }

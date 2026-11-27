@@ -152,11 +152,12 @@ func interpret(ctx context.Context, provider classifyIntent, input request) (cla
 	if calculatorContinuation(input, q) {
 		return classification{Intent: "calculator"}, withoutIDs, nil
 	}
-	if outsideProduct(q) {
+	if outsideProduct(q) || calculatorVolumeOnly(q) {
 		result := outsideScope()
 		return classification{Intent: "off_topic"}, withoutIDs, &result
 	}
-	if explicitCalculator(q) {
+	external := externalContext(text)
+	if explicitCalculator(q) && !external {
 		return classification{Intent: "calculator"}, withoutIDs, nil
 	}
 	if periodFollowup.MatchString(q) {
@@ -178,9 +179,14 @@ func interpret(ctx context.Context, provider classifyIntent, input request) (cla
 		model.Intent = "points"
 	}
 
-	if model.Intent == "off_topic" {
+	if model.Intent == "off_topic" || external {
+		model.Intent = "off_topic"
 		result := outsideScope()
 		return model, withoutIDs, &result
+	}
+	if intent, _ := questionFocus(q); intent != "" && model.Intent != intent {
+		model.Intent = intent
+		model.grounded = nil
 	}
 	return model, withoutIDs + " " + text, nil
 }
@@ -199,8 +205,17 @@ func resolveConsultation(rules []rule, model classification, query, scope string
 	case "unclear":
 		return replyTo("clarification", "Уточните, пожалуйста, что вы хотите узнать или сделать в «Почте Премиум»?", "", "", "", "")
 	}
-	if model.Intent == "points_rules" && pointExpiryQuestion(query) {
-		model.grounded = nil
+	focusedIntent, fragment := questionFocus(query)
+	if focusedIntent == model.Intent && fragment != "" {
+		var matching []excerpt
+		for _, passage := range model.grounded {
+			if has(strings.ToLower(passage.Text), fragment) {
+				matching = append(matching, passage)
+			}
+		}
+		model.grounded = matching
+	} else {
+		fragment = ""
 	}
 	if result, ok := groundedAnswer(rules, model); ok {
 		return result
@@ -218,7 +233,9 @@ func resolveConsultation(rules []rule, model classification, query, scope string
 			return answer{Kind: "answer", Sources: []source{candidate.source}, Service: model.Service}
 		}
 		for _, passage := range strings.SplitAfter(candidate.Text, ". ") {
-			if model.Intent == "duration" || passageMatches(query, passage, candidate.Keywords) {
+			if model.Intent == "duration" ||
+				fragment != "" && has(strings.ToLower(passage), fragment) ||
+				fragment == "" && passageMatches(query, passage, candidate.Keywords) {
 				return answer{Kind: "answer", Text: strings.TrimSpace(passage), Sources: []source{candidate.source}}
 			}
 		}

@@ -101,3 +101,48 @@ func TestGroundingRejectsUnrelatedApplicableRule(t *testing.T) {
 		t.Fatalf("wrong rule for cancellation: %+v", result)
 	}
 }
+
+func TestConsultationChecksSpecificFactAndScope(t *testing.T) {
+	var rules []rule
+	if err := json.Unmarshal(knowledge, &rules); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		question, model, kind, fact string
+	}{
+		{"Сколько баллов нужно для поступления в МГУ?", "points", "out_of_scope", ""},
+		{"Как отключить подписку Netflix?", "cancellation", "out_of_scope", ""},
+		{"Какую выгоду даёт подписка Netflix?", "calculator", "out_of_scope", ""},
+		{"Как отключить подписку Spotify?", "cancellation", "out_of_scope", ""},
+		{"Подскажи тариф мобильного оператора", "plans", "out_of_scope", ""},
+		{"Какой остаток на моём банковском счёте?", "account", "out_of_scope", ""},
+		{"Через сколько сгорают баллы?", "points", "answer", "шесть календарных месяцев"},
+		{"Как начисляются баллы?", "points", "answer", "Баллы начисляются"},
+		{"Какую часть покупки можно оплатить баллами?", "points_rules", "answer", "30%"},
+		{"Как поставить подписку на паузу?", "duration", "answer", "Поставить на паузу"},
+		{"Как возобновить подписку?", "duration", "answer", "Возобновить"},
+		{"Как работает демооплата?", "offer", "answer", "имитируются"},
+		{"Как войти в личный кабинет?", "account", "answer", "страницу входа"},
+	} {
+		t.Run(tc.question, func(t *testing.T) {
+			provider := func(context.Context, string) classification {
+				result := classification{Intent: tc.model}
+				if tc.model == "points_rules" {
+					for _, rule := range rules {
+						if rule.ID == tc.model {
+							first, _, _ := strings.Cut(rule.Text, ". ")
+							result.grounded = []excerpt{{Text: first, rule: rule}}
+						}
+					}
+				}
+				return result
+			}
+			result, err := (scenarios{}).respond(t.Context(), rules, provider, request{
+				Question: tc.question, Context: "public",
+			})
+			if err != nil || result.Kind != tc.kind || !strings.Contains(result.Text, tc.fact) {
+				t.Fatalf("unexpected response: %+v, %v", result, err)
+			}
+		})
+	}
+}

@@ -15,6 +15,10 @@ func calculatorContinuation(input request, q string) bool {
 	if _, err := strconv.Atoi(strings.Trim(q, " ?!.,")); err == nil {
 		return input.PreviousService != ""
 	}
+	return calculatorVolumeOnly(q)
+}
+
+func calculatorVolumeOnly(q string) bool {
 	rest := quantityPattern.ReplaceAllString(q, " ")
 	for _, separator := range []string{" и ", ",", ";", "?", ".", "!"} {
 		rest = strings.ReplaceAll(rest, separator, " ")
@@ -59,7 +63,7 @@ func localIntent(input request, q string) string {
 			return "points"
 		}
 		return "points_rules"
-	case has(q, "льгот", "бонус") && personal:
+	case has(q, "льгот", "бонус") && (personal || has(q, "остаток семейн")):
 		return "benefits"
 	case has(q, "льгот", "бонус") && has(q, "как ", "услов", "правил", "лимит"):
 		return "benefits_rules"
@@ -71,9 +75,9 @@ func localIntent(input request, q string) string {
 		return "payment"
 	case input.Context != "public" && operationPattern.MatchString(q):
 		return "operations"
-	case input.Context == "business" && has(q, "расход", "потрат", "отчёт", "отчет") && has(q, "компани", "месяц", "период"):
+	case input.Context == "business" && has(q, "расход", "потрат", "отчёт", "отчет") && has(q, "компани", "месяц", "период", "сводка", "покажи"):
 		return "report"
-	case input.Context == "business" && has(q, "лимит") && has(q, "остат", "компани", "сотрудник", "персональн"):
+	case input.Context == "business" && has(q, "лимит") && has(q, "остат", "компани", "сотрудник", "персональн", "мои "):
 		return "limits"
 	}
 	return ""
@@ -87,11 +91,39 @@ func pointExpiryQuestion(q string) bool {
 	return has(q, "сгор", "долго действ", "срок") && has(q, "балл", "кэшб")
 }
 
+// A focus identifies the specific fact required by a high-confidence question.
+func questionFocus(q string) (intent, fragment string) {
+	q = strings.ToLower(q)
+	switch {
+	case pointExpiryQuestion(q) && !personalQuestion(q):
+		return "points_rules", "календарных месяцев"
+	case has(q, "балл", "кэшб") && has(q, "оплатить", "покрыть") && has(q, "часть", "дол", "процент", "сколько"):
+		return "points_rules", "можно покрыть"
+	case has(q, "балл", "кэшб") && has(q, "как начисл", "за что начисл"):
+		return "points_rules", "баллы начисляются"
+	case has(q, "подпис") && has(q, "возобнов", "отменить пауз"):
+		return "pause", "возобновить подписку"
+	case has(q, "подпис") && has(q, "пауз", "приостанов"):
+		return "pause", "поставить на паузу"
+	case has(q, "демооплат") && !has(q, "балл"):
+		return "payment", "имитируются"
+	case has(q, "войти", "зайти") && has(q, "кабинет", "профил"):
+		return "login", "входа"
+	case has(q, "тариф") && has(q, "какие") && has(q, "есть", "доступн", "предлага"):
+		return "plans", ""
+	}
+	return "", ""
+}
+
+func externalContext(text string) bool {
+	return has(text, "сторонний сервис") ||
+		has(text, "мобильный") && has(text, "оператор", "связь") ||
+		has(text, "баллы", "баллами") && has(text, "университет", "егэ", "поступление") ||
+		has(text, "банковский") && has(text, "счёт")
+}
+
 func passageMatches(query, passage string, keywords []string) bool {
 	query, passage = strings.ToLower(query), strings.ToLower(passage)
-	if pointExpiryQuestion(query) {
-		return has(passage, "шесть календарных месяцев") && has(passage, "балл")
-	}
 	for _, keyword := range keywords {
 		if strings.Contains(query, keyword) && strings.Contains(passage, keyword) {
 			return true

@@ -17,7 +17,7 @@ export default function Overview() {
   const plan = plans.data?.items.find(item => item.code === sub?.plan_code)
 
   return <CabinetSection title="Обзор" description="Тариф, экономия и остатки бонусов">
-    <div className="cabinet-data">
+    <div className="cabinet-data profile-overview">
       {(summary.isPending || Boolean(sub) && (plans.isPending || benefits.isPending)) && <p role="status">Загружаем данные кабинета…</p>}
       {(summary.isError || plans.isError || benefits.isError) && <p role="alert">
         Не удалось загрузить данные. <button type="button" onClick={() => {
@@ -36,10 +36,10 @@ export default function Overview() {
           <p>{money(sub.price_minor_snapshot)} в месяц</p>
           {sub.pause_until && <p>Автовозобновление {date(sub.pause_until)}</p>}
           {!sub.pause_until && sub.access_until && <p>{sub.status === 'active' || sub.status === 'trial' ? 'Следующее списание' : 'Доступ до'} {date(sub.access_until)}</p>}
-          <Link to="/profile/subscription">Управлять подпиской</Link>
+          <Link className="btn btn-outline" to="/profile/subscription">Управлять подпиской</Link>
         </article>}
       {savings &&
-        <article className="cabinet-data__card">
+        <article className="cabinet-data__card profile-overview__savings">
           <h3>Моя выгода</h3>
           {sub?.period_start && sub.current_period_end && <p>Период личной подписки с {date(sub.period_start)} до {date(sub.current_period_end)}</p>}
           <p>{sub ? 'Всего сэкономили' : 'Семейные скидки за текущие периоды'} <strong>{money(savings.total_savings_minor)}</strong></p>
@@ -56,10 +56,10 @@ export default function Overview() {
           <Link to="/calculator">Рассчитать прогноз выгоды</Link>
         </article>}
       {sub &&
-        <article className="cabinet-data__card">
+        <article className="cabinet-data__card profile-overview__benefits">
           <h3>Остатки бонусов</h3>
           {benefits.data?.items.length === 0 && <p>Доступных бонусов пока нет.</p>}
-          {benefits.data?.items.map(item => <div key={item.id}>
+          {benefits.data?.items.map(item => <div className="profile-overview__benefit" key={item.id}>
             <h4>{item.name}</h4>
             {item.limit !== null && item.remaining !== null && <>
               {item.limit > 0 && <progress max={item.limit} value={item.limit - item.remaining} aria-label={item.name} />}

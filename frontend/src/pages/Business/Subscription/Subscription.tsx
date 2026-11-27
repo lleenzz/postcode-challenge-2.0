@@ -33,7 +33,7 @@ export default function Subscription() {
     },
   })
   return (
-    <section>
+    <section className="cabinet-workspace">
       <h1>Корпоративный тариф</h1>
       {isPending && <p role="status">Загружаем тариф…</p>}
       {isError && <p role="alert">Не удалось загрузить тариф.</p>}

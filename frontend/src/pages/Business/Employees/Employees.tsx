@@ -94,7 +94,7 @@ export default function Employees() {
   const nextEmployee = employees.data?.[19]?.id
 
   return (
-    <section className="space-y-4">
+    <section className="cabinet-workspace space-y-4">
       <h1>Сотрудники</h1>
       <h2>Принять приглашение</h2>
       <form onSubmit={accept} className="space-y-2">

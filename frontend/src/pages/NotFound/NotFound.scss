@@ -1,3 +1,19 @@
-.not-found { min-height: 100vh; background: var(--TCream); }
-.not-found p { color: var(--TRed); font-weight: 600; margin-bottom: 12px; }
-.not-found .btn { margin-top: 32px; }
+.not-found {
+  display: grid;
+  place-items: center;
+  min-height: calc(100svh - 120px);
+  padding: var(--public-gutter);
+  background: var(--TCream);
+}
+
+.not-found__card {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-4);
+  width: min(100%, 580px);
+  padding: clamp(24px, 6vw, 64px);
+  background: var(--TWhite);
+  border: var(--border-surface);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}

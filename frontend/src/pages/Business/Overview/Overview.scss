@@ -1,1 +1,12 @@
-/* Экран обзора корпоративного кабинета. */
+.business-overview__balances {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+
+  > div { padding: var(--space-4); background: var(--TCream); border-radius: var(--radius-input); }
+  dt { color: var(--TGrayPurple); }
+  dd { margin-top: var(--space-1); font-size: var(--font-size-h3); font-weight: 600; }
+}
+
+.business-overview__receipt { border: var(--border-surface); }

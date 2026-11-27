@@ -114,3 +114,23 @@
   gap: 1.5rem;
   section { display: grid; gap: 1rem; scroll-margin-top: 100px; }
 }
+
+.landing-document {
+  width: min(100% - 2 * var(--public-gutter), 1040px);
+  margin-inline: auto;
+  gap: var(--space-6);
+  padding-block: clamp(24px, 5vw, 64px) 104px;
+
+  &--terms { max-width: 800px; }
+  &__toc { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-6); }
+  > section, &__notice {
+    padding: clamp(16px, 3vw, 28px);
+    background: var(--TCream);
+    border: var(--border-surface);
+    border-radius: var(--radius-card);
+  }
+  :is(h2, section)[id] { scroll-margin-top: 140px; }
+  &__table { border: var(--border-surface); border-radius: var(--radius-input); }
+  &__table caption { padding-inline: var(--space-3); }
+  &__table td { white-space: nowrap; }
+}

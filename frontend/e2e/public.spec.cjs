@@ -34,3 +34,17 @@ test('расчёт выгоды, выбор тарифа и предзапись
   await preorder.getByRole('button', { name: 'Отправить заявку' }).click()
   await expect(preorder.getByRole('status')).toHaveText('Заявка принята.')
 })
+
+test('разделы условий и возврат со страницы 404', async ({ page }) => {
+  const base = process.env.CABINET_TEST_URL ?? 'https://localhost:8443'
+  await page.goto(new URL('/terms', base).href)
+  const navigation = page.getByRole('navigation', { name: 'Разделы условий' })
+  await navigation.getByRole('link', { name: 'Отказ и отмена' }).click()
+  await expect(page).toHaveURL(/\/terms#cancellation$/)
+  await expect(page.getByRole('heading', { name: 'Отказ и отмена' })).toBeInViewport()
+
+  await page.goto(new URL('/missing-page-for-test', base).href)
+  await expect(page.getByRole('heading', { name: 'Страница не найдена' })).toBeVisible()
+  await page.getByRole('link', { name: 'На главную' }).click()
+  await expect(page.getByRole('heading', { name: 'Почта Премиум', exact: true })).toBeVisible()
+})

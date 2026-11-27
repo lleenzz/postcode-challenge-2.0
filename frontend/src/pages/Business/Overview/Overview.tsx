@@ -99,15 +99,20 @@ function DemoUsage({ company, user }: { company: string; user: number }) {
     },
   })
   if (usage.isPending) return <p role="status">Загружаем остатки…</p>
-  if (usage.isError) return <p role="alert">{usage.error.message}</p>
+  if (usage.isError) return <p role="alert">{usage.error.message} <button type="button" onClick={() => void usage.refetch()}>Повторить</button></p>
   const { budget, catalog } = usage.data
   const selected = catalog.find(item => item.code === service)
   return (
     <div className="space-y-3">
-      <h2>Остатки на месяц</h2>
-      <p>Компания · {money(budget.company_remaining_minor)}</p>
-      {budget.department_remaining_minor !== null && <p>Отдел · {money(budget.department_remaining_minor)}</p>}
-      {budget.employee_remaining_minor !== null && <p>Личный лимит · {money(budget.employee_remaining_minor)}</p>}
+      <section aria-labelledby="business-balances">
+        <h2 id="business-balances">Остатки на месяц</h2>
+        <dl className="business-overview__balances">
+          <div><dt>Пул компании</dt><dd>{money(budget.company_remaining_minor)}</dd></div>
+          {budget.department_remaining_minor !== null && <div><dt>Лимит отдела</dt><dd>{money(budget.department_remaining_minor)}</dd></div>}
+          {budget.employee_remaining_minor !== null && <div><dt>Личный лимит</dt><dd>{money(budget.employee_remaining_minor)}</dd></div>}
+        </dl>
+      </section>
+      {operation.data && <p className="business-overview__receipt" role="status">Операция №{operation.data.id} · Расход {money(operation.data.charged_minor)} · Экономия {money(operation.data.saved_minor)}</p>}
       <CompanyExtraChoice company={company} user={user} />
       <h2>Пробная операция</h2>
       <label className="block">Услуга <select disabled={operation.isPending} value={service} onChange={event => {
@@ -124,7 +129,6 @@ function DemoUsage({ company, user }: { company: string; user: number }) {
         operation.mutate(request)
       }}>Записать пробную операцию</button>
       {operation.isError && <p role="alert">{operation.error.message}</p>}
-      {operation.data && <p role="status">Операция №{operation.data.id} · Расход {money(operation.data.charged_minor)} · Экономия {money(operation.data.saved_minor)}</p>}
     </div>
   )
 }
@@ -144,10 +148,10 @@ export default function Overview() {
   }
   const next = companies.data?.[19]?.id
   return (
-    <section className="space-y-4">
+    <section className="cabinet-workspace space-y-4">
       <h1>Корпоративный кабинет</h1>
       {companies.isPending && <p role="status">Загружаем компании…</p>}
-      {companies.isError && <p role="alert">{companies.error.message}</p>}
+      {companies.isError && <p role="alert">{companies.error.message} <button type="button" onClick={() => void companies.refetch()}>Повторить</button></p>}
       {companies.data?.length === 0 && <p>На этой странице нет компаний.</p>}
       <label className="block">Компания <select value={company} onChange={event => setCompany(event.target.value)}>
         <option value="">Выберите компанию</option>

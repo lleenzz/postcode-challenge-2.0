@@ -26,7 +26,7 @@ func (s *Service) Benefit(ctx context.Context, user, id int64, use bool, key str
 				return Result{}, err
 			}
 		}
-		sub, err := current(ctx, tx, user)
+		sub, err := currentEntitlement(ctx, tx, user)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return Result{}, err
 		}

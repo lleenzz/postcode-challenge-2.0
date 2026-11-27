@@ -167,6 +167,28 @@ func TestPersonalHistoryAndExportIsolationPostgres(t *testing.T) {
 	}
 }
 
+func TestRepurchaseAfterCancellationPostgres(t *testing.T) {
+	f := setup(t)
+	first := f.want("POST", "/subscription", "first", f.purchase("tok_success", false), 201)
+	cancelled := f.want("POST", "/subscription/cancel", "", nil, 200)
+	f.want("POST", "/subscription", "declined", f.purchase("tok_fail_card_declined", false), 402)
+	still := f.want("GET", "/subscription", "", nil, 200)
+	if still["id"] != first["id"] || still["status"] != "cancelled" || still["access_until"] != cancelled["access_until"] {
+		t.Fatalf("declined replacement changed existing access: %v", still)
+	}
+	f.now = f.now.Add(time.Minute)
+	replacement := f.want("POST", "/subscription", "replacement", f.purchase("tok_success", false), 201)
+	current := f.want("GET", "/subscription", "", nil, 200)
+	if current["id"] != replacement["id"] || current["id"] == first["id"] || current["status"] != "active" {
+		t.Fatalf("replacement did not become current: %v", current)
+	}
+	var status string
+	var end time.Time
+	if err := f.db.QueryRow(t.Context(), "SELECT status,current_period_end FROM subscriptions WHERE id=$1", int64(first["id"].(float64))).Scan(&status, &end); err != nil || status != "expired" || !end.Equal(f.now) {
+		t.Fatalf("original subscription: %s %s %v", status, end, err)
+	}
+}
+
 func TestLifecyclePostgres(t *testing.T) {
 	f := setup(t)
 	bonus := "/bonuses/" + strconv.FormatInt(f.bonusID, 10)

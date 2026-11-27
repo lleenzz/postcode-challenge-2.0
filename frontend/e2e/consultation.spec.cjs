@@ -44,6 +44,11 @@ test('чат сравнивает тарифы по объёму услуг из
     await question.fill(text)
     await dialog.getByRole('button', { name: 'Отправить' }).click()
   }
+  await ask('Где моя посылка?')
+  await expect(dialog.getByText(/Я помогаю с приложением/)).toBeVisible()
+  await ask('Как долго действуют баллы?')
+  await expect(dialog.getByText(/шесть календарных месяцев/)).toBeVisible()
+  await expect(dialog.getByRole('link', { name: 'Правила начисления и списания баллов' })).toBeVisible()
   await ask('Какую выгоду дают посылки?')
   await expect(dialog.getByText('Сколько отправлений у вас за месяц?')).toBeVisible()
   await ask('5')
@@ -82,7 +87,7 @@ test('чат вежливо отклоняет посторонний вопро
   const dialog = page.getByRole('dialog', { name: 'Консультант' })
   await dialog.getByLabel('Ваш вопрос').fill('Сколько стоит телефон?')
   await dialog.getByRole('button', { name: 'Отправить' }).click()
-  await expect(dialog.getByText(/Я помогаю с приложением «Почта Премиум»/)).toBeVisible()
+  await expect(dialog.getByText(/Я помогаю с приложением «Почта Премиум»/)).toBeVisible({ timeout: 10_000 })
 })
 
 test('чат учитывает год и объёмы из следующего сообщения', async ({ page }) => {

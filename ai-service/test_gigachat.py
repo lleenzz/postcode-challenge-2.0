@@ -23,7 +23,7 @@ class ProviderTest(unittest.TestCase):
             self.assertEqual(headers["Authorization"], "Bearer demo-token")
             payload = json.loads(data)
             self.assertEqual(payload["messages"][1], {"role": "user", "content": "отменить подписку"})
-            self.assertEqual(payload["max_tokens"], 160)
+            self.assertEqual(payload["max_tokens"], 200)
             self.assertNotIn("functions", payload)
             self.assertIn('{"intent":"offer"', payload["messages"][0]["content"])
             self.assertNotIn("additionalProperties", payload["messages"][0]["content"])
@@ -55,12 +55,23 @@ class ProviderTest(unittest.TestCase):
         )
         self.assertEqual(result.passages, [1])
 
+    def test_scope_and_points_intents(self):
+        for intent in ("off_topic", "points", "points_rules", "unclear"):
+            with self.subTest(intent=intent):
+                result = Intent.model_validate_json(json.dumps({"intent": intent, "passages": []}))
+                self.assertEqual(result.intent, intent)
+                self.assertEqual(result.passages, [])
+
     def test_subscription_duration_is_not_a_report_period(self):
         duration = Intent.model_validate_json('{"intent":"duration","period":"month","passages":[1]}')
         self.assertEqual(duration.period, "")
         self.assertEqual(duration.passages, [1])
-        with self.assertRaises(ValidationError):
-            Intent.model_validate_json('{"intent":"report","period":"month"}')
+        price = Intent.model_validate_json('{"intent":"price","period":"month","plan":"pro"}')
+        self.assertEqual((price.period, price.plan), ("month", "pro"))
+        report = Intent.model_validate_json('{"intent":"report","period":"month","detail":null}')
+        self.assertEqual((report.period, report.detail), ("", ""))
+        result = Intent.model_validate_json('{"intent":"points_rules","detail":"unsupported","passages":[1]}')
+        self.assertEqual((result.detail, result.passages), ("", [1]))
 
     def test_provider_failure_and_invalid_model_output(self):
         failures = [

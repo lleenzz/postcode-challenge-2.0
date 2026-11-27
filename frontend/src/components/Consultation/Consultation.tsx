@@ -2,9 +2,11 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, KeyboardEvent } from 'react'
 import { Link, useLocation } from 'react-router-dom'
+import { ArrowUpRight, Maximize2, Send, X } from 'lucide-react'
 import { getCsrf, loadSession } from '../../api/auth'
 import { readJson } from '../../api/http'
 import { useConsultationCompany } from './company'
+import mascot from './mascot.png'
 import './Consultation.scss'
 
 type Scope = 'public' | 'personal' | 'business'
@@ -124,50 +126,62 @@ function Chat({ scope, company }: { scope: Scope; company?: { id: number; name: 
     <>
       <button ref={launcher} type="button" aria-label="Консультант" aria-expanded={mode !== 'closed'}
         aria-controls={mode === 'closed' ? undefined : 'consultation-chat'}
-        className="consultation-launcher fixed bottom-5 right-5 z-40 grid size-14 place-items-center rounded-full text-2xl shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-post-blue"
+        className="consultation-launcher fixed bottom-5 right-5 z-40 grid size-14 place-items-center overflow-hidden rounded-full shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-post-blue"
         onClick={() => mode === 'closed' ? setMode('compact') : close()}>
-        <span aria-hidden="true">?</span>
+        <img src={mascot} alt="" width={56} height={56} className="size-full object-cover" />
       </button>
       {mode !== 'closed' && (
         <section id="consultation-chat" role="dialog" aria-modal={mobile || undefined} aria-labelledby="consultation-title"
-          className={`fixed inset-0 z-50 flex flex-col gap-3 border border-post-light-gray bg-post-white p-4 text-post-black shadow-xl sm:inset-auto sm:bottom-24 sm:right-5 sm:rounded-post-card ${mode === 'expanded' ? 'sm:h-[min(42rem,calc(100dvh-7rem))] sm:w-[min(42rem,calc(100vw-2.5rem))]' : 'sm:h-[min(32rem,calc(100dvh-7rem))] sm:w-96'}`}
+          className={`consultation-panel${mode === 'expanded' ? ' consultation-panel--expanded' : ''}`}
           onKeyDown={keyboard}>
-          <header className="flex flex-wrap items-center justify-between gap-2 border-b border-post-light-gray pb-2">
-            <h2 id="consultation-title" className="font-bold">Консультант</h2>
-            <div className="flex gap-3">
-              {mode === 'compact' && <button type="button" className="consultation-action hidden sm:inline"
-                onClick={() => { setMode('expanded'); input.current?.focus() }}>Развернуть</button>}
-              <button type="button" className="consultation-action" onClick={close}>Свернуть</button>
+          <header className="consultation-header">
+            <img src={mascot} alt="" width={52} height={52} className="consultation-avatar" />
+            <div className="consultation-heading">
+              <h2 id="consultation-title">Консультант</h2>
+              <p>
+                {{ public: 'Условия и калькулятор', personal: 'Личный кабинет', business: 'Корпоративный кабинет' }[scope]}
+                {company && ` · ${company.name}`}{!!last?.operation_id && ` · операция №${last.operation_id}`}
+              </p>
+            </div>
+            <div className="consultation-actions">
+              {mode === 'compact' && <button type="button" className="consultation-action consultation-expand"
+                aria-label="Развернуть" title="Развернуть"
+                onClick={() => { setMode('expanded'); input.current?.focus() }}><Maximize2 size={18} aria-hidden="true" /></button>}
+              <button type="button" className="consultation-action" aria-label="Свернуть" title="Свернуть" onClick={close}><X size={22} aria-hidden="true" /></button>
             </div>
           </header>
-          <p className="text-sm text-post-gray-purple">
-            {{ public: 'Условия и калькулятор', personal: 'Личный кабинет', business: 'Корпоративный кабинет' }[scope]}
-            {company && ` · ${company.name}`}{!!last?.operation_id && ` · операция №${last.operation_id}`}
-          </p>
           <div ref={conversation} role="log" aria-label="Диалог" aria-live="polite"
-            className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain">
-            {turns.length === 0 && <p>Спросите об условиях подписки, отмене или расчёте выгоды.</p>}
+            className="consultation-dialog">
+            {turns.length === 0 && <div className="consultation-welcome">
+              <img src={mascot} alt="" width={100} height={100} />
+              <p>Спросите об условиях подписки, отмене или расчёте выгоды.</p>
+            </div>}
             {turns.map(({ question, answer }, index) => (
-              <div key={index} className="space-y-2">
-                <p className="whitespace-pre-wrap break-words rounded-lg bg-post-cream p-2"><strong>Вы:</strong> {question}</p>
-                <p className="whitespace-pre-wrap break-words rounded-lg bg-post-gray p-2">{answer.text}</p>
-                {answer.sources.length > 0 && (
-                  <ul>{answer.sources.map(source => (
-                    <li key={source.id}><Link className="text-post-blue underline" to={source.url}>{source.title}</Link></li>
-                  ))}</ul>
-                )}
+              <div key={index} className="consultation-turn">
+                <p className="consultation-message consultation-message--user">{question}</p>
+                <div className="consultation-reply">
+                  <img src={mascot} alt="" width={28} height={28} className="consultation-avatar" />
+                  <div className="consultation-message consultation-message--answer">
+                    <p>{answer.text}</p>
+                    {answer.sources.length > 0 && (
+                      <ul className="consultation-sources">{answer.sources.map(source => (
+                        <li key={source.id}><Link to={source.url}>{source.title}<ArrowUpRight size={14} aria-hidden="true" /></Link></li>
+                      ))}</ul>
+                    )}
+                  </div>
+                </div>
               </div>
             ))}
           </div>
-          {mutation.isPending && <p role="status">Ищем ответ…</p>}
-          {mutation.isError && <p role="alert">{mutation.error.message}</p>}
-          <form onSubmit={submit} className="flex flex-col gap-2">
-            <label htmlFor="consultation-question" className="text-sm font-medium">Ваш вопрос</label>
+          {mutation.isPending && <p className="consultation-status" role="status">Ищем ответ…</p>}
+          {mutation.isError && <p className="consultation-status" role="alert">{mutation.error.message}</p>}
+          <form onSubmit={submit} className="consultation-compose">
+            <label htmlFor="consultation-question" className="sr-only">Ваш вопрос</label>
             <textarea ref={input} id="consultation-question" rows={2} maxLength={1000} value={question}
               readOnly={mutation.isPending} onChange={event => setQuestion(event.target.value)}
-              className="rounded-lg border border-post-gray-purple p-2" />
+              placeholder="Напишите вопрос…" />
             <button type="submit" disabled={!question.trim() || mutation.isPending}
-              className="btn btn-blue self-end">Отправить</button>
+              className="consultation-send" aria-label="Отправить" title="Отправить"><Send size={19} aria-hidden="true" /></button>
           </form>
         </section>
       )}

@@ -10,38 +10,27 @@ test('нулевой объём операций скрывает ссылки �
   await expect(results.getByRole('link')).toHaveCount(0)
 })
 
-test('расчёт выгоды, выбор тарифа и предзапись', async ({ page }) => {
+test('вход для детального расчёта, выбор тарифа и предзапись', async ({ page }) => {
   const base = process.env.CABINET_TEST_URL ?? 'https://localhost:8443'
   await page.goto(base)
   await page.getByRole('link', { name: 'Рассчитать выгоду' }).click()
 
-  const calculator = page.getByRole('region', { name: 'Калькулятор выгоды' })
-  const quantity = calculator.getByRole('spinbutton').first()
-  const quote = page.waitForResponse(response =>
-    new URL(response.url()).pathname.endsWith('/demand/calc') &&
-    response.request().method() === 'POST' &&
-    Object.values(response.request().postDataJSON().quantities).includes(4) &&
-    response.ok(),
-  )
-  await quantity.fill('4')
-  await quote
+  const calculator = page.getByRole('main', { name: 'Калькулятор выгоды' })
+  await calculator.getByRole('link', { name: 'Войдите в аккаунт' }).click()
+  await expect(page).toHaveURL(/\/auth\/login\?return=calculator$/)
 
-  const results = calculator.getByRole('region', { name: 'Результаты расчёта' })
-  const choice = results.getByRole('link', { name: /^Выбрать / }).first()
-  await expect(choice).toBeVisible()
-  const planName = (await choice.innerText()).replace(/^Выбрать /, '')
-  await choice.click()
-
+  await page.goto(base)
+  await page.getByRole('link', { name: 'Выбрать Премиум', exact: true }).click()
   const preorder = page.getByRole('region', { name: 'Оставить предзапись' })
-  await expect(preorder.getByRole('button', { name: planName, exact: true })).toBeVisible()
+  await expect(preorder.getByRole('button', { name: 'Премиум', exact: true })).toBeVisible()
   const personal = preorder.getByRole('checkbox', { name: /обработку персональных данных/ })
   const feedback = preorder.getByRole('checkbox', { name: /обратной связи/ })
   await expect(personal).not.toBeChecked()
   await expect(feedback).not.toBeChecked()
   await preorder.getByRole('textbox', { name: 'Email' }).fill(`preorder-${randomUUID()}@example.invalid`)
   await personal.check()
-  await preorder.getByRole('button', { name: 'Отправить заявку' }).click()
-  await expect(preorder.getByRole('status')).toHaveText('Заявка принята.')
+  await preorder.getByRole('button', { name: 'Оформить предзапись на 14 дней' }).click()
+  await expect(preorder.getByRole('status').getByRole('heading', { name: 'Заявка принята' })).toBeVisible()
 })
 
 test('разделы условий и возврат со страницы 404', async ({ page }) => {
@@ -55,5 +44,6 @@ test('разделы условий и возврат со страницы 404'
   await page.goto(new URL('/missing-page-for-test', base).href)
   await expect(page.getByRole('heading', { name: 'Страница не найдена' })).toBeVisible()
   await page.getByRole('link', { name: 'На главную' }).click()
-  await expect(page.getByRole('heading', { name: 'Почта Премиум', exact: true })).toBeVisible()
+  await expect(page).toHaveURL(new URL('/', base).href)
+  await expect(page.getByRole('heading', { level: 1, name: /Сервис высшего разряда/ })).toBeVisible()
 })

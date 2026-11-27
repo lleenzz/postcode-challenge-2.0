@@ -18,9 +18,46 @@ const classifierURL = "http://ai-service:8081/classify"
 
 var identifiers = regexp.MustCompile(`(?i)(?:https?://|www\.)[^\s]+|[^\s@]+@[^\s@]+|[\p{L}]*[0-9]+[\p{L}0-9-]*`)
 
+// A name after a subscription or tariff can identify another service. Keep the
+// distinction without sending the original name.
+var namedLatinSubscription = regexp.MustCompile(`(?i)(?:подпис[а-яё]*|тариф[а-яё]*)[ 	«"]+([a-z][a-z-]+)`)
+
 // Words sent to the classifier are chosen from this vocabulary. Unknown
 // words, including names and identifiers missed by the regexp, stay in Go.
 var vocabulary = map[string]string{
+	"pro": "про", "ultra": "ультра", "standard": "стандарт", "premium": "премиум", "business": "бизнес",
+	"netflix": "сторонний сервис", "нетфликс": "сторонний сервис", "кинопоиск": "сторонний сервис",
+	"оператора": "оператор", "мобильного": "мобильный", "мобильной": "мобильный", "связи": "связь",
+	"университет": "университет", "поступления": "поступление", "поступить": "поступление", "егэ": "егэ", "мгу": "университет",
+	"банковском": "банковский", "банковский": "банковский", "банка": "банк",
+	"счете": "счёт", "счету": "счёт", "счетом": "счёт",
+	"сгорают": "сгорают", "начисляются": "начисляются", "начисляют": "начисляются",
+	"часть": "часть", "покупки": "покупка", "оплатить": "оплатить", "баллами": "баллами",
+	"паузу": "пауза", "приостановка": "приостановить",
+	"демооплата": "демооплата", "демооплаты": "демооплата", "имитируется": "имитация",
+	"семейных": "семейный", "льгот": "льготы", "работает": "работает",
+
+	"что": "что", "за": "за", "на": "на", "не": "не", "а": "а", "и": "и", "если": "если",
+	"получу": "получу", "получит": "получит", "получаем": "получаем", "дает": "дает",
+	"предлагает": "предлагает", "положено": "положено", "возможности": "возможности",
+	"заплачу": "заплачу", "заплатить": "заплатить", "сумма": "сумма", "выйдет": "выйдет",
+	"набежит": "набежит", "двенадцать": "двенадцать", "оформлении": "оформление", "при": "при", "платят": "платят",
+
+	"предзапись": "предзапись", "предзаписи": "предзапись", "предзаписаться": "предзапись",
+	"заказ": "заказ", "заказа": "заказ", "чек": "чек", "операцию": "операция",
+	"дополнительная": "дополнительная", "дополнительную": "дополнительная", "применена": "применена",
+	"выгоду": "выгода", "дают": "дают", "у": "у", "меня": "меня", "через": "через",
+	"процент": "процент", "процентом": "процент", "каким": "каким", "оплаты": "оплата", "закрыть": "покрыть", "вообще": "вообще", "начисления": "начисление", "накопленные": "накопленные", "осталось": "осталось", "покупку": "покупка", "ими": "ими", "отключения": "отключить", "автопродления": "продление",
+	"до": "до", "когда": "когда", "в": "в", "или": "или", "но": "но", "после": "после",
+	"истекут": "истекут", "пропадут": "пропадут", "числа": "число", "дата": "дата", "дату": "дата", "какого": "какого", "накопил": "накопил", "покрыть": "покрыть",
+	"покажи": "покажи", "сводку": "сводка", "расходов": "расходы",
+	"потратила": "потратил", "расход": "расходы", "бюджет": "бюджет", "выставлен": "выставлен",
+
+	"какеи": "какие", "подписок": "подписка", "корпоративная": "корпоративный",
+	"корпоративную": "корпоративный", "корпоративной": "корпоративный",
+	"включает": "включает", "включают": "включает", "входит": "входит", "входят": "входит",
+	"каждая": "каждая", "каждого": "каждая", "состав": "состав", "обойдется": "обойдется",
+
 	"почта": "почта", "почты": "почта", "премиум": "премиум", "приложение": "приложение",
 	"кабинет": "кабинет", "кабинете": "кабинет", "личный": "личный", "профиль": "профиль",
 	"стандарт": "стандарт", "ультра": "ультра", "компания": "компания", "бизнес": "бизнес",
@@ -55,10 +92,10 @@ var vocabulary = map[string]string{
 	"калькулятор": "калькулятор", "посылка": "посылка", "посылок": "посылок",
 	"посылки": "посылки", "письма": "письма", "отправление": "отправление",
 	"отправка": "отправка", "доставка": "доставка", "доставку": "доставку",
-	"рассчитать": "рассчитать", "посчитать": "посчитать", "сравнить": "сравнить",
+	"рассчитать": "рассчитать", "посчитать": "посчитать", "посчитай": "посчитать", "отправлениях": "отправление", "сравнить": "сравнить",
 	"баллы": "баллы", "баллов": "баллы", "остаток": "остаток", "лимит": "лимит",
 	"операция": "операция", "операции": "операция", "начисление": "начисление",
-	"мои": "мои", "мой": "мой", "моя": "моя", "отчет": "отчёт", "счет": "счёт",
+	"моих": "мои", "моей": "моя", "действуют": "действует", "долго": "долго", "мои": "мои", "мой": "мой", "моя": "моя", "отчет": "отчёт", "счет": "счёт",
 	"сгорание": "сгорание", "льготы": "льготы", "месяц": "месяц", "прошлый": "прошлый",
 	"текущий": "текущий", "семья": "семья", "сотрудник": "сотрудник",
 	"прошлом": "прошлый", "предыдущий": "предыдущий", "прошедший": "предыдущий", "месяца": "месяц",
@@ -76,6 +113,12 @@ func classifierText(question string) (string, string) {
 		return !unicode.IsLetter(r)
 	})
 	safe := make([]string, 0, min(len(words), 24))
+	for _, match := range namedLatinSubscription.FindAllStringSubmatch(withoutIDs, -1) {
+		if vocabulary[strings.ToLower(match[1])] == "" {
+			safe = append(safe, "сторонний сервис")
+			break
+		}
+	}
 	for _, word := range words {
 		if value := vocabulary[word]; value != "" {
 			safe = append(safe, value)
@@ -88,19 +131,22 @@ func classifierText(question string) (string, string) {
 }
 
 type classification struct {
-	Intent   string `json:"intent"`
-	Period   string `json:"period,omitempty"`
-	Service  string `json:"service,omitempty"`
-	Passages []int  `json:"passages,omitempty"`
-	grounded []excerpt
+	Detail    string `json:"detail,omitempty"`
+	FromModel bool   `json:"-"`
+	Plan      string `json:"plan,omitempty"`
+	Intent    string `json:"intent"`
+	Period    string `json:"period,omitempty"`
+	Service   string `json:"service,omitempty"`
+	Passages  []int  `json:"passages,omitempty"`
+	grounded  []excerpt
 }
 
 type classifyIntent func(context.Context, string) classification
 
 func newClassifier(log zerolog.Logger) func([]rule) classifyIntent {
 	client := &http.Client{
-		// A cold call makes two requests: OAuth and completion (3 seconds each).
-		Timeout: 7 * time.Second,
+		// Allow separate budgets for the cold OAuth exchange and completion.
+		Timeout: 9 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		},
@@ -145,12 +191,22 @@ func classify(ctx context.Context, client *http.Client, url, text string, passag
 		return classification{}, "invalid_response"
 	}
 	switch result.Intent {
-	case "offer", "cancellation", "calculator", "account", "report", "operations", "invoices", "limits", "points", "benefits", "points_rules", "benefits_rules", "plans", "compare", "duration", "price", "signup", "login", "password", "activation", "pause", "family", "employees", "payment", "off_topic", "unclear":
+	case "offer", "cancellation", "calculator", "account", "report", "operations", "invoices", "limits", "points", "points_expiry", "benefits", "points_rules", "benefits_rules", "plans", "plan_details", "compare", "duration", "price", "signup", "login", "password", "activation", "pause", "family", "employees", "payment", "preorder", "off_topic", "unclear":
 	default:
 		return classification{}, "invalid_response"
 	}
+	if result.Plan != "" && !validQuotePlan(result.Plan) || result.Period == "month" && result.Intent != "price" {
+		return classification{}, "invalid_response"
+	}
+
+	switch result.Detail {
+	case "", "expiry_rule", "next_expiry", "earn", "spend_cap", "pause", "resume", "cashback_order", "extra_usage", "cancel_steps", "renewal_effect", "remaining_benefits":
+	default:
+		return classification{}, "invalid_response"
+	}
+
 	switch result.Period {
-	case "", "current_month", "previous_month", "year":
+	case "", "month", "current_month", "previous_month", "year":
 	default:
 		return classification{}, "invalid_response"
 	}

@@ -200,7 +200,14 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    padding: 0;
+    line-height: 0;
     flex-shrink: 0;
+
+    svg {
+      display: block;
+      margin: 0;
+    }
   }
 
   /* Lineup cards */
@@ -468,7 +475,14 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    padding: 0;
+    line-height: 0;
     flex-shrink: 0;
+
+    svg {
+      display: block;
+      margin: 0;
+    }
   }
 
   &__counter {
@@ -540,14 +554,10 @@
 
   &__grid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
 
-    @media (max-width: 1040px) {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    @media (max-width: 600px) {
+    @media (max-width: 640px) {
       grid-template-columns: 1fr;
     }
   }
@@ -557,7 +567,7 @@
     display: flex;
     align-items: flex-start;
     gap: 12px;
-    padding: 14px;
+    padding: 14px 16px;
     border-radius: 12px;
     border: 1px solid var(--metal-warm);
     background: var(--post-white);
@@ -570,14 +580,29 @@
     }
 
     &.is-selected {
-      border: 2px solid var(--post-blue);
+      border-color: var(--post-blue);
+      box-shadow: inset 0 0 0 1px var(--post-blue);
       background: rgba(25, 40, 220, 0.05);
-      padding: 13px;
     }
 
     &.is-disabled {
-      opacity: 0.55;
+      background: var(--metal-cold);
+      border-color: var(--metal-warm);
       cursor: not-allowed;
+
+      .sub-categories__check {
+        background: var(--metal-cold);
+      }
+
+      .sub-categories__card-body strong {
+        color: var(--metal-dark);
+      }
+
+      .sub-categories__badge {
+        background: var(--post-white);
+        color: var(--metal-dark);
+        border-color: var(--metal-warm);
+      }
     }
   }
 
@@ -595,18 +620,25 @@
   }
 
   &__check {
-    width: 22px;
-    height: 22px;
+    width: 20px;
+    height: 20px;
     border-radius: 6px;
     border: 2px solid var(--metal-warm);
     background: var(--post-white);
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    padding: 0;
+    line-height: 0;
     flex-shrink: 0;
     margin-top: 2px;
     color: var(--post-white);
     transition: var(--transition-base);
+
+    svg {
+      display: block;
+      margin: 0;
+    }
 
     .is-selected & {
       border-color: var(--post-blue);
@@ -615,9 +647,11 @@
   }
 
   &__card-body {
+    flex: 1;
+    min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 6px;
 
     strong {
       font-size: 14px;
@@ -627,10 +661,30 @@
     }
 
     small {
-      font-size: 12px;
-      line-height: 1.4;
+      font-size: 13px;
+      line-height: 1.45;
       color: var(--metal-dark);
     }
+  }
+
+  &__card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  &__badge {
+    padding: 2px 8px;
+    border-radius: var(--radius-badge);
+    background: rgba(25, 40, 220, 0.08);
+    border: 1px solid rgba(25, 40, 220, 0.16);
+    color: var(--post-blue);
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.4;
+    white-space: nowrap;
   }
 
   &__footer {
@@ -771,17 +825,21 @@
     align-items: center;
     gap: 12px;
 
-    strong {
-      display: block;
-      font-size: 14px;
-      font-weight: 600;
-      color: var(--post-black);
-    }
+    > div {
+      min-width: 0;
 
-    span {
-      display: block;
-      font-size: 12px;
-      color: var(--metal-dark);
+      strong {
+        display: block;
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--post-black);
+      }
+
+      span {
+        display: block;
+        font-size: 12px;
+        color: var(--metal-dark);
+      }
     }
   }
 
@@ -795,7 +853,14 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    padding: 0;
+    line-height: 0;
     flex-shrink: 0;
+
+    svg {
+      display: block;
+      margin: 0;
+    }
   }
 
   &__member-actions {

@@ -16,7 +16,13 @@ import {
   type CheckoutInput,
   type Tariff,
 } from '../../../api/economy'
-import { formatRubles, resolveTariffSlug, TARIFF_CATALOG } from '../../../data/tariffs'
+import {
+  formatCategoryLimitHeading,
+  formatRubles,
+  getCategoryDetails,
+  resolveTariffSlug,
+  TARIFF_CATALOG,
+} from '../../../data/tariffs'
 import '../../../components/Button/Button.scss'
 import './TariffCheckout.scss'
 
@@ -375,7 +381,7 @@ function CheckoutForm({
       <fieldset className="tariff-checkout__card tariff-checkout__block" disabled={mutation.isPending}>
         <div className="tariff-checkout__block-head">
           <div>
-            <legend className="tariff-checkout__legend">Выберите до {plan.category_limit} категорий</legend>
+            <legend className="tariff-checkout__legend">{formatCategoryLimitHeading(plan.category_limit)}</legend>
             <p className="tariff-checkout__hint">Отметьте приоритетные категории скидок на следующие 30 дней.</p>
           </div>
           <span className="tariff-checkout__counter">
@@ -395,6 +401,7 @@ function CheckoutForm({
           {allowed.map((item) => {
             const isChecked = choices.includes(item.code)
             const isDisabled = !isChecked && choices.length >= plan.category_limit
+            const details = getCategoryDetails(item.code, business)
 
             return (
               <label
@@ -416,7 +423,13 @@ function CheckoutForm({
                 <span className="tariff-checkout__cat-check" aria-hidden="true">
                   {isChecked && <Check size={14} />}
                 </span>
-                <span className="tariff-checkout__cat-name">{item.name}</span>
+                <span className="tariff-checkout__cat-body">
+                  <span className="tariff-checkout__cat-top">
+                    <strong className="tariff-checkout__cat-name">{item.name}</strong>
+                    {details.badge && <span className="tariff-checkout__cat-badge">{details.badge}</span>}
+                  </span>
+                  <small className="tariff-checkout__cat-desc">{details.description}</small>
+                </span>
               </label>
             )
           })}

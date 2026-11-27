@@ -4,15 +4,7 @@ import { Check, Layers } from 'lucide-react'
 import { fetchCategories } from '../../../api/economy'
 import { loadSubscriptionCategories, scheduleSubscriptionCategories } from '../../../api/subscription'
 import Button from '../../../components/Button/Button'
-
-const CATEGORY_HINTS: Record<string, string> = {
-  shipping_packaging: 'Скидки на нерегулируемые отправления, коробки и упаковочные материалы',
-  pickup_storage: 'Продление срока хранения посылок и приоритетная выдача без очереди',
-  courier_delivery: 'Льготные вызовы курьера и опция «1 курьер на всю стопку»',
-  protection_returns: 'Объявленная ценность, защита отправлений и бесплатный возврат',
-  press_documents_goods: 'Скидки на подписку на прессу, копии документов и товары в отделении',
-  cashback: 'Повышенное начисление баллов «Почта.Бонус+» за повседневные операции',
-}
+import { formatCategoryLimitHeading, getCategoryDetails } from '../../../data/tariffs'
 
 export default function SubscriptionCategories() {
   const client = useQueryClient()
@@ -91,12 +83,13 @@ export default function SubscriptionCategories() {
 
           <fieldset className="sub-categories__fieldset" disabled={save.isPending}>
             <legend className="sub-categories__legend">
-              Выберите до {data.limit} категорий на следующий оплаченный период (доступно {categories.length})
+              {formatCategoryLimitHeading(data.limit)} на следующий оплаченный период (доступно {categories.length})
             </legend>
             <div className="sub-categories__grid">
               {categories.map((category) => {
                 const isSelected = valid.includes(category.code)
                 const isDisabled = valid.length >= data.limit && !isSelected
+                const details = getCategoryDetails(category.code)
 
                 return (
                   <label
@@ -120,8 +113,11 @@ export default function SubscriptionCategories() {
                       {isSelected && <Check size={14} />}
                     </span>
                     <span className="sub-categories__card-body">
-                      <strong>{category.name}</strong>
-                      <small>{CATEGORY_HINTS[category.code] ?? 'Скидки и привилегии внутри выбранной категории'}</small>
+                      <span className="sub-categories__card-top">
+                        <strong>{category.name}</strong>
+                        {details.badge && <span className="sub-categories__badge">{details.badge}</span>}
+                      </span>
+                      <small>{details.description}</small>
                     </span>
                   </label>
                 )

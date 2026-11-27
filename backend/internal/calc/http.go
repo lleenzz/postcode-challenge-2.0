@@ -80,6 +80,8 @@ func Routes(r chi.Router, pool *pgxpool.Pool) error {
 	r.Group(func(r chi.Router) {
 		r.Use(auth.LimitPublic(120, time.Minute))
 		r.Get("/demand/calc/catalog", catalogHandler)
+		r.Get("/tariffs", tariffCatalogHandler[tariffVersion](pool, currentTariffs))
+		r.Get("/categories", tariffCatalogHandler[tariffCategory](pool, currentCategories))
 		r.With(auth.ProtectMutation).Post("/demand/calc", calculation)
 	})
 	r.With(auth.RequireRoles(pool, "platform_admin")).Get("/admin/economics", economicsHandler(pool))

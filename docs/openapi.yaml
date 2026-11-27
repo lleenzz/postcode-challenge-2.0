@@ -3,6 +3,80 @@ info:
   title: Почта Премиум API
   version: 0.1.0
 paths:
+  /api/tariffs:
+    get:
+      summary: Версии тарифов, доступные в каталоге
+      security: []
+      parameters:
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+        - name: offset
+          in: query
+          schema: {type: integer, minimum: 0, default: 0}
+      responses:
+        '200':
+          description: Страница каталога
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, limit, offset]
+                properties:
+                  limit: {type: integer}
+                  offset: {type: integer}
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [code, version, name, audience, price_kopecks, base_budget_kopecks, extra_budget_kopecks, included_seats, extra_seat_price_kopecks, category_limit, is_assumption]
+                      properties:
+                        code: {type: string}
+                        version: {type: integer}
+                        name: {type: string}
+                        audience: {type: string}
+                        price_kopecks: {type: integer}
+                        base_budget_kopecks: {type: integer}
+                        extra_budget_kopecks: {type: integer}
+                        included_seats: {type: integer}
+                        extra_seat_price_kopecks: {type: integer, nullable: true}
+                        category_limit: {type: integer}
+                        is_assumption: {type: boolean}
+        '400':
+          description: Некорректные параметры пагинации
+  /api/categories:
+    get:
+      summary: Категории конструктора
+      security: []
+      parameters:
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+        - name: offset
+          in: query
+          schema: {type: integer, minimum: 0, default: 0}
+      responses:
+        '200':
+          description: Страница каталога
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, limit, offset]
+                properties:
+                  limit: {type: integer}
+                  offset: {type: integer}
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [code, name, available_to_business]
+                      properties:
+                        code: {type: string}
+                        name: {type: string}
+                        available_to_business: {type: boolean}
+        '400':
+          description: Некорректные параметры пагинации
   /api/consultation:
     post:
       operationId: consult

@@ -1,4 +1,5 @@
 const { randomUUID } = require('node:crypto')
+const { setTimeout: delay } = require('node:timers/promises')
 const { expect, test } = require('@playwright/test')
 
 test.use({ ignoreHTTPSErrors: true })
@@ -159,6 +160,13 @@ test('регистрация, подключение, активация бон�
   const packaging = page.getByRole('listitem').filter({ hasText: /Упаковка · Начислено/ })
   await expect(packaging).toBeVisible()
   const order = (await packaging.innerText()).match(/№(\d+)/)[1]
+  if (process.env.CABINET_TEST_LIVE_AI === '1') {
+    const expiry = await consult(page, base, 'personal', 'Когда сгорят мои накопленные баллы?')
+    expect(expiry.kind).toBe('answer')
+    expect(expiry.text).toMatch(/Ближайшая дата сгорания баллов — \d{2}\.\d{2}\.\d{4}/)
+    expect(expiry.sources).toContainEqual(expect.objectContaining({ url: '/profile/cashback' }))
+    await delay(1_100)
+  }
   const explanation = await consult(page, base, 'personal', `Заказ №${order}`)
   expect(explanation.text).toMatch(/Начислено.*списано 10,00/)
   expect(explanation.sources).toContainEqual(expect.objectContaining({ version: 'demo-v1', url: '/terms#points-rules' }))
@@ -214,6 +222,7 @@ test('регистрация, подключение, активация бон�
 })
 
 test('компания: сотрудник, лимит, расход, счёт и отчёт', async ({ page, browser, isMobile }) => {
+  if (process.env.CABINET_TEST_LIVE_AI === '1') test.setTimeout(90_000)
   const base = process.env.CABINET_TEST_URL ?? 'https://localhost:8443'
   const employeeContext = await browser.newContext({ ignoreHTTPSErrors: true })
   const employee = await employeeContext.newPage()
@@ -300,6 +309,12 @@ test('компания: сотрудник, лимит, расход, счёт �
     if (!isMobile) {
       const report = await consult(page, base, 'business', 'Сводка отчёта', company)
       expect(report.text).toMatch(/операций 1.*65,00.*35,00/)
+      if (process.env.CABINET_TEST_LIVE_AI === '1') {
+        await delay(1_100)
+        const expenses = await consult(page, base, 'business', 'Покажи не счёт, а сводку расходов за текущий месяц', company)
+        expect(expenses.topic).toBe('report')
+        expect(expenses.text).toMatch(/операций 1.*65,00/)
+      }
       const earlier = await consult(page, base, 'business', 'А за прошлый месяц?', company, report.topic)
       expect(earlier.text).toContain('операций 0')
       expect((await consult(employee, base, 'business', 'Покажи счёт', company)).kind).toBe('insufficient_data')
@@ -461,3 +476,74 @@ async function checkVersionedCompany(page, base, company) {
   })
   expect(legacyInvoice.status()).toBe(409)
 }
+
+test('консультант отвечает о составе и годовой цене тарифов в личном кабинете', async ({ page }) => {
+  const base = process.env.CABINET_TEST_URL ?? 'https://localhost:8443'
+  await signup(page, base, `consultation-plans-${randomUUID()}@example.com`)
+
+  const live = process.env.CABINET_TEST_LIVE_AI === '1'
+  if (live) test.setTimeout(60_000)
+  const ask = async question => {
+    if (live) await delay(1_100)
+    return consult(page, base, 'personal', question)
+  }
+  expect((await ask('сколько баллов у меня')).text).toContain('0,00')
+  expect((await ask('коч братан кооооч')).kind).toBe('out_of_scope')
+  expect((await ask('какеи виды подписок есть')).text).toMatch(/Стандарт.*Про.*Ультра/s)
+
+  const business = await ask('что в себя включает корпоративная подписка?')
+  expect(business.text).toMatch(/Бизнес.*сотрудников.*Дополнительное место.*%/s)
+  expect(business.sources).toContainEqual(expect.objectContaining({ url: '/terms#company-rules' }))
+
+  const details = await ask('какие есть виды подписок и что каждая из них в себя включает?')
+  for (const name of ['Стандарт', 'Про', 'Ультра']) {
+    const line = details.text.split('\n').find(row => row.startsWith(`«${name}»`))
+    expect(line).toMatch(/в месяц\..*%/)
+  }
+
+  const annual = await ask('во сколько мне обойдется подписка про на год?')
+  expect(annual.text).toContain('Про — 1788,00 ₽ за 12 месяцев.')
+  expect(annual.text).toContain('ежемесячных платежей')
+  expect(annual.text).not.toContain('Ультра')
+
+  // The model must resolve the negation and pick one of two named plans.
+  if (process.env.CABINET_TEST_LIVE_AI === '1') {
+    const personalExpiry = await ask('когда истекут мои баллы?')
+    expect(personalExpiry.kind).toBe('insufficient_data')
+    expect(personalExpiry.text).toContain('нет ближайшей даты сгорания')
+    const selectedPrice = await ask('сколько заплачу за двенадцать месяцев, не за Ультра, а за Стандарт?')
+    expect(selectedPrice.text).toContain('Стандарт — 348,00 ₽ за 12 месяцев.')
+    expect(selectedPrice.text).not.toMatch(/Ультра|Про/)
+    const monthlyPrice = await ask('сколько заплачу за Про не на год, а за месяц?')
+    expect(monthlyPrice.text).toContain('Про — 149,00 ₽ в месяц.')
+    const selectedBenefits = await ask('за что платят при оформлении Ультра?')
+    expect(selectedBenefits.text).toContain('Семейный доступ')
+    expect(selectedBenefits.text).not.toContain('«Стандарт»')
+
+  }
+})
+
+test('GigaChat различает личную дату, баланс и общие правила', async ({ page }) => {
+  test.skip(process.env.CABINET_TEST_LIVE_AI !== '1', 'Требуется живой GigaChat')
+  test.setTimeout(90_000)
+  const base = process.env.CABINET_TEST_URL ?? 'https://localhost:8443'
+  await signup(page, base, `consultation-boundaries-${randomUUID()}@example.com`)
+
+  const cases = [
+    ['До какого числа действуют мои баллы?', 'insufficient_data', /нет ближайшей даты сгорания/],
+    ['Сколько баллов осталось у меня?', 'answer', /Доступно баллов на 0,00/],
+    ['Когда пропадут баллы у меня?', 'insufficient_data', /нет ближайшей даты сгорания/],
+    ['Как долго вообще действуют баллы после начисления?', 'answer', /шесть календарных месяцев/],
+    ['Каким процентом оплаты можно закрыть покупку баллами?', 'answer', /30%/],
+    ['Сколько баллов нужно для поступления в университет?', 'out_of_scope', /Почта Премиум/],
+    ['Какой срок действия у подписки Про?', 'answer', /месяц/],
+    ['Посчитай, окупится ли подписка на отправлениях', 'clarification', /сколько/i],
+    ['Что станет с подпиской после отключения автопродления?', 'answer', /конца/],
+  ]
+  for (const [question, kind, fact] of cases) {
+    await delay(1_100)
+    const result = await consult(page, base, 'personal', question)
+    expect.soft(result.kind, question).toBe(kind)
+    expect.soft(result.text, question).toMatch(fact)
+  }
+})

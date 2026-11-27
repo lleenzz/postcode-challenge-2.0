@@ -58,9 +58,13 @@ func comparisonPlans(question string) map[string]bool {
 }
 
 func compareTariffs(plans []calc.Plan, selected map[string]bool) answer {
+	return describeTariffs(plans, selected, "b2c")
+}
+
+func describeTariffs(plans []calc.Plan, selected map[string]bool, audience string) answer {
 	var lines []string
 	for _, plan := range plans {
-		if len(selected) >= 2 && !selected[plan.Code] {
+		if len(selected) > 0 && !selected[plan.Code] {
 			continue
 		}
 		var benefits []string
@@ -80,7 +84,18 @@ func compareTariffs(plans []calc.Plan, selected map[string]bool) answer {
 			}
 			benefits = append(benefits, detail)
 		}
-		lines = append(lines, fmt.Sprintf("«%s» — %s в месяц. %s", plan.Name, rub(plan.Price), strings.Join(benefits, ", ")))
+		price := fmt.Sprintf("«%s» — %s в месяц.", plan.Name, rub(plan.Price))
+		if audience == "b2b" && plan.SeatsIncluded > 0 {
+			price += fmt.Sprintf(" В базовую стоимость входят места для %d сотрудников. Дополнительное место — %s в месяц.", plan.SeatsIncluded, rub(plan.ExtraSeatPrice))
+		}
+		lines = append(lines, price+" "+strings.Join(benefits, ", "))
 	}
-	return replyTo("answer", strings.Join(lines, "\n")+"\nЦены и лимиты демонстрационные.", "offer", "demo-v1", "Тарифы и льготы", "/#plans-title")
+	if len(lines) == 0 {
+		return replyTo("insufficient_data", "В текущем каталоге нет данных об этом тарифе.", "", "", "", "")
+	}
+	title, url := "Тарифы и льготы", "/#plans-title"
+	if audience == "b2b" {
+		title, url = "Условия для бизнеса", "/terms#company-rules"
+	}
+	return replyTo("answer", strings.Join(lines, "\n")+"\nЦены и лимиты демонстрационные.", "offer", "demo-v1", title, url)
 }

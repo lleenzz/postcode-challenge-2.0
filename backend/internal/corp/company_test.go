@@ -113,6 +113,12 @@ func TestCompanyRegistrationPostgres(t *testing.T) {
 	if err != nil || len(foreign) != 0 {
 		t.Fatalf("outsider memberships: %v, %v", foreign, err)
 	}
+	for _, actor := range []int64{founder, outsider} {
+		facts, err := Consultation(ctx, apiPool, company.ID, actor, "report", time.Now().UTC().Format("2006-01"), 0)
+		if err != nil || facts.Allowed != (actor == founder) || facts.Found != (actor == founder) {
+			t.Fatalf("consultation report access: %+v, %v", facts, err)
+		}
+	}
 	var email string
 	if err := pool.QueryRow(ctx, "SELECT email FROM users WHERE id=$1", employee).Scan(&email); err != nil {
 		t.Fatal(err)

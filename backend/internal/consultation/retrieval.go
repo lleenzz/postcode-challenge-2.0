@@ -64,7 +64,7 @@ func groundedAnswer(rules []rule, model classification) (answer, bool) {
 	}
 	// Numeric, account and calculator intents use their domain paths.
 	switch model.Intent {
-	case "offer", "duration", "cancellation", "signup", "login", "password", "activation", "pause", "family", "employees", "payment", "points_rules", "benefits_rules":
+	case "offer", "duration", "cancellation", "signup", "login", "password", "activation", "pause", "family", "employees", "payment", "preorder", "points_rules", "benefits_rules":
 		return answer{Kind: "answer", Text: strings.Join(sentences, " "), Sources: sources}, true
 	default:
 		return answer{}, false

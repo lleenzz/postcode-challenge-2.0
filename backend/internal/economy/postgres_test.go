@@ -60,3 +60,64 @@ WHERE r.tariff_code = 'business' AND r.tariff_version = 1 AND r.code = 'courier'
 		})
 	}
 }
+
+func TestBudgetPeriodsPostgres(t *testing.T) {
+	dsn := os.Getenv("AUTH_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("AUTH_TEST_DATABASE_URL must point to a migrated and seeded test database")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	conn, err := pgx.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(ctx) }()
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var period int64
+	err = tx.QueryRow(ctx, `
+INSERT INTO tariff_budget_periods (subscription_id, tariff_code, tariff_version, starts_at, ends_at, base_limit_kopecks, extra_limit_kopecks)
+SELECT id, 'start', 1, now(), now() + interval '30 days', 1500, 4500 FROM subscriptions ORDER BY id LIMIT 1
+RETURNING id`).Scan(&period)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const operation = `
+INSERT INTO tariff_budget_operations (
+    period_id, operation_key, tariff_code, tariff_version, service_code, offer_code, budget,
+    price_kopecks, ordinary_discount_kopecks, premium_discount_kopecks, completed_at
+) VALUES ($1, $2, $3, 1, 'shipping', 'shipping', 'base', 1000, 900, $4, now())`
+	if _, err := tx.Exec(ctx, operation, period, "accepted", "start", 100); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name, query, sqlState string
+		args                  []any
+	}{
+		{"base limit", "UPDATE tariff_budget_periods SET base_used_kopecks = 1501 WHERE id = $1", "23514", []any{period}},
+		{"extra limit", "UPDATE tariff_budget_periods SET extra_used_kopecks = 4501 WHERE id = $1", "23514", []any{period}},
+		{"duplicate operation", operation, "23505", []any{period, "accepted", "start", 100}},
+		{"wrong tariff", operation, "23503", []any{period, "wrong-tariff", "premium", 100}},
+		{"discount exceeds net price", operation, "23514", []any{period, "over-price", "start", 101}},
+		{"restoration without refund", "UPDATE tariff_budget_operations SET restored_budget = true WHERE period_id = $1", "23514", []any{period}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			savepoint, err := tx.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = savepoint.Rollback(ctx) }()
+			_, err = savepoint.Exec(ctx, tt.query, tt.args...)
+			var pgErr *pgconn.PgError
+			if !errors.As(err, &pgErr) || pgErr.Code != tt.sqlState {
+				t.Fatalf("expected PostgreSQL error %s, got %v", tt.sqlState, err)
+			}
+		})
+	}
+}

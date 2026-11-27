@@ -45,7 +45,7 @@ const Register: React.FC = () => {
     return (
         <AuthLayout>
             <form onSubmit={handleSubmit} className="register-container">
-                <h2 className="authorization-form-title">Регистрация в Почта Премиум</h2>
+                <h1 className="authorization-form-title">Регистрация в Почта Премиум</h1>
                 <Input
                     label="E-mail"
                     type="email"

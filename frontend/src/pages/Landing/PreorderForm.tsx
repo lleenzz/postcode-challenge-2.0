@@ -64,7 +64,7 @@ export default function PreorderForm({ plans, plan, onPlan, version }: {
           <label className="landing__check"><input type="checkbox" name="personal" required />Согласен на обработку персональных данных для предзаписи.</label>
           <label className="landing__check"><input type="checkbox" name="feedback" />Согласен, чтобы со мной связались для обратной связи.</label>
           <Link to="/terms#privacy">Условия обработки данных и согласия</Link>
-          <button type="submit" className="landing__button" disabled={!version || !plans.length || !plan || submit.isPending}>{submit.isPending ? 'Отправляем…' : 'Отправить заявку'}</button>
+          <button type="submit" className="btn btn-blue" disabled={!version || !plans.length || !plan || submit.isPending}>{submit.isPending ? 'Отправляем…' : 'Отправить заявку'}</button>
           {submit.isError && <p role="alert">
             {submit.error instanceof AuthError && submit.error.status === 400 ? 'Проверьте контакт, тариф и согласие.'
               : submit.error instanceof AuthError && submit.error.status === 429 ? 'Слишком много попыток. Попробуйте через 10 минут.'

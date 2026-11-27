@@ -3,6 +3,7 @@
 @import "tailwindcss/utilities.css" layer(utilities);
 
 @theme inline {
+  --radius-post-card: var(--radius-card);
   --color-post-blue: var(--TBlue);
   --color-post-light-blue: var(--TLightBlue);
   --color-post-black: var(--TBlack);

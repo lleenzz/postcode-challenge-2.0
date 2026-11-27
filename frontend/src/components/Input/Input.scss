@@ -59,7 +59,7 @@ $focus-shadow: 0 0 0 1px color-mix(in srgb, var(--TLightBlue) 72%, transparent);
   &.variant-outline,
   &.variant-filled {
     box-shadow: none;
-    border-radius: 12px;
+    border-radius: var(--radius-input);
     border: 1px solid var(--TLightGray);
 
     &:not(:has(input:disabled)):not(:has(.text-input:disabled)) {

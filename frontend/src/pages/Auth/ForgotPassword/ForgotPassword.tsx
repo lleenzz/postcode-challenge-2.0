@@ -17,7 +17,7 @@ const ForgotPassword: React.FC = () => {
     return (
         <AuthLayout>
             <form className="authorization-form-forgot" onSubmit={handleSubmit}>
-                <h3 className="authorization-form-title">Восстановление пароля</h3>
+                <h1 className="authorization-form-title">Восстановление пароля</h1>
                 <p className="authorization-form-subtitle">
                     Введите e-mail, указанный при регистрации. После подключения сервиса мы отправим ссылку для восстановления.
                 </p>

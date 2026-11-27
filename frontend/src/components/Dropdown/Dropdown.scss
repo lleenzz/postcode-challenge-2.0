@@ -4,7 +4,7 @@
   align-items: center;
   width: 320px;
   box-sizing: border-box;
-  border-radius: 12px;
+  border-radius: var(--radius-input);
   box-shadow: none;
   transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
 
@@ -46,7 +46,7 @@
   }
 
   &.is-open {
-    border-radius: 12px;
+    border-radius: var(--radius-input);
     border-color: var(--TLightBlue);
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--TLightBlue) 72%, transparent);
   }
@@ -144,7 +144,7 @@
   width: 100%;
   background-color: var(--TWhite);
   border: 1px solid var(--TBlack);
-  border-radius: 12px;
+  border-radius: var(--radius-input);
   box-shadow: 2px 2px 4px 0 color-mix(in srgb, var(--TBlack) 24%, transparent);
   z-index: 100;
   overflow: hidden;

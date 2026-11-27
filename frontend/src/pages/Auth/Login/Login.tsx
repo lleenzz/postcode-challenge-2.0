@@ -63,7 +63,7 @@ const Login: React.FC = () => {
     return (
         <AuthLayout>
             <form onSubmit={handleSubmit} className="login-container">
-                <h2 className="authorization-form-title">Вход в Почта Премиум</h2>
+                <h1 className="authorization-form-title">Вход в Почта Премиум</h1>
                 {location.state?.registered === true && <p role="status">Аккаунт создан. Теперь можно войти.</p>}
                 <Input
                     label="E-mail"

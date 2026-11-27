@@ -147,15 +147,37 @@ func interpret(ctx context.Context, provider classifyIntent, input request) (cla
 		result := replyTo("clarification", "Переформулируйте вопрос без персональных данных и номеров операций.", "", "", "", "")
 		return classification{}, withoutIDs, &result
 	}
+	q := strings.ToLower(input.Question)
 	var model classification
+	if calculatorContinuation(input, q) {
+		return classification{Intent: "calculator"}, withoutIDs, nil
+	}
+	if outsideProduct(q) {
+		result := outsideScope()
+		return classification{Intent: "off_topic"}, withoutIDs, &result
+	}
+	if explicitCalculator(q) {
+		return classification{Intent: "calculator"}, withoutIDs, nil
+	}
+	if periodFollowup.MatchString(q) {
+		switch input.Previous {
+		case "report", "operations", "invoices", "points", "benefits":
+			model.Intent = input.Previous
+		default:
+			model.Intent = "unclear"
+		}
+		return model, withoutIDs, nil
+	}
 	if provider != nil && text != "" {
 		model = provider(ctx, text)
 	}
-	q := strings.ToLower(input.Question)
-	if model.Intent == "off_topic" && (calculatorQuestion(q) ||
-		input.Previous == "calculator" && input.PreviousAnnual && quantityPattern.MatchString(q)) {
-		model.Intent = "calculator"
+	switch {
+	case model.Intent == "":
+		model.Intent = localIntent(input, q)
+	case model.Intent == "points_rules" && personalQuestion(q) && pointExpiryQuestion(q):
+		model.Intent = "points"
 	}
+
 	if model.Intent == "off_topic" {
 		result := outsideScope()
 		return model, withoutIDs, &result
@@ -177,6 +199,9 @@ func resolveConsultation(rules []rule, model classification, query, scope string
 	case "unclear":
 		return replyTo("clarification", "Уточните, пожалуйста, что вы хотите узнать или сделать в «Почте Премиум»?", "", "", "", "")
 	}
+	if model.Intent == "points_rules" && pointExpiryQuestion(query) {
+		model.grounded = nil
+	}
 	if result, ok := groundedAnswer(rules, model); ok {
 		return result
 	}
@@ -185,17 +210,23 @@ func resolveConsultation(rules []rule, model classification, query, scope string
 		id = "offer"
 	}
 	for _, candidate := range rules {
-		if candidate.ID == id {
-			text := candidate.Text
-			if model.Intent == "duration" {
-				if first, _, ok := strings.Cut(text, ". "); ok {
-					text = first + "."
-				}
+		if candidate.ID != id {
+			continue
+		}
+		// Catalog answers are populated by the domain service in respond.
+		if model.Intent == "price" || model.Intent == "plans" || model.Intent == "calculator" {
+			return answer{Kind: "answer", Sources: []source{candidate.source}, Service: model.Service}
+		}
+		for _, passage := range strings.SplitAfter(candidate.Text, ". ") {
+			if model.Intent == "duration" || passageMatches(query, passage, candidate.Keywords) {
+				return answer{Kind: "answer", Text: strings.TrimSpace(passage), Sources: []source{candidate.source}}
 			}
-			return answer{Kind: "answer", Text: text, Sources: []source{candidate.source}, Service: model.Service}
 		}
 	}
-	return search(rules, query, scope)
+	if model.Intent != "" {
+		return replyTo("insufficient_data", "В базе знаний нет подтверждённого ответа на этот вопрос.", "", "", "", "")
+	}
+	return outsideScope()
 }
 
 func validQuotePlan(code string) bool {
@@ -237,30 +268,4 @@ func accountAnswer(scope string) answer {
 	return answer{Kind: "insufficient_data", Text: "Уточните, какие сведения нужны, или откройте кабинет.", Sources: []source{
 		{"cabinet", "demo-v1", "Открыть кабинет", map[string]string{"personal": "/profile", "business": "/business"}[scope]},
 	}}
-}
-
-func search(rules []rule, question, scope string) answer {
-	query := strings.ToLower(question)
-	for _, keyword := range []string{"мой ", "моя ", "мои ", "моей ", "у меня", "остаток", "остатки", "операци", "отчёт", "отчет", "счёт", "счет"} {
-		if strings.Contains(query, keyword) {
-			return accountAnswer(scope)
-		}
-	}
-	var best rule
-	bestScore := 0
-	for _, candidate := range rules {
-		score := 0
-		for _, keyword := range candidate.Keywords {
-			if strings.Contains(query, keyword) {
-				score++
-			}
-		}
-		if score > bestScore {
-			best, bestScore = candidate, score
-		}
-	}
-	if bestScore == 0 {
-		return outsideScope()
-	}
-	return answer{Kind: "answer", Text: best.Text, Sources: []source{best.source}}
 }

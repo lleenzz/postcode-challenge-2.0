@@ -93,7 +93,7 @@ func TestPreorderAnswersWithoutModel(t *testing.T) {
 
 func TestGroundingRejectsUnrelatedApplicableRule(t *testing.T) {
 	pause := rule{source: source{ID: "pause"}, Text: "Пауза."}
-	cancel := rule{source: source{ID: "cancellation"}, Text: "Отмена."}
+	cancel := rule{source: source{ID: "cancellation"}, Text: "Отмена.", Keywords: []string{"отмен"}}
 	result := resolveConsultation([]rule{pause, cancel}, classification{
 		Intent: "cancellation", grounded: []excerpt{{Text: pause.Text, rule: pause}},
 	}, "отмена", "public")

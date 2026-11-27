@@ -39,6 +39,10 @@ func TestCashbackPostgres(t *testing.T) {
 	if second["earned_minor"] != float64(210) || second["paid_minor"] != float64(7000) || second["id"] != replay["id"] {
 		t.Fatalf("packaging receipt or replay: %v %v", second, replay)
 	}
+	facts, err := f.service.Consultation(t.Context(), f.user)
+	if err != nil || facts.Points != 210 || facts.PointsExpiry == nil || !facts.PointsExpiry.Equal(cashbackExpiry(f.now)) {
+		t.Fatalf("consultation points and expiry: %+v, %v", facts, err)
+	}
 	path := fmt.Sprintf("/cashback/orders/%.0f/refund", second["id"])
 	outsider := setup(t)
 	if response := outsider.request("POST", path, "foreign", outsider.session, true, nil); response.Code != http.StatusNotFound {

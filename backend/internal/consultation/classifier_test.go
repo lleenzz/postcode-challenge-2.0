@@ -29,7 +29,7 @@ func TestModelDecidesBeforeLocalHeuristics(t *testing.T) {
 		question, model, kind, source string
 	}{
 		{"Сколько стоит телефон?", "off_topic", "out_of_scope", ""},
-		{"Как туда попасть?", "login", "answer", "login"},
+		{"Как туда попасть?", "login", "insufficient_data", ""},
 		{"Премиум, где найти?", "unclear", "clarification", ""},
 	} {
 		t.Run(tc.question, func(t *testing.T) {
@@ -177,15 +177,30 @@ func TestAnnualQuoteUsesMonthlyCatalogFacts(t *testing.T) {
 	}
 }
 
-func TestConsultationKeepsCalculatorInputsAfterOffTopicPrediction(t *testing.T) {
-	provider := func(context.Context, string) classification { return classification{Intent: "off_topic"} }
-	for _, input := range []request{
-		{Question: "Какую выгоду дают посылки?"},
-		{Question: "5 посылок и 2 вызова курьера", Previous: "calculator", PreviousAnnual: true},
+func TestConsultationScopeAndContinuation(t *testing.T) {
+	offTopic := func(context.Context, string) classification { return classification{Intent: "off_topic"} }
+	pointsRules := func(context.Context, string) classification { return classification{Intent: "points_rules"} }
+	for _, tc := range []struct {
+		input    request
+		provider classifyIntent
+		want     string
+	}{
+		{request{Question: "Какую выгоду дают посылки?"}, offTopic, "calculator"},
+		{request{Question: "Какая выгода от покупки телефона по подписке?"}, offTopic, "off_topic"},
+		{request{Question: "5 посылок и 2 вызова курьера", Previous: "calculator", PreviousAnnual: true}, offTopic, "calculator"},
+		{request{Question: "Где мои 5 посылок?", Previous: "calculator"}, nil, "off_topic"},
+		{request{Question: "Когда сгорят мои баллы?"}, nil, "points"},
+		{request{Question: "Когда сгорят мои баллы?"}, pointsRules, "points"},
+		{request{Question: "Как долго действуют баллы?"}, nil, "points_rules"},
+		{request{Question: "Где мой телефон?", Context: "personal"}, nil, ""},
+		{request{Question: "А за прошлый месяц?", Previous: "report", Context: "business"}, nil, "report"},
+		{request{Question: "А за прошлый месяц?", Previous: "calculator"}, nil, "unclear"},
 	} {
-		model, _, refusal := interpret(context.Background(), provider, input)
-		if refusal != nil || model.Intent != "calculator" {
-			t.Fatalf("calculator input was rejected: %+v, %+v", model, refusal)
-		}
+		t.Run(tc.input.Question, func(t *testing.T) {
+			model, _, refusal := interpret(t.Context(), tc.provider, tc.input)
+			if model.Intent != tc.want || (refusal != nil) != (tc.want == "off_topic") {
+				t.Fatalf("intent = %+v, refusal = %+v, want %s", model, refusal, tc.want)
+			}
+		})
 	}
 }

@@ -55,6 +55,13 @@ class ProviderTest(unittest.TestCase):
         )
         self.assertEqual(result.passages, [1])
 
+    def test_scope_and_points_intents(self):
+        for intent in ("off_topic", "points", "points_rules", "unclear"):
+            with self.subTest(intent=intent):
+                result = Intent.model_validate_json(json.dumps({"intent": intent, "passages": []}))
+                self.assertEqual(result.intent, intent)
+                self.assertEqual(result.passages, [])
+
     def test_subscription_duration_is_not_a_report_period(self):
         duration = Intent.model_validate_json('{"intent":"duration","period":"month","passages":[1]}')
         self.assertEqual(duration.period, "")

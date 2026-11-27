@@ -12,17 +12,19 @@ import (
 )
 
 type tariffVersion struct {
-	Code               string `json:"code"`
-	Version            int    `json:"version"`
-	Name               string `json:"name"`
-	Audience           string `json:"audience"`
-	PriceKopecks       int64  `json:"price_kopecks"`
-	BaseBudgetKopecks  int64  `json:"base_budget_kopecks"`
-	ExtraBudgetKopecks int64  `json:"extra_budget_kopecks"`
-	IncludedSeats      int    `json:"included_seats"`
-	ExtraSeatPrice     *int64 `json:"extra_seat_price_kopecks" db:"extra_seat_price_kopecks"`
-	CategoryLimit      int    `json:"category_limit"`
-	IsAssumption       bool   `json:"is_assumption"`
+	Code                 string `json:"code"`
+	Version              int    `json:"version"`
+	Name                 string `json:"name"`
+	Audience             string `json:"audience"`
+	PriceKopecks         int64  `json:"price_kopecks"`
+	BaseBudgetKopecks    int64  `json:"base_budget_kopecks"`
+	ExtraBudgetKopecks   int64  `json:"extra_budget_kopecks"`
+	IncludedSeats        int    `json:"included_seats"`
+	ExtraSeatPrice       *int64 `json:"extra_seat_price_kopecks" db:"extra_seat_price_kopecks"`
+	ExtraSeatBaseBudget  *int64 `json:"extra_seat_base_budget_kopecks" db:"extra_seat_base_budget_kopecks"`
+	ExtraSeatExtraBudget *int64 `json:"extra_seat_extra_budget_kopecks" db:"extra_seat_extra_budget_kopecks"`
+	CategoryLimit        int    `json:"category_limit"`
+	IsAssumption         bool   `json:"is_assumption"`
 }
 
 type tariffCategory struct {
@@ -79,7 +81,8 @@ func tariffCatalogHandler[T any](pool *pgxpool.Pool, query string) http.HandlerF
 
 const currentTariffs = `
 SELECT code, version, name, audience, price_kopecks, base_budget_kopecks,
-       extra_budget_kopecks, included_seats, extra_seat_price_kopecks, category_limit, is_assumption
+       extra_budget_kopecks, included_seats, extra_seat_price_kopecks, extra_seat_base_budget_kopecks,
+       extra_seat_extra_budget_kopecks, category_limit, is_assumption
 FROM (
     SELECT DISTINCT ON (code) * FROM tariff_versions ORDER BY code, version DESC
 ) AS latest

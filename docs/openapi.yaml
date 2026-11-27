@@ -29,7 +29,7 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [code, version, name, audience, price_kopecks, base_budget_kopecks, extra_budget_kopecks, included_seats, extra_seat_price_kopecks, category_limit, is_assumption]
+                      required: [code, version, name, audience, price_kopecks, base_budget_kopecks, extra_budget_kopecks, included_seats, extra_seat_price_kopecks, extra_seat_base_budget_kopecks, extra_seat_extra_budget_kopecks, category_limit, is_assumption]
                       properties:
                         code: {type: string}
                         version: {type: integer}
@@ -39,7 +39,9 @@ paths:
                         base_budget_kopecks: {type: integer}
                         extra_budget_kopecks: {type: integer}
                         included_seats: {type: integer}
-                        extra_seat_price_kopecks: {type: integer, nullable: true}
+                        extra_seat_price_kopecks: {type: [integer, 'null']}
+                        extra_seat_base_budget_kopecks: {type: [integer, 'null']}
+                        extra_seat_extra_budget_kopecks: {type: [integer, 'null']}
                         category_limit: {type: integer}
                         is_assumption: {type: boolean}
         '400':

@@ -5,20 +5,9 @@ test.use({ ignoreHTTPSErrors: true })
 
 async function openCabinetSection(page, name) {
   const sidebar = page.getByRole('complementary', { name: /кабинет: навигация/ })
-  const menu = sidebar.getByRole('button', { name: /^Разделы кабинета/ })
   const link = sidebar.getByRole('link', { name, exact: true })
-  await expect(menu.or(link)).toBeVisible()
-  if (await menu.isVisible()) {
-    await expect(menu).toHaveAttribute('aria-expanded', 'false')
-    await menu.click()
-    await expect(menu).toHaveAttribute('aria-expanded', 'true')
-    await link.click()
-    await expect(menu).toHaveAttribute('aria-expanded', 'false')
-    await expect(menu).toContainText(name)
-    await expect(menu).toBeFocused()
-  } else {
-    await link.click()
-  }
+  await link.click()
+  await expect(link).toHaveAttribute('aria-current', 'page')
 }
 
 async function openRegistration(page, base) {
@@ -117,8 +106,19 @@ test('регистрация, подключение, активация бон�
   expect((await activation).ok()).toBeTruthy()
   await openCabinetSection(page, 'Обзор')
   await expect(page.getByRole('heading', { name: 'Моя выгода' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Рассчитать прогноз выгоды' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Остатки бонусов' })).toBeVisible()
+  await page.getByRole('link', { name: 'Рассчитать прогноз выгоды' }).click()
+  const calculator = page.getByRole('main', { name: 'Калькулятор выгоды' })
+  const quote = page.waitForResponse(response =>
+    new URL(response.url()).pathname === '/api/calc' &&
+    response.request().method() === 'POST' &&
+    Object.values(response.request().postDataJSON().quantities).includes(4),
+  )
+  await calculator.getByRole('spinbutton').first().fill('4')
+  expect((await quote).ok()).toBeTruthy()
+  await expect(calculator.getByRole('region', { name: 'Результаты расчёта' })
+    .getByRole('link', { name: 'Подключить', exact: true }).first()).toBeVisible()
+  await page.goBack()
   await openCabinetSection(page, 'История')
   await expect(page.getByText('Записей за выбранный период нет.', { exact: true })).toBeVisible()
   const usageExport = page.waitForEvent('download')

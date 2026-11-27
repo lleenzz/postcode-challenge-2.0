@@ -195,11 +195,13 @@ API использует существующую cookie сессии. Запр�
 cd frontend
 npm ci
 npx playwright install chromium
-npm run test:e2e
+npm run test:e2e -- --project desktop
 ```
 
-Сценарий проходит в настольном и мобильном профилях Chromium и создаёт отдельный
-тестовый аккаунт. Адрес по умолчанию — `https://localhost:8443`, другой задаётся
+Для мобильной проверки запустите `npm run test:e2e -- --project mobile` на
+отдельном экземпляре Compose. В CI каждый профиль Chromium получает свежий
+экземпляр, чтобы регистрации тестовых аккаунтов не исчерпали общий лимит
+запросов между прогонами. Адрес по умолчанию — `https://localhost:8443`, другой задаётся
 через `CABINET_TEST_URL`. Для установленного Chrome можно задать абсолютный путь
 к браузеру через `PLAYWRIGHT_CHROME_PATH`. В CI E2E выполняется в job `test`,
 до security и сборки релиза. Playwright используется только для тестирования,

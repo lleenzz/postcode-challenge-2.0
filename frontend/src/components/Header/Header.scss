@@ -37,3 +37,22 @@
     &__nav { min-width: 0; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
   }
 }
+
+@media (max-width: 600px) {
+  .app-header {
+    padding-inline: var(--public-gutter);
+
+    &__nav {
+      flex-wrap: wrap;
+      justify-content: flex-start;
+      gap: 0 var(--space-2);
+      overflow: visible;
+      font-size: var(--font-size-caption);
+    }
+
+    &__action .btn {
+      padding-inline: var(--space-3);
+      font-size: var(--font-size-caption);
+    }
+  }
+}

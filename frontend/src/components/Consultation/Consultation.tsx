@@ -5,6 +5,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { getCsrf, loadSession } from '../../api/auth'
 import { readJson } from '../../api/http'
 import { useConsultationCompany } from './company'
+import './Consultation.scss'
 
 type Scope = 'public' | 'personal' | 'business'
 
@@ -123,7 +124,7 @@ function Chat({ scope, company }: { scope: Scope; company?: { id: number; name: 
     <>
       <button ref={launcher} type="button" aria-label="Консультант" aria-expanded={mode !== 'closed'}
         aria-controls={mode === 'closed' ? undefined : 'consultation-chat'}
-        className="fixed bottom-5 right-5 z-40 grid size-14 place-items-center rounded-full bg-post-blue text-2xl text-white shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-post-blue"
+        className="consultation-launcher fixed bottom-5 right-5 z-40 grid size-14 place-items-center rounded-full text-2xl shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-post-blue"
         onClick={() => mode === 'closed' ? setMode('compact') : close()}>
         <span aria-hidden="true">?</span>
       </button>
@@ -134,9 +135,9 @@ function Chat({ scope, company }: { scope: Scope; company?: { id: number; name: 
           <header className="flex flex-wrap items-center justify-between gap-2 border-b border-post-light-gray pb-2">
             <h2 id="consultation-title" className="font-bold">Консультант</h2>
             <div className="flex gap-3">
-              {mode === 'compact' && <button type="button" className="hidden text-post-blue sm:inline"
+              {mode === 'compact' && <button type="button" className="consultation-action hidden sm:inline"
                 onClick={() => { setMode('expanded'); input.current?.focus() }}>Развернуть</button>}
-              <button type="button" className="text-post-blue" onClick={close}>Свернуть</button>
+              <button type="button" className="consultation-action" onClick={close}>Свернуть</button>
             </div>
           </header>
           <p className="text-sm text-post-gray-purple">

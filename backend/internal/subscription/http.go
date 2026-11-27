@@ -59,6 +59,27 @@ func Routes(r chi.Router, s *Service) {
 			result, err := s.Create(r.Context(), auth.CustomerID(r.Context()), key, p)
 			send(w, result, err)
 		})
+		r.Post("/subscriptions/checkout", func(w http.ResponseWriter, r *http.Request) {
+			key, ok := idempotency(w, r)
+			if !ok {
+				return
+			}
+			var input versionedPurchase
+			if !decode(w, r, &input) {
+				return
+			}
+			result, err := s.checkoutVersioned(r.Context(), auth.CustomerID(r.Context()), key, input)
+			send(w, result, err)
+		})
+		r.Get("/subscriptions/company/{id}", func(w http.ResponseWriter, r *http.Request) {
+			company, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+			if err != nil || company < 1 {
+				send(w, failure(400, "INVALID_REQUEST", "Invalid company"), nil)
+				return
+			}
+			result, err := s.companyTariff(r.Context(), auth.CustomerID(r.Context()), company)
+			send(w, result, err)
+		})
 		r.Get("/subscription", actionHandler(s, "get"))
 		r.Get("/subscription/plan/quote", func(w http.ResponseWriter, r *http.Request) {
 			params := r.URL.Query()

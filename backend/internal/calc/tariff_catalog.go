@@ -130,3 +130,15 @@ func seatQuoteHandler(pool *pgxpool.Pool) http.HandlerFunc {
 		write(w, 200, quote)
 	}
 }
+
+type tariffService struct {
+	Code                string `json:"code"`
+	Name                string `json:"name"`
+	CategoryCode        string `json:"category_code"`
+	AvailableToBusiness bool   `json:"available_to_business"`
+}
+
+const currentServices = `
+SELECT s.code, s.name, s.category_code, c.available_to_business
+FROM tariff_services s JOIN tariff_categories c ON c.code=s.category_code
+ORDER BY s.code LIMIT $1 OFFSET $2`

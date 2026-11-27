@@ -71,3 +71,18 @@ func TestEconomyForecastPostgres(t *testing.T) {
 		t.Fatalf("family forecast = %+v", items)
 	}
 }
+
+func TestLayer1Estimate(t *testing.T) {
+	limit := 6
+	input := layer1Input{Visits: 11, Parcels: 6, CourierCallPrice: 20000}
+	rules := layer1Rules{fastTrackLimit: &limit, minutesPerVisit: 3, parcelsPerCall: 5, source: "fixture"}
+	customer := estimateLayer1("b2c", input, rules)
+	if customer.VisitMinutes != 18 || customer.EmployeeMinutes != 0 || customer.CourierCallsAvoided != 4 ||
+		customer.CourierEstimate != 80000 || !customer.IsAssumption {
+		t.Fatalf("customer estimate = %+v", customer)
+	}
+	business := estimateLayer1("b2b", input, layer1Rules{minutesPerVisit: 3, parcelsPerCall: 1, source: "fixture"})
+	if business.VisitMinutes != 0 || business.EmployeeMinutes != 33 || business.CourierCallsAvoided != 0 {
+		t.Fatalf("business estimate = %+v", business)
+	}
+}

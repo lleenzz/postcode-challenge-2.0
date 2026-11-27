@@ -38,8 +38,7 @@ type Period struct {
 func OpenPaidPeriodInTx(ctx context.Context, tx pgx.Tx, input PeriodOptions) (Period, error) {
 	categories := slices.Clone(input.Categories)
 	slices.Sort(categories)
-	if input.SubscriptionID <= 0 || input.StartsAt.IsZero() || input.TariffVersion < 1 ||
-		len(categories) == 0 || len(categories) > 6 || len(slices.Compact(slices.Clone(categories))) != len(categories) {
+	if input.SubscriptionID <= 0 || input.StartsAt.IsZero() {
 		return Period{}, ErrInvalidPeriod
 	}
 	var company bool
@@ -51,7 +50,7 @@ func OpenPaidPeriodInTx(ctx context.Context, tx pgx.Tx, input PeriodOptions) (Pe
 	if err != nil {
 		return Period{}, fmt.Errorf("lock subscription for budget period: %w", err)
 	}
-	quote, err := validatePeriodOffer(ctx, tx, input, company, categories)
+	quote, err := ValidatePeriodOffer(ctx, tx, input, company)
 	if err != nil {
 		return Period{}, err
 	}
@@ -96,7 +95,13 @@ VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`, input.SubscriptionID, input.Tari
 	return result, nil
 }
 
-func validatePeriodOffer(ctx context.Context, tx pgx.Tx, input PeriodOptions, company bool, categories []string) (SeatQuote, error) {
+func ValidatePeriodOffer(ctx context.Context, tx pgx.Tx, input PeriodOptions, company bool) (SeatQuote, error) {
+	categories := slices.Clone(input.Categories)
+	slices.Sort(categories)
+	if input.TariffVersion < 1 || len(categories) == 0 || len(categories) > 6 ||
+		len(slices.Compact(categories)) != len(categories) {
+		return SeatQuote{}, ErrInvalidPeriod
+	}
 	var policy SeatPolicy
 	var mode string
 	var limit int

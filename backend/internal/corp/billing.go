@@ -44,7 +44,26 @@ func listInvoices(ctx context.Context, tx pgx.Tx, company, before int64) ([]invo
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[invoice])
 }
 
+var errVersionedBilling = errors.New("company has a paid versioned tariff")
+
+func requireLegacyBilling(ctx context.Context, tx pgx.Tx, company int64) error {
+	var active bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS (
+SELECT 1 FROM subscriptions s JOIN versioned_subscription_options v ON v.subscription_id=s.id
+WHERE s.company_id=$1 AND s.status='active' AND s.current_period_end>now())`, company).Scan(&active)
+	if err != nil {
+		return fmt.Errorf("check company tariff before legacy billing: %w", err)
+	}
+	if active {
+		return errVersionedBilling
+	}
+	return nil
+}
+
 func issueInvoice(ctx context.Context, tx pgx.Tx, company int64) (invoice, error) {
+	if err := requireLegacyBilling(ctx, tx, company); err != nil {
+		return invoice{}, err
+	}
 	// The first issue for the month freezes the employee count and tariff price.
 	_, err := tx.Exec(ctx, `INSERT INTO invoices(company_id,amount_kopecks,status,billing_month)
 		SELECT $1,p.price_kopecks+p.extra_seat_price_kopecks*greatest(0,m.seats-p.seats_included),
@@ -76,6 +95,11 @@ func payInvoice(ctx context.Context, tx pgx.Tx, company, id int64, key string) (
 	}
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return invoice{}, err
+	}
+	if previous == 0 {
+		if err := requireLegacyBilling(ctx, tx, company); err != nil {
+			return invoice{}, err
+		}
 	}
 	tag, err := tx.Exec(ctx, `UPDATE invoices SET status='paid',paid_at=now(),payment_key=$3
 		WHERE company_id=$1 AND id=$2 AND status='issued'`, company, id, key)
@@ -112,6 +136,14 @@ func optionalCursor(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	return id, ok
 }
 
+func rejectVersionedBilling(w http.ResponseWriter, err error) bool {
+	if errors.Is(err, errVersionedBilling) {
+		fail(w, 409, "versioned_tariff_active", "Company already has a paid versioned tariff")
+		return true
+	}
+	return false
+}
+
 func invoiceRoutes(r chi.Router, repo repository) {
 	r.Get("/invoices", func(w http.ResponseWriter, r *http.Request) {
 		before, ok := optionalCursor(w, r)
@@ -133,6 +165,9 @@ func invoiceRoutes(r chi.Router, repo repository) {
 			out, err = issueInvoice(r.Context(), tx, company)
 			return err
 		})
+		if rejectVersionedBilling(w, err) {
+			return
+		}
 		staffResult(w, 201, out, err)
 	})
 	r.Post("/invoices/{invoiceID}/pay", func(w http.ResponseWriter, r *http.Request) {
@@ -148,6 +183,9 @@ func invoiceRoutes(r chi.Router, repo repository) {
 			out, err = payInvoice(r.Context(), tx, company, id, key)
 			return err
 		})
+		if rejectVersionedBilling(w, err) {
+			return
+		}
 		if errors.Is(err, errUsageReplay) {
 			fail(w, 409, "idempotency_key_reused", "Request differs from original")
 			return

@@ -83,6 +83,7 @@ func Routes(r chi.Router, pool *pgxpool.Pool) error {
 		r.Get("/tariffs", tariffCatalogHandler[tariffVersion](pool, currentTariffs))
 		r.Get("/tariffs/{code}/quote", seatQuoteHandler(pool))
 		r.Get("/categories", tariffCatalogHandler[tariffCategory](pool, currentCategories))
+		r.Get("/economy/services", tariffCatalogHandler[tariffService](pool, currentServices))
 		r.With(auth.ProtectMutation).Post("/demand/calc", calculation)
 		r.With(auth.ProtectMutation).Post("/economy/calculate", economyHandler(pool))
 	})

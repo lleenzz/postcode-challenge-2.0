@@ -73,7 +73,7 @@ func (s *Service) ChangePlan(ctx context.Context, user int64, key string, change
 		if err != nil {
 			return Result{}, err
 		}
-		if sub.Status != "active" || sub.Pending || sub.Start == nil || sub.End == nil ||
+		if sub.Version != 0 || sub.Status != "active" || sub.Pending || sub.Start == nil || sub.End == nil ||
 			now.Before(*sub.Start) || !now.Before(*sub.End) || sub.Plan == change.Plan {
 			return failure(409, "INVALID_TRANSITION", "Plan change requires an active paid period and a different plan"), nil
 		}

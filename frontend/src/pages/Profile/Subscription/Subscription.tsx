@@ -50,7 +50,7 @@ export default function Subscription() {
   const subscription = current.data
   const currentPlan = plans.data?.items.find(({ code }) => code === subscription?.plan_code)
   const canJoin = current.isSuccess && (!subscription || subscription.status === 'expired')
-  const canSwitch = subscription?.status === 'active'
+  const canSwitch = subscription?.status === 'active' && !subscription.tariff_version
   const options = plans.data?.items.filter(({ code }) => !canSwitch || code !== subscription.plan_code) ?? []
   const plan = options.find(({ code }) => code === selectedCode)
   const quote = useQuery({
@@ -89,11 +89,12 @@ export default function Subscription() {
   return (
     <CabinetSection title="Подписка" description="Подключение и управление подпиской.">
       <div className="cabinet-data">
+        {canJoin && <Link to="/profile/subscription/versioned">Подключение новых тарифов</Link>}
         {(plans.isPending || current.isPending) && <p role="status">Загружаем данные подписки…</p>}
         {error instanceof Error && <p className="cabinet-data__error" role="alert">{error.message}</p>}
         {subscription && (
           <article className="cabinet-data__card">
-            <h3>{plans.data?.items.find(({ code }) => code === subscription.plan_code)?.name ?? 'Подписка'} · {labels[subscription.status]}</h3>
+            <h3>{subscription.tariff_name || currentPlan?.name || 'Подписка'} · {labels[subscription.status]}</h3>
             {subscription.access_until && <p>Доступ до {new Date(subscription.access_until).toLocaleDateString('ru-RU')}.</p>}
             <div className="cabinet-data__actions">
               {subscription.available_actions.includes('pause') && <Button text="Поставить на паузу" variant="btn-outline" onClick={() => setAction('pause')} disabled={update.isPending || submit.isPending} />}
@@ -105,7 +106,7 @@ export default function Subscription() {
             {action && <form onSubmit={event => { event.preventDefault(); if (!update.isPending) update.mutate({ action, days }) }}>
               <h4>{action === 'pause' ? 'Подтвердите паузу' : action === 'cancel' ? 'Подтвердите отмену подписки' : 'Подтвердите возобновление'}</h4>
               {action === 'pause' && <>
-                <p>На паузе списания и бонусы недоступны. Лимит — одна пауза за {currentPlan?.pause_window_months} мес.</p>
+                <p>На паузе списания и бонусы недоступны.{currentPlan && ` Лимит — одна пауза за ${currentPlan.pause_window_months} мес.`}</p>
                 <label>Длительность паузы в днях <input type="number" min={1} max={currentPlan?.pause_max_days} required value={days} onChange={event => setDays(event.target.valueAsNumber || 1)} /></label>
               </>}
               {action === 'cancel' && <p>Новых списаний не будет. {subscription.access_until && `Текущий период заканчивается ${new Date(subscription.access_until).toLocaleDateString('ru-RU')}.`}</p>}

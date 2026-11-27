@@ -32,13 +32,14 @@ func (s *Service) summary(ctx context.Context, user int64) (Result, error) {
 			return reply(200, map[string]any{"subscription": nil}), nil
 		}
 		savings += familySavings
-		var spent int64
-		err = tx.QueryRow(ctx, `SELECT coalesce(sum(spent), 0)::bigint FROM cashback_orders
+		var spent, premiumDiscount int64
+		err = tx.QueryRow(ctx, `SELECT coalesce(sum(spent), 0)::bigint, coalesce(sum(premium_discount_kopecks), 0)::bigint FROM cashback_orders
 			WHERE user_id=$1 AND paid_at >= $2 AND paid_at < $3 AND refunded_at IS NULL`,
-			user, sub.Start, sub.End).Scan(&spent)
+			user, sub.Start, sub.End).Scan(&spent, &premiumDiscount)
 		if err != nil {
 			return Result{}, err
 		}
+		savings += premiumDiscount
 		_, balance, _, expiry, err := cashbackLots(ctx, tx, user, now)
 		if err != nil {
 			return Result{}, err

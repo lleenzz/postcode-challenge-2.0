@@ -28,6 +28,7 @@ type economyInput struct {
 	Seats      int                `json:"seats"`
 	Selected   string             `json:"selected_tariff"`
 	Operations []plannedOperation `json:"operations"`
+	Layer1     layer1Input        `json:"layer1"`
 }
 
 type tariffForecast struct {
@@ -35,10 +36,11 @@ type tariffForecast struct {
 	Version    int      `json:"version"`
 	Categories []string `json:"categories"`
 	economy.SeatQuote
-	Base    int64  `json:"base_savings_kopecks"`
-	Extra   int64  `json:"extra_savings_kopecks"`
-	Net     int64  `json:"net_savings_kopecks"`
-	Payback *int64 `json:"payback_days"`
+	Base    int64           `json:"base_savings_kopecks"`
+	Extra   int64           `json:"extra_savings_kopecks"`
+	Net     int64           `json:"net_savings_kopecks"`
+	Payback *int64          `json:"payback_days"`
+	Layer1  *layer1Estimate `json:"layer1"`
 }
 
 type forecastResult struct {
@@ -51,6 +53,7 @@ type tariffRules struct {
 	code           string
 	version, limit int
 	policy         economy.SeatPolicy
+	layer1         layer1Rules
 	services       map[string]economy.ServiceRules
 }
 
@@ -166,7 +169,7 @@ func readEconomyInput(w http.ResponseWriter, r *http.Request) (economyInput, boo
 }
 
 func (i economyInput) valid() bool {
-	if i.Operations == nil || len(i.Operations) > 32 || i.Seats < 1 || i.Seats > MaxQuantity {
+	if !i.Layer1.valid() || i.Operations == nil || len(i.Operations) > 32 || i.Seats < 1 || i.Seats > MaxQuantity {
 		return false
 	}
 	switch i.Mode {
@@ -252,7 +255,9 @@ func estimateEconomy(ctx context.Context, pool *pgxpool.Pool, input economyInput
 				return nil, errors.New("forecast catalog exceeds six categories")
 			}
 		}
-		items = append(items, forecastTariff(tariff, quote, input.Operations))
+		item := forecastTariff(tariff, quote, input.Operations)
+		item.Layer1 = estimateLayer1(input.Mode, input.Layer1, tariff.layer1)
+		items = append(items, item)
 		selected = selected || tariff.code == input.Selected
 	}
 	if !selected {

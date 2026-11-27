@@ -3,6 +3,114 @@ info:
   title: Почта Премиум API
   version: 0.1.0
 paths:
+  /api/subscriptions/checkout:
+    post:
+      summary: Подключение текущей версии тарифа на 30 дней
+      parameters:
+        - $ref: '#/components/parameters/MutationCSRF'
+        - $ref: '#/components/parameters/MutationIdempotency'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [plan_code, tariff_version, seats, categories, payment_token, terms_accepted, terms_version, confirmed_price_minor]
+              properties:
+                plan_code: {type: string}
+                tariff_version: {type: integer, minimum: 1}
+                seats: {type: integer, minimum: 1, maximum: 10000}
+                categories:
+                  type: array
+                  uniqueItems: true
+                  minItems: 1
+                  maxItems: 6
+                  items: {type: string}
+                company_id: {type: integer, minimum: 1, description: Для оформления администратором компании}
+                payment_token: {type: string, description: Тестовый сценарий оплаты}
+                terms_accepted: {const: true}
+                terms_version: {const: tariff-30days-v1}
+                confirmed_price_minor: {type: integer, minimum: 1, format: int64}
+      responses:
+        '201':
+          description: Подписка и бюджетный период открыты
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Subscription'}
+        '202':
+          description: Личный тестовый платёж в обработке
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Subscription'}
+        '400':
+          description: Неверные параметры или отсутствует подтверждение условий или обработки данных
+        '401':
+          description: Требуется сессия
+        '402':
+          description: Тестовый платёж отклонён
+        '403':
+          description: Недостаточно прав или не пройдена проверка CSRF
+        '404':
+          description: Компания недоступна
+        '409':
+          description: Оплата или подписка уже существует, параметры тарифа изменились либо ключ использован повторно
+  /api/subscriptions/company/{id}:
+    get:
+      summary: Действующий новый тариф компании для её администратора
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: integer, format: int64, minimum: 1}
+      responses:
+        '200':
+          description: Подписка компании и число оплаченных мест
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Subscription'
+                  - type: object
+                    required: [seats]
+                    properties:
+                      seats: {type: integer}
+        '404':
+          description: У компании нет действующего нового тарифа или она недоступна
+  /api/economy/services:
+    get:
+      summary: Услуги нового калькулятора
+      security: []
+      parameters:
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+        - name: offset
+          in: query
+          schema: {type: integer, minimum: 0, default: 0}
+      responses:
+        '200':
+          description: Страница услуг
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, limit, offset]
+                properties:
+                  limit: {type: integer}
+                  offset: {type: integer}
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [code, name, category_code, available_to_business]
+                      properties:
+                        code: {type: string}
+                        name: {type: string}
+                        category_code: {type: string}
+                        available_to_business: {type: boolean}
+        '400':
+          description: Некорректная пагинация
   /api/economy/calculate:
     post:
       summary: Прогноз экономии по текущим версиям тарифов
@@ -24,6 +132,13 @@ paths:
                 mode: {type: string, enum: [b2c, family, b2b]}
                 seats: {type: integer, minimum: 1, maximum: 10000, description: Для b2c всегда 1}
                 selected_tariff: {type: string}
+                layer1:
+                  type: object
+                  additionalProperties: false
+                  properties:
+                    priority_visits: {type: integer, minimum: 0, maximum: 10000}
+                    parcels_for_courier: {type: integer, minimum: 0, maximum: 10000}
+                    courier_call_price_kopecks: {type: integer, minimum: 0, maximum: 1000000000}
                 operations:
                   type: array
                   maxItems: 32
@@ -52,7 +167,7 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [code, version, categories, price_kopecks, base_budget_kopecks, extra_budget_kopecks, base_savings_kopecks, extra_savings_kopecks, net_savings_kopecks, payback_days]
+                      required: [code, version, categories, price_kopecks, base_budget_kopecks, extra_budget_kopecks, base_savings_kopecks, extra_savings_kopecks, net_savings_kopecks, payback_days, layer1]
                       properties:
                         code: {type: string}
                         version: {type: integer}
@@ -64,6 +179,17 @@ paths:
                         extra_savings_kopecks: {type: integer, format: int64}
                         net_savings_kopecks: {type: integer, format: int64}
                         payback_days: {type: [integer, 'null'], format: int64}
+                        layer1:
+                          type: [object, 'null']
+                          description: Оценка сервисных привилегий отдельно от денежной окупаемости
+                          properties:
+                            priority_visits: {type: integer}
+                            visit_minutes_saved: {type: integer}
+                            employee_minutes_saved: {type: integer}
+                            courier_calls_avoided: {type: integer}
+                            courier_savings_estimate_kopecks: {type: integer, format: int64}
+                            is_assumption: {type: boolean}
+                            source: {type: string}
         '400':
           description: Некорректный запрос, неизвестная услуга или недоступный выбранный тариф
         '403':
@@ -783,6 +909,8 @@ paths:
         '201': {description: Success}
         '403': {description: Insufficient company role}
         '404': {description: Company or resource unavailable}
+        '409':
+          description: Company already has an active paid versioned tariff
   /api/business/companies/{companyID}/invoices/{invoiceID}/html:
     parameters:
       - name: companyID
@@ -818,6 +946,8 @@ paths:
         '200': {description: Success}
         '403': {description: Insufficient company role}
         '404': {description: Company or resource unavailable}
+        '409':
+          description: Company already has an active paid versioned tariff
   /api/business/companies/{companyID}/invoices/{invoiceID}/webhook:
     parameters:
       - name: companyID
@@ -2573,6 +2703,10 @@ components:
           type: integer
           format: int64
         plan_code:
+          type: string
+        tariff_version:
+          type: integer
+        tariff_name:
           type: string
         status:
           enum:

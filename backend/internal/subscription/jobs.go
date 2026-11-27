@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"postcode-challenge/backend/internal/economy"
 )
 
 // ProcessDue uses a bounded scan and rechecks each row under the same user lock as HTTP.
@@ -71,13 +72,26 @@ func (s *Service) chargeDue(ctx context.Context, tx pgx.Tx, user int64, sub *sub
 	if err := tx.QueryRow(ctx, "SELECT retry_hours FROM subscription_policy").Scan(&retries); err != nil {
 		return err
 	}
+	var options economy.PeriodOptions
+	token := sub.Token
+	if sub.Version > 0 {
+		var err error
+		options, token, err = versionedOptions(ctx, tx, *sub)
+		if err != nil {
+			return err
+		}
+	}
 	if !sub.Pending {
 		key = fmt.Sprintf("renew:%d:%s", sub.ID, sub.End.UTC().Format(time.RFC3339Nano))
 	}
 	err := tx.QueryRow(ctx, `SELECT idempotency_key,status,attempts,price_minor_snapshot,next_attempt FROM payments_mock
 		WHERE subscription_id=$1 AND user_id=$2 AND (idempotency_key=$3 OR ($4 AND status='pending')) FOR UPDATE`, sub.ID, user, key, sub.Pending).Scan(&key, &status, &attempt, &price, &next)
 	if errors.Is(err, pgx.ErrNoRows) && !sub.Pending {
-		err = tx.QueryRow(ctx, `SELECT p.price_kopecks FROM plans p JOIN subscriptions s ON p.id=s.plan_id WHERE s.id=$1 AND s.user_id=$2`, sub.ID, user).Scan(&price)
+		if sub.Version > 0 {
+			price, err = sub.Price, nil
+		} else {
+			err = tx.QueryRow(ctx, `SELECT p.price_kopecks FROM plans p JOIN subscriptions s ON p.id=s.plan_id WHERE s.id=$1 AND s.user_id=$2`, sub.ID, user).Scan(&price)
+		}
 	}
 	if err != nil {
 		return err
@@ -86,7 +100,7 @@ func (s *Service) chargeDue(ctx context.Context, tx pgx.Tx, user int64, sub *sub
 		return nil
 	}
 	attempt++
-	result := s.Gateway(attempt).Charge(ctx, price, "RUB", sub.Token, key)
+	result := s.Gateway(attempt).Charge(ctx, price, "RUB", token, key)
 	next = nil
 	if result.Status == "fail" && !sub.Pending && attempt <= len(retries) {
 		at := now.Add(time.Duration(retries[attempt-1]) * time.Hour)
@@ -123,6 +137,14 @@ func (s *Service) chargeDue(ctx context.Context, tx pgx.Tx, user int64, sub *sub
 		return err
 	}
 	end := monthEnd(now)
+	if sub.Version > 0 {
+		options.StartsAt = now
+		period, err := economy.OpenPaidPeriodInTx(ctx, tx, options)
+		if err != nil {
+			return err
+		}
+		now, end = period.StartsAt, period.EndsAt
+	}
 	sub.Start, sub.End = &now, &end
 	return s.transition(ctx, tx, user, sub, "active", event, "system", now)
 }

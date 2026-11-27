@@ -11,6 +11,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -218,4 +219,26 @@ func TestDemandPostgres(t *testing.T) {
 	if err := admin.QueryRow(ctx, "SELECT count(*) FROM funnel_events WHERE visit_id=$1", idCookie.Value).Scan(&events); err != nil || events != 7 {
 		t.Fatalf("events: %d %v", events, err)
 	}
+	var preorderID int64
+	now := time.Now().UTC().Truncate(time.Second)
+	if err := admin.QueryRow(ctx, "UPDATE preorders SET created_at=$2 WHERE email=$1 RETURNING id", input.Email, now.Add(-preorderRetention)).Scan(&preorderID); err != nil {
+		t.Fatal(err)
+	}
+	assertRetention := func(now time.Time, wantPreorder, wantConsents int) {
+		t.Helper()
+		if err := PurgeExpiredPreorders(ctx, db, now); err != nil {
+			t.Fatal(err)
+		}
+		var preorders, consents, remainingEvents int
+		err := admin.QueryRow(ctx, `SELECT
+			(SELECT count(*) FROM preorders WHERE id=$1),
+			(SELECT count(*) FROM consents WHERE preorder_id=$1),
+			(SELECT count(*) FROM funnel_events WHERE visit_id=$2 AND event_type='preorder_submit')`,
+			preorderID, idCookie.Value).Scan(&preorders, &consents, &remainingEvents)
+		if err != nil || preorders != wantPreorder || consents != wantConsents || remainingEvents != 1 {
+			t.Fatalf("retention: preorders=%d consents=%d events=%d err=%v", preorders, consents, remainingEvents, err)
+		}
+	}
+	assertRetention(now.Add(-time.Second), 1, 2)
+	assertRetention(now, 0, 0)
 }

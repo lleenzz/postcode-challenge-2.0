@@ -3,6 +3,310 @@ info:
   title: Почта Премиум API
   version: 0.1.0
 paths:
+  /api/subscriptions/checkout:
+    post:
+      summary: Подключение текущей версии тарифа на 30 дней
+      parameters:
+        - $ref: '#/components/parameters/MutationCSRF'
+        - $ref: '#/components/parameters/MutationIdempotency'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [plan_code, tariff_version, seats, categories, payment_token, terms_accepted, terms_version, confirmed_price_minor, personal_data_consent, consent_version]
+              properties:
+                plan_code: {type: string}
+                tariff_version: {type: integer, minimum: 1}
+                seats: {type: integer, minimum: 1, maximum: 10000}
+                categories:
+                  type: array
+                  uniqueItems: true
+                  minItems: 1
+                  maxItems: 6
+                  items: {type: string}
+                company_id: {type: integer, minimum: 1, description: Для оформления администратором компании}
+                payment_token: {type: string, description: Тестовый сценарий оплаты}
+                terms_accepted: {const: true}
+                terms_version: {const: tariff-30days-v1}
+                personal_data_consent: {const: true}
+                consent_version: {const: tariff-checkout-privacy-v1}
+                confirmed_price_minor: {type: integer, minimum: 1, format: int64}
+      responses:
+        '201':
+          description: Подписка и бюджетный период открыты
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Subscription'}
+        '202':
+          description: Личный тестовый платёж в обработке
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Subscription'}
+        '400':
+          description: Неверные параметры или отсутствует подтверждение условий или обработки данных
+        '401':
+          description: Требуется сессия
+        '402':
+          description: Тестовый платёж отклонён
+        '403':
+          description: Недостаточно прав или не пройдена проверка CSRF
+        '404':
+          description: Компания недоступна
+        '409':
+          description: Оплата или подписка уже существует, параметры тарифа изменились либо ключ использован повторно
+  /api/subscriptions/company/{id}:
+    get:
+      summary: Действующий новый тариф компании для её администратора
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: integer, format: int64, minimum: 1}
+      responses:
+        '200':
+          description: Подписка компании и число оплаченных мест
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Subscription'
+                  - type: object
+                    required: [seats]
+                    properties:
+                      seats: {type: integer}
+        '404':
+          description: У компании нет действующего нового тарифа или она недоступна
+  /api/economy/services:
+    get:
+      summary: Услуги нового калькулятора
+      security: []
+      parameters:
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+        - name: offset
+          in: query
+          schema: {type: integer, minimum: 0, default: 0}
+      responses:
+        '200':
+          description: Страница услуг
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, limit, offset]
+                properties:
+                  limit: {type: integer}
+                  offset: {type: integer}
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [code, name, category_code, available_to_business]
+                      properties:
+                        code: {type: string}
+                        name: {type: string}
+                        category_code: {type: string}
+                        available_to_business: {type: boolean}
+        '400':
+          description: Некорректная пагинация
+  /api/economy/calculate:
+    post:
+      summary: Прогноз экономии по текущим версиям тарифов
+      security: []
+      parameters:
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [mode, seats, operations]
+              properties:
+                mode: {type: string, enum: [b2c, family, b2b]}
+                seats: {type: integer, minimum: 1, maximum: 10000, description: Для b2c всегда 1}
+                selected_tariff: {type: string}
+                layer1:
+                  type: object
+                  additionalProperties: false
+                  properties:
+                    priority_visits: {type: integer, minimum: 0, maximum: 10000}
+                    parcels_for_courier: {type: integer, minimum: 0, maximum: 10000}
+                    courier_call_price_kopecks: {type: integer, minimum: 0, maximum: 1000000000}
+                operations:
+                  type: array
+                  maxItems: 32
+                  description: Группы операций в порядке расчёта. Сумма quantity не превышает 10000.
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [service, price_kopecks]
+                    properties:
+                      service: {type: string}
+                      quantity: {type: integer, minimum: 0, maximum: 10000, default: 0}
+                      price_kopecks: {type: integer, minimum: 1, maximum: 1000000000}
+                      ordinary_discount_kopecks: {type: integer, minimum: 0, default: 0}
+      responses:
+        '200':
+          description: Выбранные категории и прогноз на расчётный период
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, verdict]
+                properties:
+                  verdict: {type: string, enum: [recommended, downgrade, anti_sale]}
+                  recommended_tariff: {type: string}
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [code, version, categories, price_kopecks, base_budget_kopecks, extra_budget_kopecks, base_savings_kopecks, extra_savings_kopecks, net_savings_kopecks, payback_days, layer1]
+                      properties:
+                        code: {type: string}
+                        version: {type: integer}
+                        categories: {type: array, items: {type: string}}
+                        price_kopecks: {type: integer, format: int64}
+                        base_budget_kopecks: {type: integer, format: int64}
+                        extra_budget_kopecks: {type: integer, format: int64}
+                        base_savings_kopecks: {type: integer, format: int64}
+                        extra_savings_kopecks: {type: integer, format: int64}
+                        net_savings_kopecks: {type: integer, format: int64}
+                        payback_days: {type: [integer, 'null'], format: int64}
+                        layer1:
+                          type: [object, 'null']
+                          description: Оценка сервисных привилегий отдельно от денежной окупаемости
+                          properties:
+                            priority_visits: {type: integer}
+                            visit_minutes_saved: {type: integer}
+                            employee_minutes_saved: {type: integer}
+                            courier_calls_avoided: {type: integer}
+                            courier_savings_estimate_kopecks: {type: integer, format: int64}
+                            is_assumption: {type: boolean}
+                            source: {type: string}
+        '400':
+          description: Некорректный запрос, неизвестная услуга или недоступный выбранный тариф
+        '403':
+          description: Ошибка проверки CSRF или источника запроса
+        '415':
+          description: Ожидается application/json
+        '429':
+          description: Превышен лимит запросов
+  /api/tariffs:
+    get:
+      summary: Версии тарифов, доступные в каталоге
+      security: []
+      parameters:
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+        - name: offset
+          in: query
+          schema: {type: integer, minimum: 0, default: 0}
+      responses:
+        '200':
+          description: Страница каталога
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, limit, offset]
+                properties:
+                  limit: {type: integer}
+                  offset: {type: integer}
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [code, version, name, audience, price_kopecks, base_budget_kopecks, extra_budget_kopecks, included_seats, extra_seat_price_kopecks, extra_seat_base_budget_kopecks, extra_seat_extra_budget_kopecks, category_limit, is_assumption]
+                      properties:
+                        code: {type: string}
+                        version: {type: integer}
+                        name: {type: string}
+                        audience: {type: string}
+                        price_kopecks: {type: integer}
+                        base_budget_kopecks: {type: integer}
+                        extra_budget_kopecks: {type: integer}
+                        included_seats: {type: integer}
+                        extra_seat_price_kopecks: {type: [integer, 'null']}
+                        extra_seat_base_budget_kopecks: {type: [integer, 'null']}
+                        extra_seat_extra_budget_kopecks: {type: [integer, 'null']}
+                        category_limit: {type: integer}
+                        is_assumption: {type: boolean}
+        '400':
+          description: Некорректные параметры пагинации
+  /api/tariffs/{code}/quote:
+    get:
+      summary: Стоимость и бюджеты тарифа для указанного числа мест
+      security: []
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema: {type: string}
+        - name: seats
+          in: query
+          required: true
+          schema: {type: integer, minimum: 1, maximum: 10000}
+      responses:
+        '200':
+          description: Стоимость и бюджеты в копейках
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [price_kopecks, base_budget_kopecks, extra_budget_kopecks]
+                properties:
+                  price_kopecks: {type: integer, format: int64}
+                  base_budget_kopecks: {type: integer, format: int64}
+                  extra_budget_kopecks: {type: integer, format: int64}
+        '400':
+          description: Некорректное количество мест
+        '404':
+          description: Тариф не найден
+        '422':
+          description: Тариф недоступен для указанного количества мест
+  /api/categories:
+    get:
+      summary: Категории конструктора с действующими правилами льгот
+      security: []
+      parameters:
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+        - name: offset
+          in: query
+          schema: {type: integer, minimum: 0, default: 0}
+      responses:
+        '200':
+          description: Страница каталога
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, limit, offset]
+                properties:
+                  limit: {type: integer}
+                  offset: {type: integer}
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [code, name, available_to_business]
+                      properties:
+                        code: {type: string}
+                        name: {type: string}
+                        available_to_business: {type: boolean}
+        '400':
+          description: Некорректные параметры пагинации
   /api/consultation:
     post:
       operationId: consult
@@ -129,6 +433,7 @@ paths:
     post:
       operationId: registerCustomer
       summary: Создать аккаунт клиента после отдельного согласия на обработку данных
+      description: При исчерпании общего лимита параллельных операций с паролями возвращает 429 с Retry-After 1.
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
       requestBody:
@@ -163,6 +468,7 @@ paths:
     post:
       operationId: login
       summary: Проверить пароль, создать серверную сессию и установить cookie
+      description: При исчерпании общего лимита параллельных операций с паролями возвращает 429 с Retry-After 1.
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
       requestBody:
@@ -240,7 +546,7 @@ paths:
         $ref: '#/components/requestBodies/CashbackOrder'
       responses:
         '200':
-          description: Total, maximum available spend, deducted points, cash due and earnings in minor units
+          description: Total after the premium discount, premium_discount_kopecks, maximum available spend, deducted points, cash due and earnings in minor units
         '400':
           description: Invalid service, quantity or amount
   /api/cashback/orders:
@@ -253,12 +559,12 @@ paths:
         $ref: '#/components/requestBodies/CashbackOrder'
       responses:
         '201':
-          description: Receipt including the order ID
+          description: Receipt including the order ID and premium_discount_kopecks
         '409':
           description: Insufficient available points or conflicting retry
   /api/cashback/orders/{id}/refund:
     post:
-      summary: Fully refund an own mock order and reverse its cashback
+      summary: Fully refund an own mock order, reverse cashback and restore the original open tariff budget
       parameters:
         - $ref: '#/components/parameters/MutationCSRF'
         - $ref: '#/components/parameters/MutationIdempotency'
@@ -563,6 +869,7 @@ paths:
           description: Company unavailable
     post:
       summary: Record a demo service using company budgets
+      description: During a paid versioned period, each unit uses the tariff rules and selected categories. The discount debit and company spending limit checks are atomic. After a paid versioned period expires, new purchases are charged at full price until another period is paid.
       parameters:
         - $ref: '#/components/parameters/MutationCSRF'
         - $ref: '#/components/parameters/MutationIdempotency'
@@ -584,7 +891,7 @@ paths:
         '404':
           description: Company unavailable
         '409':
-          description: Budget exceeded or key reused with different inputs
+          description: Budget exceeded, paid period ended during the operation, or key reused with different inputs
   /api/business/companies/{companyID}/invoices:
     parameters:
       - name: companyID
@@ -594,7 +901,7 @@ paths:
     get:
       summary: List invoices
       responses:
-        '200': {description: Success}
+        '200': {description: Company invoices including has_act for each paid versioned tariff}
         '403': {description: Insufficient company role}
         '404': {description: Company or resource unavailable}
     post:
@@ -605,6 +912,8 @@ paths:
         '201': {description: Success}
         '403': {description: Insufficient company role}
         '404': {description: Company or resource unavailable}
+        '409':
+          description: Company already has an active paid versioned tariff
   /api/business/companies/{companyID}/invoices/{invoiceID}/html:
     parameters:
       - name: companyID
@@ -621,6 +930,26 @@ paths:
         '200': {description: Success}
         '403': {description: Insufficient company role}
         '404': {description: Company or resource unavailable}
+  /api/business/companies/{companyID}/invoices/{invoiceID}/act:
+    parameters:
+      - name: companyID
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+      - name: invoiceID
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+    get:
+      summary: Render a paid versioned tariff service act as HTML
+      responses:
+        '200':
+          description: Demo service act
+          content:
+            text/html:
+              schema: {type: string}
+        '403': {description: Insufficient company role}
+        '404': {description: Company or service act unavailable}
   /api/business/companies/{companyID}/invoices/{invoiceID}/pay:
     parameters:
       - name: companyID
@@ -640,6 +969,8 @@ paths:
         '200': {description: Success}
         '403': {description: Insufficient company role}
         '404': {description: Company or resource unavailable}
+        '409':
+          description: Company already has an active paid versioned tariff
   /api/business/companies/{companyID}/invoices/{invoiceID}/webhook:
     parameters:
       - name: companyID
@@ -1113,6 +1444,7 @@ paths:
   /api/subscription/pause:
     post:
       operationId: pauseSubscription
+      description: For versioned tariffs, schedules an indefinite pause at the end of the paid period and disables renewal.
       security:
       - SessionCookie: []
       parameters:
@@ -1146,19 +1478,24 @@ paths:
           application/json:
             schema:
               type: object
-              required:
-              - days
               properties:
                 days:
                   type: integer
                   minimum: 1
+                  description: Required for legacy plans. Omit for versioned tariffs.
   /api/subscription/resume:
     post:
       operationId: resumeSubscription
+      description: A scheduled pause can be withdrawn before the paid period ends. Resuming a paused versioned tariff opens a new 30-day period after successful mock payment.
       security:
       - SessionCookie: []
       parameters:
       - $ref: '#/components/parameters/CsrfToken'
+      - name: Idempotency-Key
+        in: header
+        required: false
+        description: Required when resuming a versioned tariff after its paid period ends.
+        schema: {type: string, pattern: '^[A-Za-z0-9_.-]{1,128}$'}
       responses:
         '200':
           description: Success
@@ -1170,6 +1507,8 @@ paths:
           $ref: '#/components/responses/AuthError'
         '401':
           $ref: '#/components/responses/AuthError'
+        '402':
+          description: Mock payment has not succeeded. The subscription remains paused.
         '403':
           $ref: '#/components/responses/AuthError'
         '404':
@@ -1690,6 +2029,7 @@ paths:
     delete:
       operationId: deleteProfile
       summary: Delete account and end its sessions
+      description: Shares the password concurrency limit. On overload responds with 429 and Retry-After 1.
       security: [{SessionCookie: []}]
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
@@ -1715,6 +2055,7 @@ paths:
     post:
       operationId: changePassword
       summary: Change password and revoke other sessions
+      description: Shares the password concurrency limit. On overload responds with 429 and Retry-After 1.
       security: [{SessionCookie: []}]
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
@@ -1883,7 +2224,7 @@ paths:
                   can_invite: {type: boolean}
   /api/subscription/family/invite:
     post:
-      summary: Generate a new single-use Ultra invite and invalidate the previous pending code
+      summary: Generate a single-use invite for Family or Ultra and invalidate the previous pending code
       security: [{SessionCookie: []}]
       parameters:
         - $ref: '#/components/parameters/MutationCSRF'
@@ -1901,7 +2242,7 @@ paths:
         '409': {description: The caller cannot invite or the family is full}
   /api/subscription/family/accept:
     post:
-      summary: Use a valid invitation to join an Ultra family
+      summary: Join a family with a valid invitation and an available seat
       security: [{SessionCookie: []}]
       parameters:
         - $ref: '#/components/parameters/MutationCSRF'
@@ -1944,6 +2285,62 @@ paths:
       responses:
         '200': {description: Membership absent in the caller's family}
         '403': {description: Only the owner can remove members}
+  /api/subscription/categories:
+    get:
+      summary: Read current and scheduled categories for the caller's paid tariff
+      security: [{SessionCookie: []}]
+      responses:
+        '200':
+          description: Current and scheduled categories
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TariffCategorySelection'}
+        '401': {description: Authentication required}
+        '409': {description: Current paid tariff period unavailable}
+    post:
+      summary: Schedule categories for the next paid period
+      security: [{SessionCookie: []}]
+      parameters:
+        - $ref: '#/components/parameters/MutationCSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [categories]
+              properties:
+                categories: {type: array, minItems: 1, maxItems: 6, uniqueItems: true, items: {type: string}}
+      responses:
+        '200':
+          description: Current and scheduled categories
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TariffCategorySelection'}
+        '400': {description: Invalid category selection}
+        '401': {description: Authentication required}
+        '403': {description: Invalid CSRF token}
+        '409': {description: Current paid tariff period unavailable}
+  /api/subscription/budget/exchange:
+    post:
+      summary: Exchange remaining tariff budgets for a one-use storage voucher
+      security: [{SessionCookie: []}]
+      parameters:
+        - $ref: '#/components/parameters/MutationCSRF'
+      responses:
+        '200':
+          description: Voucher automatically applied to eligible storage before expiry
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [amount_minor, expires_at]
+                properties:
+                  amount_minor: {type: integer, format: int64, minimum: 1}
+                  expires_at: {type: string, format: date-time}
+        '401': {description: Authentication required}
+        '403': {description: Invalid CSRF token}
+        '409': {description: The current period is ineligible or has already been exchanged}
   /api/subscription/summary:
     get:
       operationId: getSubscriptionSummary
@@ -1968,6 +2365,10 @@ paths:
                   period_tariff_minor: {type: integer, format: int64, description: Tariff price used as the comparison baseline}
                   total_savings_minor: {type: integer, format: int64, description: Bonus discounts plus redeemed points}
                   net_savings_minor: {type: integer, format: int64, description: Total savings minus the tariff amount}
+                  base_budget_remaining_minor: {type: integer, format: int64, nullable: true, description: Remaining base budget in the current paid personal or shared Family period}
+                  extra_budget_remaining_minor: {type: integer, format: int64, nullable: true, description: Remaining extra budget in the current paid personal or shared Family period}
+                  shared_budget: {type: boolean, description: Budget belongs to the caller's family owner}
+                  auto_pause_eligible: {type: boolean, description: From day 25 of the paid period when there have been no paid operations and balances remain available}
         '400': {description: Invalid request}
         '401': {description: Authentication required}
         '403': {description: Access denied}
@@ -2210,6 +2611,13 @@ components:
               user_id: {type: integer, format: int64, minimum: 1}
               department: {type: string, description: Empty for unassigned}
               monthly_minor: {type: integer, format: int64, minimum: 0}
+    TariffCategorySelection:
+      type: object
+      required: [current, next, limit]
+      properties:
+        current: {type: array, items: {type: string}}
+        next: {type: array, nullable: true, items: {type: string}}
+        limit: {type: integer, minimum: 1, maximum: 6}
     BusinessCompany:
       type: object
       required: [id, name, inn, kpp, role]
@@ -2219,6 +2627,7 @@ components:
         inn: {type: string, description: Empty for legacy companies without tax details}
         kpp: {type: string, description: Empty for legacy companies without tax details}
         role: {type: string, enum: [company_admin, company_user, company_accountant]}
+        required_seats: {type: integer, minimum: 1, description: Current billable members excluding accountants. Visible to the company administrator.}
     CalcEstimate:
       type: object
       required: [code, name, price_minor, net_minor, total_minor, payback_months, break_even_batches, bonuses, is_assumption]
@@ -2394,6 +2803,10 @@ components:
           format: int64
         plan_code:
           type: string
+        tariff_version:
+          type: integer
+        tariff_name:
+          type: string
         status:
           enum:
           - trial
@@ -2417,6 +2830,10 @@ components:
           - string
           - 'null'
           format: date-time
+        pause_effective_at:
+          type: string
+          format: date-time
+          description: Paid period boundary at which the scheduled pause takes effect.
         pause_until:
           type:
           - string

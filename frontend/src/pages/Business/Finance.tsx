@@ -6,7 +6,7 @@ import { readJson } from '../../api/http'
 import Pagination from '../../components/Pagination/Pagination'
 
 interface Company { id: number; name: string; role: string }
-interface Invoice { id: number; month: string; amount_minor: number; status: 'issued' | 'paid' }
+interface Invoice { id: number; month: string; amount_minor: number; status: 'issued' | 'paid'; has_act: boolean }
 interface Report { user_id: number | null; operations: number; charged_minor: number; saved_minor: number }
 interface Key { id: number; scopes: string[]; revoked_at: string | null }
 
@@ -38,7 +38,7 @@ async function mutate<T>(path: string, method: string, payload?: object, idempot
 export function CompanyFinance({ title, admin = false, children }: {
   title: string
   admin?: boolean
-  children: (path: string, user: number) => ReactNode
+  children: (path: string, user: number, canManage: boolean) => ReactNode
 }) {
   const { data: session } = useQuery({ queryKey: ['session'], queryFn: ({ signal }) => loadSession(signal), retry: false })
   const [company, setCompanyID] = useState('')
@@ -54,7 +54,7 @@ export function CompanyFinance({ title, admin = false, children }: {
   }
   const next = companies.data?.[19]?.id
   const visible = companies.data?.filter(item => item.role === 'company_admin' || !admin && item.role === 'company_accountant')
-  return <section className="space-y-4">
+  return <section className="cabinet-workspace space-y-4">
     <h1>{title}</h1>
     {companies.isPending && <p role="status">Загружаем компании…</p>}
     {companies.isError && <p role="alert">{companies.error.message}</p>}
@@ -65,11 +65,11 @@ export function CompanyFinance({ title, admin = false, children }: {
     </select></label>
     {after > 0 && <button type="button" onClick={() => { setCompany(''); setAfter(0) }}>К началу списка</button>}
     {next && <button type="button" onClick={() => { setCompany(''); setAfter(next) }}>Следующие компании</button>}
-    {session && company && children(`${base}/${company}`, session.id)}
+    {session && company && children(`${base}/${company}`, session.id, visible?.some(item => String(item.id) === company && item.role === 'company_admin') ?? false)}
   </section>
 }
 
-export function InvoiceList({ path, user }: { path: string; user: number }) {
+export function InvoiceList({ path, user, canManage }: { path: string; user: number; canManage: boolean }) {
   const client = useQueryClient()
   const [pages, setPages] = useState([0])
   const [paymentKeys] = useState(() => new Map<number, string>())
@@ -93,7 +93,7 @@ export function InvoiceList({ path, user }: { path: string; user: number }) {
   })
   const next = invoices.data?.[19]?.id
   return <div className="space-y-3">
-    <button type="button" disabled={action.isPending} onClick={() => action.mutate(null)}>Выставить счёт за текущий месяц</button>
+    {canManage && <button type="button" disabled={action.isPending} onClick={() => action.mutate(null)}>Выставить счёт за текущий месяц</button>}
     {invoices.isPending && <p role="status">Загружаем счета…</p>}
     {invoices.isError && <p role="alert">{invoices.error.message}</p>}
     {action.isError && <p role="alert">{action.error.message}</p>}
@@ -102,7 +102,8 @@ export function InvoiceList({ path, user }: { path: string; user: number }) {
     <ul>{invoices.data?.map(invoice => <li className="space-x-2" key={invoice.id}>
       <span>№{invoice.id} · {invoice.month} · {money(invoice.amount_minor)} · {invoice.status === 'paid' ? 'Оплачен (имитация)' : 'Выставлен'}</span>
       <a href={`${path}/invoices/${invoice.id}/html`} target="_blank" rel="noreferrer">Открыть HTML-счёт</a>
-      {invoice.status === 'issued' && <button type="button" disabled={action.isPending} onClick={() => action.mutate(invoice.id)}>Имитировать оплату</button>}
+      {invoice.has_act && <a href={`${path}/invoices/${invoice.id}/act`} target="_blank" rel="noreferrer">Открыть акт</a>}
+      {canManage && invoice.status === 'issued' && <button type="button" disabled={action.isPending} onClick={() => action.mutate(invoice.id)}>Имитировать оплату</button>}
     </li>)}</ul>
     <Pagination previous={pages.length > 1 ? () => setPages(pages.slice(0, -1)) : undefined}
       next={next ? () => setPages([...pages, next]) : undefined} />
@@ -127,10 +128,10 @@ export function CompanyReport({ path, user }: { path: string; user: number }) {
       <a href={`${path}/reports?month=${encodeURIComponent(month)}&format=xlsx`}>Скачать XLSX</a>
     </div>}
     {month && report.isPending && <p role="status">Загружаем отчёт…</p>}
-    {report.isError && <p role="alert">{report.error.message}</p>}
+    {report.isError && <p role="alert">{report.error.message} <button type="button" onClick={() => void report.refetch()}>Повторить</button></p>}
     {report.data?.length === 0 && <p>В этом месяце операций нет.</p>}
-    {!!report.data?.length && <div className="overflow-x-auto"><table>
-      <thead><tr><th>Сотрудник</th><th>Операции</th><th>Расход</th><th>Экономия</th></tr></thead>
+    {!!report.data?.length && <div className="cabinet-table" tabIndex={0} role="region" aria-label="Расход и экономия по сотрудникам"><table>
+      <thead><tr><th scope="col">Сотрудник</th><th scope="col">Операции</th><th scope="col">Расход</th><th scope="col">Экономия</th></tr></thead>
       <tbody>{report.data.map(row => <tr key={row.user_id ?? 'deleted'}>
         <td>{row.user_id === null ? 'Удалённые аккаунты' : `Сотрудник №${row.user_id}`}</td>
         <td>{row.operations}</td><td>{money(row.charged_minor)}</td><td>{money(row.saved_minor)}</td>

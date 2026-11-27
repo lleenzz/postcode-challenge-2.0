@@ -23,7 +23,7 @@ export default function DemandMetrics() {
   const counts = new Map(rows.map(row => [row.variant + row.event, row]))
   return <>
     <Header />
-    <main className="container-page landing-document">
+    <main className="landing-document">
       <h1>Метрики спроса</h1>
       {report.isPending && <p role="status">Загружаем отчёт…</p>}
       {report.isError && <p role="alert">
@@ -32,8 +32,8 @@ export default function DemandMetrics() {
       </p>}
       {report.data && <>
         <p>Конверсия шага — доля визитов варианта, на которых он завершён. Шаги могут выполняться в разном порядке. События без визита показаны количеством.</p>
-        <p><a href="/api/admin/demand?format=csv" download>Скачать CSV</a></p>
-        {!rows.some(row => row.count > 0) && <p>Событий пока нет.</p>}
+        <p><a className="btn btn-outline" href="/api/admin/demand?format=csv" download>Скачать CSV</a></p>
+        {!rows.some(row => row.count > 0) && <p className="landing-document__notice" role="status">Событий пока нет.</p>}
         <div className="landing-document__table" tabIndex={0} role="region" aria-label="A/B-сравнение конверсий">
           <table>
             <caption>Воронка по вариантам цены Стандарта</caption>

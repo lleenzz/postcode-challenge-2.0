@@ -5,6 +5,8 @@ import ProtectedRoute from './components/routing/ProtectedRoute'
 import Landing from './pages/Landing/Landing'
 import Calculator from './pages/Calculator/Calculator'
 
+const TariffCalculator = lazy(() => import('./pages/Calculator/TariffCalculator'))
+const TariffCheckout = lazy(() => import('./pages/shared/TariffCheckout/TariffCheckout'))
 const UIShowcase = lazy(() => import('./pages/UIShowcase/UIShowcase'))
 const ForgotPassword = lazy(() => import('./pages/Auth/ForgotPassword/ForgotPassword'))
 const Login = lazy(() => import('./pages/Auth/Login/Login'))
@@ -39,6 +41,7 @@ function App() {
         <Route path="/terms" element={<Terms />} />
         <Route path="/admin/demand" element={<ProtectedRoute><DemandMetrics /></ProtectedRoute>} />
         <Route path="/calculator" element={<Calculator />} />
+        <Route path="/calculator/versioned" element={<TariffCalculator />} />
         <Route path="/auth/login" element={<Login />} />
         <Route path="/auth/register" element={<Register />} />
         <Route path="/auth/forgot-password" element={<ForgotPassword />} />
@@ -47,6 +50,7 @@ function App() {
         <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>}>
           <Route index element={<ProfileOverview />} />
           <Route path="subscription" element={<Subscription />} />
+          <Route path="subscription/versioned" element={<TariffCheckout />} />
           <Route path="benefits" element={<Benefits />} />
           <Route path="cashback" element={<Cashback />} />
           <Route path="history" element={<History />} />
@@ -56,6 +60,7 @@ function App() {
         <Route path="/business" element={<ProtectedRoute><Business /></ProtectedRoute>}>
           <Route index element={<BusinessOverview />} />
           <Route path="subscription" element={<BusinessSubscription />} />
+          <Route path="subscription/versioned" element={<TariffCheckout business />} />
           <Route path="company" element={<Company />} />
           <Route path="employees" element={<Employees />} />
           <Route path="limits" element={<Limits />} />

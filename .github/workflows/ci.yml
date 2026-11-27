@@ -132,8 +132,30 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Restore Docker build cache
+        id: docker-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/release-build-cache-new
+          key: release-buildx-linux-amd64-v1-${{ hashFiles('backend/Dockerfile', 'backend/go.mod', 'backend/go.sum', 'frontend/Dockerfile', 'frontend/package.json', 'frontend/package-lock.json', 'deploy/Dockerfile', 'ai-service/Dockerfile', 'ai-service/requirements.txt') }}
+          restore-keys: release-buildx-linux-amd64-v1-
       - name: Build release images
-        run: deploy/build-release.sh "$GITHUB_SHA" "$RUNNER_TEMP/release.tar"
+        env:
+          CACHE_HIT: ${{ steps.docker-cache.outputs.cache-hit }}
+        run: |
+          docker buildx create --name release-ci --driver docker-container --use
+          trap 'docker buildx rm release-ci' EXIT
+          cache_dir="$RUNNER_TEMP/release-build-cache-new"
+          export BUILDX_CACHE_FROM="$cache_dir"
+          if [[ "$CACHE_HIT" != true ]]; then
+            # Keep the action's restore/save path identical while separating Buildx input and output.
+            export BUILDX_CACHE_FROM="$RUNNER_TEMP/release-build-cache-previous"
+            if [[ -d "$cache_dir" ]]; then
+              mv -- "$cache_dir" "$BUILDX_CACHE_FROM"
+            fi
+            export BUILDX_CACHE_TO="$cache_dir"
+          fi
+          time deploy/build-release.sh "$GITHUB_SHA" "$RUNNER_TEMP/release.tar"
       - name: Smoke test prebuilt images
         run: |
           mkdir "$RUNNER_TEMP/smoke"
@@ -146,6 +168,12 @@ jobs:
           for route in / /healthz /readyz; do
             curl --cacert ca.crt --fail --silent --show-error "https://localhost:8443$route" > /dev/null
           done
+      - name: Save Docker build cache
+        if: steps.docker-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/release-build-cache-new
+          key: ${{ steps.docker-cache.outputs.cache-primary-key }}
       - name: Save release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

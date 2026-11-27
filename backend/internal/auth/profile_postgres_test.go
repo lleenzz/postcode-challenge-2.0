@@ -72,11 +72,36 @@ func TestProfileDeletionPostgres(t *testing.T) {
 		WHERE u.email=$1 AND c.purpose='cabinet_feedback' AND c.version='v1'`, email).Scan(&revoked); err != nil || !revoked {
 		t.Fatalf("feedback revocation was not retained: %v", err)
 	}
+	secondToken, err := sessions.Login(ctx, email, input.Password, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	change := httptest.NewRequest(http.MethodPost, "/password", strings.NewReader(`{"current_password":"fixture-cabinet-password","new_password":"fixture-cabinet-new-password"}`))
+	change.AddCookie(&http.Cookie{Name: sessionCookie, Value: token})
+	change.AddCookie(&http.Cookie{Name: csrfCookie, Value: "test-csrf"})
+	change.Header.Set("X-CSRF-Token", "test-csrf")
+	changed := httptest.NewRecorder()
+	router.ServeHTTP(changed, change)
+	if changed.Code != 204 {
+		t.Fatalf("password change: %d %s", changed.Code, changed.Body)
+	}
+	for _, tc := range []struct {
+		token  string
+		status int
+	}{{token, 200}, {secondToken, 401}} {
+		request := httptest.NewRequest(http.MethodGet, "/", nil)
+		request.AddCookie(&http.Cookie{Name: sessionCookie, Value: tc.token})
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, request)
+		if response.Code != tc.status {
+			t.Fatalf("profile after password change: %d, want %d", response.Code, tc.status)
+		}
+	}
 	for _, tc := range []struct {
 		csrf bool
 		want int
 	}{{false, 403}, {true, 204}} {
-		request := httptest.NewRequest(http.MethodDelete, "/", strings.NewReader(`{"password":"fixture-cabinet-password","confirm":true}`))
+		request := httptest.NewRequest(http.MethodDelete, "/", strings.NewReader(`{"password":"fixture-cabinet-new-password","confirm":true}`))
 		request.AddCookie(&http.Cookie{Name: sessionCookie, Value: token})
 		if tc.csrf {
 			request.AddCookie(&http.Cookie{Name: csrfCookie, Value: "test-csrf"})

@@ -22,7 +22,7 @@ func ProfileRoutes(pool *pgxpool.Pool) http.Handler {
 	router.Get("/consents", listProfileConsents(pool))
 	router.Put("/consents/feedback", updateFeedbackConsent(pool))
 	router.Get("/consents/feedback", getFeedbackConsent(pool))
-	router.Delete("/", deleteProfile(pool))
+	router.With(limitPasswordWork).Delete("/", deleteProfile(pool))
 	router.Get("/", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 		defer cancel()
@@ -57,7 +57,7 @@ func ProfileRoutes(pool *pgxpool.Pool) http.Handler {
 		w.WriteHeader(http.StatusNoContent)
 	})
 	var passwordLimits limiter
-	router.Post("/password", func(w http.ResponseWriter, r *http.Request) {
+	router.With(limitPasswordWork).Post("/password", func(w http.ResponseWriter, r *http.Request) {
 		var input struct {
 			Current string `json:"current_password"`
 			Next    string `json:"new_password"`

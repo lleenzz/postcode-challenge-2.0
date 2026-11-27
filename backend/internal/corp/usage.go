@@ -2,13 +2,16 @@ package corp
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 	"postcode-challenge/backend/internal/auth"
+	"postcode-challenge/backend/internal/economy"
 )
 
 var errLimitExceeded = errors.New("corporate spending limit exceeded")
@@ -113,49 +116,118 @@ func (repo repository) recordUsage(ctx context.Context, company, actor int64, ke
 		if err != nil {
 			return err
 		}
-		gross := item.Price * int64(quantity)
-		var rate, remainingCap int64
-		err = tx.QueryRow(ctx, `SELECT pb.discount_percent,greatest(0,pb.monthly_cap_kopecks-coalesce((
-			SELECT sum(u.saved_minor-u.extra_saved_minor) FROM company_usage u WHERE u.company_id=$1 AND u.service=$3 AND `+currentCompanyMonth+`
-			),0))::bigint
-			FROM plan_bonuses pb JOIN plans p ON p.id=pb.plan_id JOIN bonuses b ON b.id=pb.bonus_id
-			WHERE p.code='business' AND p.enabled AND b.code=$2 AND pb.discount_percent IS NOT NULL
-				AND pb.monthly_cap_kopecks IS NOT NULL`, company, item.bonus, item.Code).Scan(&rate, &remainingCap)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return err
-		}
-		receipt.Saved = min(gross*rate/100, remainingCap)
-		selected, spent, err := companyExtraUsage(ctx, tx, company)
+		saved, extra, versioned, err := versionedUsageDiscount(ctx, tx, company, actor, key, item, quantity)
 		if err != nil {
 			return err
 		}
-		var extra int64
-		if selected == item.Code {
-			extra = min(gross-receipt.Saved, companyExtraFor(selected).Discount*int64(quantity), max(0, companyExtraCap-spent))
+		rules, decision := "tariff-versioned", "company_no_discount"
+		if !versioned {
+			rules = "demo-v1"
+			saved, extra, decision, err = legacyUsageDiscount(ctx, tx, company, item, quantity)
+			if err != nil {
+				return err
+			}
+		} else if saved > 0 {
+			decision = "company_discount"
 		}
-		receipt.Saved += extra
-		receipt.Charged = gross - receipt.Saved
+		receipt.Saved, receipt.Charged = saved, item.Price*int64(quantity)-saved
 		if receipt.Charged > budget.Company || budget.Department != nil && receipt.Charged > *budget.Department ||
 			budget.Employee != nil && receipt.Charged > *budget.Employee {
 			return errLimitExceeded
 		}
-		decision := "company_discount"
-		switch {
-		case extra > 0 && receipt.Saved > extra:
-			decision = "company_both"
-		case extra > 0:
-			decision = "company_extra"
-		case rate == 0:
-			decision = "company_no_rule"
-		case remainingCap == 0:
-			decision = "company_cap"
-		case receipt.Saved == 0:
-			decision = "company_no_discount"
-		}
 		return tx.QueryRow(ctx, `INSERT INTO company_usage(company_id,user_id,department,request_key,service,quantity,amount_minor,saved_minor,extra_saved_minor,decision_code,rules_version)
-			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'demo-v1') RETURNING id`, company, actor, budget.name, key, item.Code, quantity, receipt.Charged, receipt.Saved, extra, decision).Scan(&receipt.ID)
+			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`, company, actor, budget.name, key, item.Code, quantity, receipt.Charged, receipt.Saved, extra, decision, rules).Scan(&receipt.ID)
 	})
 	return receipt, err
+}
+
+func legacyUsageDiscount(ctx context.Context, tx pgx.Tx, company int64, item usageItem, quantity int) (int64, int64, string, error) {
+	gross := item.Price * int64(quantity)
+	var rate, remainingCap int64
+	err := tx.QueryRow(ctx, `SELECT pb.discount_percent,greatest(0,pb.monthly_cap_kopecks-coalesce((
+		SELECT sum(u.saved_minor-u.extra_saved_minor) FROM company_usage u WHERE u.company_id=$1 AND u.service=$3 AND u.rules_version IS DISTINCT FROM 'tariff-versioned' AND `+currentCompanyMonth+`
+		),0))::bigint
+		FROM plan_bonuses pb JOIN plans p ON p.id=pb.plan_id JOIN bonuses b ON b.id=pb.bonus_id
+		WHERE p.code='business' AND p.enabled AND b.code=$2 AND pb.discount_percent IS NOT NULL
+			AND pb.monthly_cap_kopecks IS NOT NULL`, company, item.bonus, item.Code).Scan(&rate, &remainingCap)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return 0, 0, "", err
+	}
+	saved := min(gross*rate/100, remainingCap)
+	selected, spent, err := companyExtraUsage(ctx, tx, company)
+	if err != nil {
+		return 0, 0, "", err
+	}
+	var extra int64
+	if selected == item.Code {
+		extra = min(gross-saved, companyExtraFor(selected).Discount*int64(quantity), max(0, companyExtraCap-spent))
+	}
+	saved += extra
+	decision := "company_discount"
+	switch {
+	case extra > 0 && saved > extra:
+		decision = "company_both"
+	case extra > 0:
+		decision = "company_extra"
+	case rate == 0:
+		decision = "company_no_rule"
+	case remainingCap == 0:
+		decision = "company_cap"
+	case saved == 0:
+		decision = "company_no_discount"
+	}
+	return saved, extra, decision, nil
+}
+
+func versionedUsageDiscount(ctx context.Context, tx pgx.Tx, company, actor int64, key string, item usageItem, quantity int) (saved, extra int64, versioned bool, err error) {
+	var scope economy.OperationScope
+	var categories []string
+	var covered bool
+	err = tx.QueryRow(ctx, `
+SELECT p.id, s.id, p.selected_categories, EXISTS (
+	SELECT 1 FROM (
+		SELECT user_id FROM company_members WHERE company_id=$1 AND role<>'company_accountant'
+		ORDER BY created_at,user_id LIMIT greatest(v.seats,t.included_seats)
+	) paid_members WHERE user_id=$2
+)
+FROM subscriptions s JOIN tariff_budget_periods p ON p.subscription_id=s.id
+JOIN versioned_subscription_options v ON v.subscription_id=s.id
+JOIN tariff_versions t ON (t.code,t.version)=(v.tariff_code,v.tariff_version)
+WHERE s.company_id=$1 AND s.status='active' AND s.current_period_end>statement_timestamp()
+  AND p.starts_at<=statement_timestamp() AND p.ends_at>statement_timestamp()
+ORDER BY p.starts_at DESC, p.id DESC LIMIT 1`, company, actor).Scan(&scope.PeriodID, &scope.SubscriptionID, &categories, &covered)
+	if errors.Is(err, pgx.ErrNoRows) {
+		// A previously paid versioned tariff stays on versioned rules after expiry.
+		// Failed checkouts have no paid period and do not change the discount path.
+		err = tx.QueryRow(ctx, `
+SELECT EXISTS (
+	SELECT 1 FROM subscriptions s
+	JOIN tariff_budget_periods p ON p.subscription_id=s.id
+	WHERE s.company_id=$1
+)`, company).Scan(&versioned)
+		return 0, 0, versioned, err
+	}
+	if err != nil {
+		return 0, 0, false, err
+	}
+	if !covered {
+		return 0, 0, true, nil
+	}
+	digest := sha256.Sum256([]byte(key))
+	for unit := range quantity {
+		scope.Key = fmt.Sprintf("company:%d:%x:%d", actor, digest, unit)
+		op, err := economy.CompleteInTx(ctx, tx, economy.Charge{
+			OperationScope: scope, Service: item.Code, Price: item.Price, Categories: categories,
+		})
+		if err != nil {
+			return 0, 0, true, err
+		}
+		saved += op.Discount.Kopecks
+		if op.Discount.Budget == economy.Extra {
+			extra += op.Discount.Kopecks
+		}
+	}
+	return saved, extra, true, nil
 }
 
 func usageRoutes(r chi.Router, repo repository) {
@@ -184,6 +256,8 @@ func usageRoutes(r chi.Router, repo repository) {
 		company, _ := positiveID(chi.URLParam(r, "companyID"))
 		receipt, err := repo.recordUsage(r.Context(), company, auth.CustomerID(r.Context()), key, item, input.Quantity)
 		switch {
+		case errors.Is(err, economy.ErrBudgetClosed):
+			fail(w, 409, "budget_period_closed", "The paid period ended")
 		case errors.Is(err, errLimitExceeded):
 			fail(w, 409, "limit_exceeded", "Corporate spending limit exceeded")
 		case errors.Is(err, errUsageReplay):

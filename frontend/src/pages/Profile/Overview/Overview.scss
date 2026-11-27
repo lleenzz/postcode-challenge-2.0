@@ -1,1 +1,13 @@
-/* Экран обзора личного кабинета. */
+.profile-overview {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+
+  > p, &__benefits { grid-column: 1 / -1; }
+  &__savings { background: var(--TCream); }
+  &__savings ul { margin-block: var(--space-3); }
+  &__benefit { padding-block: var(--space-3); border-bottom: var(--border-surface); }
+  &__benefit progress { width: min(100%, 240px); accent-color: var(--TBlue); }
+  .btn { margin-top: var(--space-3); white-space: normal; }
+
+  @media (max-width: 900px) { grid-template-columns: minmax(0, 1fr); }
+}

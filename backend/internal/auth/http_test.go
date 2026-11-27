@@ -9,6 +9,42 @@ import (
 	"time"
 )
 
+func TestPasswordWorkLimit(t *testing.T) {
+	entered, release := make(chan struct{}, cap(passwordSlots)), make(chan struct{})
+	done := make(chan int, cap(passwordSlots))
+	handler := limitPasswordWork(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		entered <- struct{}{}
+		<-release
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	for range cap(passwordSlots) {
+		go func() {
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/login", nil))
+			done <- w.Code
+		}()
+	}
+	for range cap(passwordSlots) {
+		<-entered
+	}
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/register", nil))
+	close(release)
+	for range cap(passwordSlots) {
+		if got := <-done; got != 204 {
+			t.Errorf("admitted request: %d", got)
+		}
+	}
+	if w.Code != 429 || w.Header().Get("Retry-After") != "1" {
+		t.Fatalf("overload response: %d, %s", w.Code, w.Body)
+	}
+	w = httptest.NewRecorder()
+	handler.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/password", nil))
+	if w.Code != 204 {
+		t.Fatalf("released capacity unavailable: %d", w.Code)
+	}
+}
+
 func TestRegistrationProtection(t *testing.T) {
 	r := newAuthHandler(func(context.Context, Registration) (int64, error) { return 1, nil }, nil)
 	response := httptest.NewRecorder()

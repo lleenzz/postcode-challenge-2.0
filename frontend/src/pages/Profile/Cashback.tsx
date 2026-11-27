@@ -93,15 +93,17 @@ export default function Cashback() {
   const error = payment.error ?? quote.error ?? refund.error
 
   return (
-    <section className="space-y-4">
+    <section className="cabinet-workspace space-y-4">
       <h1>Почтовый кэшбэк</h1>
       <p>1 балл = 1 ₽. Баллы действуют один год. Цены и списание до 30% — допущения пилота.</p>
       {overview.isPending && <p role="status">Загружаем баланс…</p>}
-      {overview.isError && <p role="alert">Не удалось загрузить кэшбэк.</p>}
+      {overview.isError && <p role="alert">Не удалось загрузить кэшбэк. <button type="button" onClick={() => void overview.refetch()}>Повторить</button></p>}
       {data && (
         <>
-          <p>Баланс <strong>{money(data.balance_minor)}</strong></p>
-          {data.next_expiry && <p>Ближайшее сгорание {new Date(data.next_expiry).toLocaleDateString('ru-RU', { timeZone: 'Europe/Moscow' })}</p>}
+          <div className="rounded-post-card bg-post-cream p-4">
+            <p>Баланс <strong>{money(data.balance_minor)}</strong></p>
+            {data.next_expiry && <p>Ближайшее сгорание {new Date(data.next_expiry).toLocaleDateString('ru-RU', { timeZone: 'Europe/Moscow' })}</p>}
+          </div>
           <h2>Пробный заказ</h2>
           <label className="block">Услуга <select value={service} disabled={busy} onChange={event => {
             setService(event.target.value)

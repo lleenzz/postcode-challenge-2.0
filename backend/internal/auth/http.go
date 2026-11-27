@@ -48,8 +48,8 @@ func newAuthHandler(register func(context.Context, Registration) (int64, error),
 		})
 	})
 	r.Get("/csrf", h.csrf)
-	r.With(h.protect).Post("/register", h.registration)
-	r.With(h.protect).Post("/login", h.login)
+	r.With(h.protect, limitPasswordWork).Post("/register", h.registration)
+	r.With(h.protect, limitPasswordWork).Post("/login", h.login)
 	r.Get("/session", h.current)
 	r.With(h.protect).Post("/logout", h.logout)
 	return r

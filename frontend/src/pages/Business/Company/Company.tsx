@@ -72,7 +72,7 @@ export default function Company() {
   if (session?.role !== 'customer') return <p>Корпоративный кабинет доступен из личного аккаунта.</p>
 
   return (
-    <section>
+    <section className="cabinet-workspace">
       <h1>Компания</h1>
       {companies.isPending && <p role="status">Загружаем список компаний…</p>}
       {companies.isError && <p role="alert">Не удалось загрузить список компаний.</p>}

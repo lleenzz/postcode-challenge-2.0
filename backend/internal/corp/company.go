@@ -14,11 +14,12 @@ import (
 )
 
 type Company struct {
-	ID   int64  `json:"id"`
-	Name string `json:"name"`
-	INN  string `json:"inn"`
-	KPP  string `json:"kpp"`
-	Role string `json:"role"`
+	ID            int64  `json:"id"`
+	Name          string `json:"name"`
+	INN           string `json:"inn"`
+	KPP           string `json:"kpp"`
+	Role          string `json:"role"`
+	RequiredSeats int    `json:"required_seats,omitempty"`
 }
 
 type registration struct {
@@ -82,7 +83,7 @@ func (r repository) create(ctx context.Context, userID int64, input registration
 		return Company{}, fmt.Errorf("begin company registration: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	company := Company{Name: input.Name, INN: input.INN, KPP: input.KPP, Role: "company_admin"}
+	company := Company{Name: input.Name, INN: input.INN, KPP: input.KPP, Role: "company_admin", RequiredSeats: 1}
 	if err := tx.QueryRow(ctx, "INSERT INTO companies(name) VALUES ($1) RETURNING id", company.Name).Scan(&company.ID); err != nil {
 		return Company{}, fmt.Errorf("insert company: %w", err)
 	}
@@ -107,7 +108,10 @@ func (r repository) create(ctx context.Context, userID int64, input registration
 
 func (r repository) list(ctx context.Context, userID, after int64) ([]Company, error) {
 	rows, err := r.pool.Query(ctx, `
-		SELECT c.id,c.name,COALESCE(d.inn,''),COALESCE(d.kpp,''),m.role
+		SELECT c.id,c.name,COALESCE(d.inn,''),COALESCE(d.kpp,''),m.role,
+			CASE WHEN m.role='company_admin' THEN
+				(SELECT count(*) FROM company_members seats WHERE seats.company_id=c.id AND seats.role<>'company_accountant')
+			ELSE 0 END
 		FROM company_members m JOIN companies c ON c.id=m.company_id
 		LEFT JOIN company_details d ON d.company_id=m.company_id
 		WHERE m.user_id=$1 AND m.company_id>$2

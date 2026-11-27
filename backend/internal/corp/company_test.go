@@ -2,13 +2,16 @@ package corp
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -275,6 +278,48 @@ func TestCompanyRegistrationPostgres(t *testing.T) {
 	if err != nil || bill.Status != "paid" || bill.Amount != 149000 || len(report) != 2 {
 		t.Fatalf("billing and report: %+v, %+v, %v", bill, report, err)
 	}
+	httpRoutes := Routes(apiPool)
+	for _, tc := range []struct {
+		name, method, path, body string
+		user                     int64
+		status                   int
+	}{
+		{"owner can read invoice", "GET", fmt.Sprintf("/companies/%d/invoices/%d/html", company.ID, bill.ID), "", founder, 200},
+		{"foreign company path", "GET", fmt.Sprintf("/companies/%d/invoices/%d/html", company.ID, bill.ID), "", outsider, 404},
+		{"foreign invoice ID in own company", "GET", fmt.Sprintf("/companies/%d/invoices/%d/html", otherCompany.ID, bill.ID), "", outsider, 404},
+		{"employee cannot save limits", "PUT", fmt.Sprintf("/companies/%d/limits", company.ID), `{"monthly_minor":25000,"version":1,"departments":[],"employees":[]}`, employee, 403},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			token := rand.Text()
+			digest := sha256.Sum256([]byte(token))
+			if _, err := pool.Exec(ctx, "INSERT INTO sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '1 day')", digest[:], tc.user); err != nil {
+				t.Fatal(err)
+			}
+			r := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
+			r.Header.Set("Content-Type", "application/json")
+			r.Header.Set("X-CSRF-Token", "fixture")
+			r.AddCookie(&http.Cookie{Name: "__Host-postpremium-session", Value: token})
+			r.AddCookie(&http.Cookie{Name: "__Host-postpremium-csrf", Value: "fixture"})
+			w := httptest.NewRecorder()
+			httpRoutes.ServeHTTP(w, r)
+			if w.Code != tc.status {
+				t.Fatalf("status %d, want %d: %s", w.Code, tc.status, w.Body)
+			}
+			if tc.status != 200 {
+				var response struct{ Error struct{ Code string } }
+				wantCode := "company_resource_unavailable"
+				if tc.status == 403 {
+					wantCode = "forbidden"
+				}
+				if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil || response.Error.Code != wantCode {
+					t.Fatalf("unexpected error: %s", w.Body)
+				}
+			}
+		})
+	}
+	if limits, err := repo.readLimits(ctx, company.ID, founder); err != nil || limits.Version != got.Version || limits.Monthly != got.Monthly {
+		t.Fatalf("denied request changed limits: %+v, %v", limits, err)
+	}
 	workbook, err := reportWorkbook(reportCells(report))
 	if err != nil || len(workbook) < 4 || string(workbook[:2]) != "PK" {
 		t.Fatalf("XLSX export: %v", err)
@@ -303,9 +348,31 @@ func TestCompanyRegistrationPostgres(t *testing.T) {
 	if revoked := request("/webhook-events"); revoked.Code != 401 {
 		t.Fatalf("unexpected access with revoked key: %d", revoked.Code)
 	}
+	if err := repo.changeEmployee(ctx, company.ID, founder, employee, "company_accountant"); err != nil {
+		t.Fatal(err)
+	}
+	employeeToken := rand.Text()
+	employeeDigest := sha256.Sum256([]byte(employeeToken))
+	if _, err := pool.Exec(ctx, "INSERT INTO sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '1 day')", employeeDigest[:], employee); err != nil {
+		t.Fatal(err)
+	}
+	checkFinance := func(want int) {
+		t.Helper()
+		for _, resource := range []string{"invoices", "reports"} {
+			r := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/companies/%d/%s", company.ID, resource), nil)
+			r.AddCookie(&http.Cookie{Name: "__Host-postpremium-session", Value: employeeToken})
+			w := httptest.NewRecorder()
+			httpRoutes.ServeHTTP(w, r)
+			if w.Code != want {
+				t.Fatalf("%s with employee session: got %d, want %d: %s", resource, w.Code, want, w.Body)
+			}
+		}
+	}
+	checkFinance(200)
 	if err := repo.changeEmployee(ctx, company.ID, founder, employee, ""); err != nil {
 		t.Fatal(err)
 	}
+	checkFinance(404)
 	if _, err := repo.employees(ctx, company.ID, employee, 0); !errors.Is(err, errCompanyHidden) {
 		t.Fatalf("disabled member access: %v", err)
 	}

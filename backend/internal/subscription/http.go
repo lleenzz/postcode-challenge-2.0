@@ -30,6 +30,14 @@ func Routes(r chi.Router, s *Service) {
 		r.Use(auth.RequireCustomer(s.Pool))
 		cashbackRoutes(r, s)
 		extraRoutes(r, s)
+		categoryRoutes(r, s)
+		r.Post("/subscription/budget/exchange", func(w http.ResponseWriter, r *http.Request) {
+			if !empty(w, r) {
+				return
+			}
+			result, err := s.exchangeUnusedBudget(r.Context(), auth.CustomerID(r.Context()))
+			send(w, result, err)
+		})
 		r.Get("/subscription/summary", func(w http.ResponseWriter, r *http.Request) {
 			result, err := s.summary(r.Context(), auth.CustomerID(r.Context()))
 			send(w, result, err)
@@ -57,6 +65,27 @@ func Routes(r chi.Router, s *Service) {
 				return
 			}
 			result, err := s.Create(r.Context(), auth.CustomerID(r.Context()), key, p)
+			send(w, result, err)
+		})
+		r.Post("/subscriptions/checkout", func(w http.ResponseWriter, r *http.Request) {
+			key, ok := idempotency(w, r)
+			if !ok {
+				return
+			}
+			var input versionedPurchase
+			if !decode(w, r, &input) {
+				return
+			}
+			result, err := s.checkoutVersioned(r.Context(), auth.CustomerID(r.Context()), key, input)
+			send(w, result, err)
+		})
+		r.Get("/subscriptions/company/{id}", func(w http.ResponseWriter, r *http.Request) {
+			company, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+			if err != nil || company < 1 {
+				send(w, failure(400, "INVALID_REQUEST", "Invalid company"), nil)
+				return
+			}
+			result, err := s.companyTariff(r.Context(), auth.CustomerID(r.Context()), company)
 			send(w, result, err)
 		})
 		r.Get("/subscription", actionHandler(s, "get"))
@@ -132,7 +161,7 @@ func actionHandler(s *Service, action string) http.HandlerFunc {
 		} else if action != "get" && !empty(w, r) {
 			return
 		}
-		result, err := s.Action(r.Context(), auth.CustomerID(r.Context()), action, input.Days)
+		result, err := s.Action(r.Context(), auth.CustomerID(r.Context()), action, input.Days, r.Header.Get("Idempotency-Key"))
 		send(w, result, err)
 	}
 }

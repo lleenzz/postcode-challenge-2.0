@@ -301,3 +301,57 @@ export function getPreorderPlanLabel(code: string, apiTariffs?: Tariff[]): strin
   const live = apiTariffs?.find((t) => t.code === slug)
   return live?.name ?? meta.name
 }
+
+export interface CategoryDetails {
+  badge?: string
+  businessBadge?: string
+  description: string
+  businessDescription?: string
+}
+
+export const CATEGORY_DETAILS: Record<string, CategoryDetails> = {
+  shipping_packaging: {
+    badge: 'Скидка 5–30%',
+    description: 'Скидка 5% на нерегулируемые отправления (до 15 ₽) и 30% на упаковку (до 18 ₽ за операцию).',
+  },
+  pickup_storage: {
+    badge: 'Скидка 50%',
+    description: 'Скидка 50% на продление срока хранения посылок (до 30 ₽ за операцию) и приоритетная выдача.',
+  },
+  courier_delivery: {
+    badge: 'Скидка 20%',
+    businessBadge: 'Скидка 15%',
+    description: 'Скидка 20% на вызов курьера (до 45 ₽ за заказ) и объединение посылок в один приезд.',
+    businessDescription: 'Скидка 15% на вызов курьера и сбор партий (до 45 ₽ за заказ).',
+  },
+  protection_returns: {
+    badge: 'Скидка 30–50%',
+    description: 'Скидка 30% на защиту отправления (до 45 ₽) и 50% на возврат посылок (до 35 ₽ за операцию).',
+  },
+  press_documents_goods: {
+    badge: 'Скидка 10%',
+    description: 'Скидка 10% на подписку на прессу, копирование документов и товары в отделении.',
+  },
+  cashback: {
+    badge: 'Кэшбэк до 5%',
+    description: 'Повышенное начисление баллов «Почта.Бонус+» за повседневные почтовые операции.',
+  },
+}
+
+export function getCategoryDetails(code: string, isBusiness = false): { badge?: string; description: string } {
+  const details = CATEGORY_DETAILS[code]
+  if (!details) {
+    return {
+      description: 'Скидки и привилегии по услугам выбранной категории в пределах бюджета тарифа.',
+    }
+  }
+  return {
+    badge: isBusiness ? (details.businessBadge ?? details.badge) : details.badge,
+    description: isBusiness ? (details.businessDescription ?? details.description) : details.description,
+  }
+}
+
+export function formatCategoryLimitHeading(limit: number): string {
+  if (limit === 1) return 'Выберите 1 категорию'
+  return `Выберите до ${limit} категорий`
+}

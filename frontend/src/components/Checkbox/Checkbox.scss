@@ -1,6 +1,6 @@
 .custom-checkbox-wrapper {
   display: inline-flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 10px;
   user-select: none;
   cursor: pointer;
@@ -41,32 +41,32 @@
   }
 
   .checkbox-custom {
-    display: flex;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 18px;
-    height: 18px;
-    margin-top: 1px;
+    width: 20px;
+    height: 20px;
     border: 1.5px solid var(--craft-dark);
-    border-radius: 4px;
+    border-radius: 6px;
     flex-shrink: 0;
     background-color: var(--post-white);
     transition: var(--transition-base);
 
     .checkbox-icon {
-      display: flex;
+      display: inline-flex;
       align-items: center;
       justify-content: center;
+      width: 14px;
+      height: 14px;
       opacity: 0;
       color: var(--post-white);
       transform: scale(0.8);
       transition: transform 0.15s ease, opacity 0.15s ease;
 
       svg {
-        width: 12px;
-        height: 12px;
-        stroke: currentColor;
-        stroke-width: 2.5;
+        display: block;
+        width: 14px;
+        height: 14px;
       }
     }
   }

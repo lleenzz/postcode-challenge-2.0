@@ -1,13 +1,259 @@
-.settings-card { display: grid; gap: var(--space-5); margin-top: var(--space-6); padding: var(--space-6); border: 1px solid var(--TLightGray); border-radius: var(--radius-card); background: var(--TWhite); box-shadow: 0 1px 2px color-mix(in srgb, var(--TBlack) 4%, transparent); }
-.settings-card h2, .settings-card h3, .settings-card p { margin: 0; }
-.settings-card h3 { margin-top: var(--space-4); font-size: var(--font-size-ui); line-height: var(--line-height-ui); }
-.settings-card p { color: var(--TGrayPurple); }
-.settings-card__fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-6); align-items: start; }
-.settings-card__name-field { display: grid; gap: var(--space-6); align-content: start; }
-.settings-card__actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
-.settings-card__status { color: var(--TGreen) !important; }.settings-card__error { color: var(--TRed) !important; }.settings-card__download { width: fit-content; color: var(--TBlue); text-decoration: underline; }
-.settings-card--split { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
-.settings-card--split > .btn { align-self: center; }
-.settings-card .custom-checkbox-wrapper { align-items: flex-start; }.settings-card .checkbox-custom { margin-top: 4px; }
-.settings-modal__form { display: grid; gap: var(--space-5); }
-@media (max-width: 600px) { .settings-card { padding: var(--space-4); }.settings-card__fields, .settings-card--split { grid-template-columns: 1fr; }.settings-card--split > .btn { justify-self: start; }.settings-card__actions > .btn { flex: 1 1 100%; } }
+.profile-settings {
+  margin-top: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+
+  &__loading,
+  &__muted {
+    font-size: 14px;
+    color: var(--metal-dark);
+  }
+
+  &__grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+    align-items: start;
+
+    @media (max-width: 960px) {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  &__card {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  &__card-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+
+    h2 {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--post-black);
+    }
+
+    p {
+      margin-top: 3px;
+      font-size: 13px;
+      line-height: 1.45;
+      color: var(--metal-dark);
+    }
+  }
+
+  &__icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    line-height: 0;
+    flex-shrink: 0;
+
+    svg {
+      display: block;
+      margin: 0;
+    }
+
+    &--blue {
+      background: rgba(25, 40, 220, 0.08);
+      color: var(--post-blue);
+    }
+
+    &--green {
+      background: var(--status-green-bg);
+      color: var(--status-green);
+    }
+
+    &--sand {
+      background: var(--craft-light);
+      border: 1px solid var(--craft-mid);
+      color: var(--status-amber);
+    }
+  }
+
+  &__form {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+
+    @media (max-width: 480px) {
+      .btn {
+        flex: 1 1 100%;
+      }
+    }
+  }
+
+  &__status {
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: var(--status-green-bg);
+    color: var(--status-green);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  /* Toggle Switch for Feedback Consent */
+  &__toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 14px 16px;
+    border-radius: 12px;
+    border: 1px solid var(--metal-warm);
+    background: var(--metal-cold);
+    cursor: pointer;
+    transition: var(--transition-base);
+
+    &:hover {
+      border-color: var(--post-blue);
+    }
+  }
+
+  &__toggle-text {
+    font-size: 14px;
+    line-height: 1.45;
+    color: var(--post-black);
+  }
+
+  &__switch {
+    position: relative;
+    display: inline-flex;
+    flex-shrink: 0;
+  }
+
+  &__switch-input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+    pointer-events: none;
+
+    &:focus-visible + .profile-settings__switch-track {
+      outline: 2px solid var(--post-blue);
+      outline-offset: 2px;
+    }
+
+    &:checked + .profile-settings__switch-track {
+      background: var(--post-blue);
+      border-color: var(--post-blue);
+    }
+
+    &:checked + .profile-settings__switch-track .profile-settings__switch-thumb {
+      transform: translateX(18px);
+    }
+
+    &:disabled + .profile-settings__switch-track {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+  }
+
+  &__switch-track {
+    width: 44px;
+    height: 26px;
+    border-radius: var(--radius-badge);
+    background: var(--post-white);
+    border: 1px solid var(--metal-warm);
+    padding: 2px;
+    display: inline-flex;
+    align-items: center;
+    transition: var(--transition-base);
+  }
+
+  &__switch-thumb {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--post-white);
+    border: 1px solid var(--metal-warm);
+    box-shadow: var(--shadow-sm);
+    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+
+    .profile-settings__switch-input:checked + .profile-settings__switch-track & {
+      border-color: transparent;
+    }
+  }
+
+  /* Privacy 152-FZ block */
+  &__privacy-box {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-top: 14px;
+    border-top: 1px solid var(--metal-warm);
+
+    p {
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--metal-dark);
+    }
+  }
+
+  &__privacy-links {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px 16px;
+  }
+
+  &__terms-link {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--post-blue);
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+
+  /* Security */
+  &__security-box {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 14px;
+    padding: 14px 16px;
+    border-radius: 12px;
+    background: var(--metal-cold);
+    border: 1px solid var(--metal-warm);
+
+    h3 {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--post-black);
+    }
+
+    p {
+      margin-top: 2px;
+      font-size: 13px;
+      color: var(--metal-dark);
+    }
+  }
+
+  &__modal-warn {
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--metal-dark);
+  }
+}
+
+.settings-modal__form {
+  display: grid;
+  gap: 16px;
+}

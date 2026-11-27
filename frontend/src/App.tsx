@@ -54,6 +54,7 @@ function App() {
           <Route path="subscription" element={<Subscription />} />
           <Route path="subscription/versioned" element={<TariffCheckout />} />
           <Route path="benefits" element={<Benefits />} />
+          <Route path="bonuses" element={<Benefits />} />
           <Route path="cashback" element={<Cashback />} />
           <Route path="history" element={<History />} />
           <Route path="payments" element={<Payments />} />

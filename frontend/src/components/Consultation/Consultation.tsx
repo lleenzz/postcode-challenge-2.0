@@ -5,6 +5,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { getCsrf, loadSession } from '../../api/auth'
 import { readJson } from '../../api/http'
 import { useConsultationCompany } from './company'
+import mascot from './mascot.png'
 import './Consultation.scss'
 
 type Scope = 'public' | 'personal' | 'business'
@@ -124,16 +125,19 @@ function Chat({ scope, company }: { scope: Scope; company?: { id: number; name: 
     <>
       <button ref={launcher} type="button" aria-label="Консультант" aria-expanded={mode !== 'closed'}
         aria-controls={mode === 'closed' ? undefined : 'consultation-chat'}
-        className="consultation-launcher fixed bottom-5 right-5 z-40 grid size-14 place-items-center rounded-full text-2xl shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-post-blue"
+        className="consultation-launcher fixed bottom-5 right-5 z-40 grid size-14 place-items-center overflow-hidden rounded-full shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-post-blue"
         onClick={() => mode === 'closed' ? setMode('compact') : close()}>
-        <span aria-hidden="true">?</span>
+        <img src={mascot} alt="" width={56} height={56} className="size-full object-cover" />
       </button>
       {mode !== 'closed' && (
         <section id="consultation-chat" role="dialog" aria-modal={mobile || undefined} aria-labelledby="consultation-title"
           className={`fixed inset-0 z-50 flex flex-col gap-3 border border-post-light-gray bg-post-white p-4 text-post-black shadow-xl sm:inset-auto sm:bottom-24 sm:right-5 sm:rounded-post-card ${mode === 'expanded' ? 'sm:h-[min(42rem,calc(100dvh-7rem))] sm:w-[min(42rem,calc(100vw-2.5rem))]' : 'sm:h-[min(32rem,calc(100dvh-7rem))] sm:w-96'}`}
           onKeyDown={keyboard}>
           <header className="flex flex-wrap items-center justify-between gap-2 border-b border-post-light-gray pb-2">
-            <h2 id="consultation-title" className="font-bold">Консультант</h2>
+            <h2 id="consultation-title" className="flex items-center gap-2 font-bold">
+              <img src={mascot} alt="" width={36} height={36} className="size-9 rounded-full object-cover" />
+              Консультант
+            </h2>
             <div className="flex gap-3">
               {mode === 'compact' && <button type="button" className="consultation-action hidden sm:inline"
                 onClick={() => { setMode('expanded'); input.current?.focus() }}>Развернуть</button>}

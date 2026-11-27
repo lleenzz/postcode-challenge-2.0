@@ -146,3 +146,21 @@ func TestConsultationChecksSpecificFactAndScope(t *testing.T) {
 		})
 	}
 }
+
+func TestTariffQuestionKeepsRequestedInformation(t *testing.T) {
+	for _, tc := range []struct{ question, predicted, want string }{
+		{"какеи виды подписок есть", "plans", "plans"},
+		{"что в себя включает корпоративная подписка?", "plans", "plan_details"},
+		{"какие есть виды подписок и что каждая из них в себя включает?", "plans", "plan_details"},
+		{"во сколько мне обойдется подписка про на год?", "duration", "price"},
+	} {
+		t.Run(tc.question, func(t *testing.T) {
+			provider := func(context.Context, string) classification { return classification{Intent: tc.predicted} }
+			input := request{Question: tc.question, Context: "personal"}
+			got, _, refusal := interpret(t.Context(), provider, input)
+			if refusal != nil || got.Intent != tc.want {
+				t.Fatalf("intent = %q, refusal = %+v, want %q", got.Intent, refusal, tc.want)
+			}
+		})
+	}
+}

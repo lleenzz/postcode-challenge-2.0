@@ -238,6 +238,16 @@ func (s scenarios) respond(ctx context.Context, rules []rule, provider classifyI
 		}
 		return result, err
 	}
+	if model.Intent == "plan_details" {
+		if historicalTerms {
+			return replyTo("insufficient_data", "В каталоге доступен только текущий состав тарифов.", "", "", "", ""), nil
+		}
+		plans, err := calc.ConsultationPlans(ctx, s.pool, audience)
+		if err != nil {
+			return answer{}, err
+		}
+		return describeTariffs(plans, compared, audience), nil
+	}
 	if model.Intent == "compare" && !historicalTerms {
 		if len(compared) < 2 {
 			return replyTo("clarification", "Какие два тарифа сравнить?", "", "", "", ""), nil
@@ -320,7 +330,15 @@ func (s scenarios) respond(ctx context.Context, rules []rule, provider classifyI
 		if historicalTerms {
 			return replyTo("insufficient_data", "В каталоге доступны только текущие тарифы и цены.", "", "", "", ""), nil
 		}
-		quote, err := calc.ConsultationQuote(ctx, s.pool, audience, nil, 0)
+		seats := 0
+		if audience == "b2b" && model.Intent == "price" {
+			var valid bool
+			_, seats, valid = quantities(q)
+			if !valid {
+				return replyTo("clarification", "Укажите до 10 000 сотрудников.", "", "", "", ""), nil
+			}
+		}
+		quote, err := calc.ConsultationQuote(ctx, s.pool, audience, nil, seats)
 		if err != nil {
 			return answer{}, err
 		}
@@ -328,6 +346,9 @@ func (s scenarios) respond(ctx context.Context, rules []rule, provider classifyI
 			result.Text = annualPrices(quote.Plans, plan)
 		} else {
 			result.Text = tariffAnswer(quote.Plans, model.Intent, plan)
+		}
+		if audience == "b2b" && model.Intent == "price" && seats == 0 {
+			result.Text += "\nЭто базовая стоимость. Для точной суммы укажите число сотрудников."
 		}
 	}
 	return result, nil

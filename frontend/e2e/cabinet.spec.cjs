@@ -461,3 +461,28 @@ async function checkVersionedCompany(page, base, company) {
   })
   expect(legacyInvoice.status()).toBe(409)
 }
+
+test('консультант отвечает о составе и годовой цене тарифов в личном кабинете', async ({ page }) => {
+  const base = process.env.CABINET_TEST_URL ?? 'https://localhost:8443'
+  await signup(page, base, `consultation-plans-${randomUUID()}@example.com`)
+
+  const ask = question => consult(page, base, 'personal', question)
+  expect((await ask('сколько баллов у меня')).text).toContain('0,00')
+  expect((await ask('коч братан кооооч')).kind).toBe('out_of_scope')
+  expect((await ask('какеи виды подписок есть')).text).toMatch(/Стандарт.*Про.*Ультра/s)
+
+  const business = await ask('что в себя включает корпоративная подписка?')
+  expect(business.text).toMatch(/Бизнес.*сотрудников.*Дополнительное место.*%/s)
+  expect(business.sources).toContainEqual(expect.objectContaining({ url: '/terms#company-rules' }))
+
+  const details = await ask('какие есть виды подписок и что каждая из них в себя включает?')
+  for (const name of ['Стандарт', 'Про', 'Ультра']) {
+    const line = details.text.split('\n').find(row => row.startsWith(`«${name}»`))
+    expect(line).toMatch(/в месяц\..*%/)
+  }
+
+  const annual = await ask('во сколько мне обойдется подписка про на год?')
+  expect(annual.text).toContain('Про — 1788,00 ₽ за 12 месяцев.')
+  expect(annual.text).toContain('ежемесячных платежей')
+  expect(annual.text).not.toContain('Ультра')
+})

@@ -109,6 +109,10 @@ func questionFocus(q string) (intent, fragment string) {
 		return "payment", "имитируются"
 	case has(q, "войти", "зайти") && has(q, "кабинет", "профил"):
 		return "login", "входа"
+	case has(q, "тариф", "подпис") && has(q, "включает", "включают", "входит", "входят", "состав"):
+		return "plan_details", ""
+	case has(q, "тариф", "подпис") && has(q, "обойдет", "обойдёт", "сколько стоит", "сколько плачу"):
+		return "price", ""
 	case has(q, "тариф") && has(q, "какие") && has(q, "есть", "доступн", "предлага"):
 		return "plans", ""
 	}

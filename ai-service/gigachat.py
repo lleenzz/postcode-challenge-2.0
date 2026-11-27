@@ -23,7 +23,7 @@ log = logging.getLogger("consultation")
 class Intent(BaseModel):
     model_config = ConfigDict(extra="forbid")
     intent: Literal["offer", "cancellation", "calculator", "account", "report", "operations",
-                    "invoices", "limits", "points", "benefits", "points_rules", "benefits_rules", "plans", "compare", "duration", "price", "signup", "login",
+                    "invoices", "limits", "points", "benefits", "points_rules", "benefits_rules", "plans", "plan_details", "compare", "duration", "price", "signup", "login",
                     "password", "activation", "pause", "family", "employees", "payment", "off_topic", "unclear"]
     passages: list[StrictInt] = Field(default_factory=list, max_length=4)
     period: Literal["", "current_month", "previous_month", "year"] = ""
@@ -46,7 +46,9 @@ SYSTEM = (
     "отправлений или других сервисах помечай off_topic, даже если есть слово «цена». "
     'Верни один JSON-объект с результатом, например {"intent":"offer","period":"","service":"","passages":[]}. '
     "Возвращай только перечисленные поля и значения. Для intent выбери ровно одну метку из следующего списка. "
-    "plans: список доступных тарифов или видов подписки; compare: отличия двух тарифов; duration: на какой срок оформляется подписка; price: стоимость подписки; offer: условия или состав тарифа; "
+    "plans: запрос только списка названий тарифов; plan_details: состав одного тарифа или нескольких, включая вопрос «какие тарифы есть и что входит в каждый»; "
+    "compare: отличия двух тарифов; duration: срок действия подписки без вопроса о цене; "
+    "price: стоимость подписки, включая «во сколько обойдётся Про на год» (period year); offer: остальные условия тарифа; "
     "cancellation: отмена или отключение продления; pause: приостановка или возобновление; "
     "signup: регистрация; login: вход; password: восстановление пароля; activation: подключение тарифа; "
     "family: как поделиться льготами с семьёй; employees: управление сотрудниками; "
@@ -67,7 +69,7 @@ SYSTEM = (
     "Например, «какие виды подписка есть» — plans, «сколько плачу премиум» — price, «выгода посылки» и «посылок вызова курьер» — calculator, «сколько стоит телефон» — off_topic. "
     'Допустимые period: "", "current_month", "previous_month", "year". Для прогноза на год используй "year". '
     'Допустимые service: "", "shipping", "packaging", "courier", "redirect", "press", "fulfillment". '
-    "Заполняй period только для запрошенного периода расчёта или отчёта. Срок действия подписки — intent duration с пустым period. Заполняй service только при указании услуги."
+    "Заполняй period для запрошенного периода стоимости, расчёта или отчёта. Срок действия подписки — intent duration с пустым period. Заполняй service только при указании услуги."
 )
 
 

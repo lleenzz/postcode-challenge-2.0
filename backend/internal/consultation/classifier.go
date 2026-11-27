@@ -37,6 +37,11 @@ var vocabulary = map[string]string{
 	"демооплата": "демооплата", "демооплаты": "демооплата", "имитируется": "имитация",
 	"семейных": "семейный", "льгот": "льготы", "работает": "работает",
 
+	"какеи": "какие", "подписок": "подписка", "корпоративная": "корпоративный",
+	"корпоративную": "корпоративный", "корпоративной": "корпоративный",
+	"включает": "включает", "включают": "включает", "входит": "входит", "входят": "входит",
+	"каждая": "каждая", "каждого": "каждая", "состав": "состав", "обойдется": "обойдется",
+
 	"почта": "почта", "почты": "почта", "премиум": "премиум", "приложение": "приложение",
 	"кабинет": "кабинет", "кабинете": "кабинет", "личный": "личный", "профиль": "профиль",
 	"стандарт": "стандарт", "ультра": "ультра", "компания": "компания", "бизнес": "бизнес",
@@ -167,7 +172,7 @@ func classify(ctx context.Context, client *http.Client, url, text string, passag
 		return classification{}, "invalid_response"
 	}
 	switch result.Intent {
-	case "offer", "cancellation", "calculator", "account", "report", "operations", "invoices", "limits", "points", "benefits", "points_rules", "benefits_rules", "plans", "compare", "duration", "price", "signup", "login", "password", "activation", "pause", "family", "employees", "payment", "off_topic", "unclear":
+	case "offer", "cancellation", "calculator", "account", "report", "operations", "invoices", "limits", "points", "benefits", "points_rules", "benefits_rules", "plans", "plan_details", "compare", "duration", "price", "signup", "login", "password", "activation", "pause", "family", "employees", "payment", "off_topic", "unclear":
 	default:
 		return classification{}, "invalid_response"
 	}

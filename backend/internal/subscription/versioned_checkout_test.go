@@ -154,6 +154,25 @@ JOIN subscriptions s ON s.id=p.subscription_id WHERE s.company_id=$1`, company).
 	if err != nil || base != 96000 || extra != 246400 || baseUsed != 0 || extraUsed != 9000 {
 		t.Fatalf("company budgets = %d %d %d %d %v", base, extra, baseUsed, extraUsed, err)
 	}
+	subID := int64(out["id"].(float64))
+	if _, err := f.db.Exec(t.Context(), `UPDATE tariff_budget_periods
+SET starts_at=starts_at-interval '31 days',ends_at=ends_at-interval '31 days'
+WHERE subscription_id=$1`, subID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Exec(t.Context(), `UPDATE subscriptions
+SET period_start=period_start-interval '31 days',current_period_end=current_period_end-interval '31 days'
+WHERE company_id=$1 AND id=$2`, company, subID); err != nil {
+		t.Fatal(err)
+	}
+	expired := f.want("POST", usagePath, "expired-shipping", map[string]any{"service": "shipping", "quantity": 1}, 201)
+	if expired["saved_minor"] != float64(0) || expired["charged_minor"] != float64(100000) {
+		t.Fatalf("expired subscription granted a discount: %v", expired)
+	}
+	if got := f.want("POST", usagePath, "courier", courier, 201); got["id"] != purchase["id"] || got["saved_minor"] != purchase["saved_minor"] {
+		t.Fatalf("paid-period receipt changed after expiry: %v", got)
+	}
+
 }
 
 func TestVersionedPendingCheckoutPostgres(t *testing.T) {

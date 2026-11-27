@@ -869,7 +869,7 @@ paths:
           description: Company unavailable
     post:
       summary: Record a demo service using company budgets
-      description: During a paid versioned period, each unit uses the tariff rules and selected categories. The discount debit and company spending limit checks are atomic.
+      description: During a paid versioned period, each unit uses the tariff rules and selected categories. The discount debit and company spending limit checks are atomic. After a paid versioned period expires, new purchases are charged at full price until another period is paid.
       parameters:
         - $ref: '#/components/parameters/MutationCSRF'
         - $ref: '#/components/parameters/MutationIdempotency'

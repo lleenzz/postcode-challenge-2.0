@@ -189,7 +189,15 @@ WHERE s.company_id=$1 AND s.status='active' AND s.current_period_end>statement_t
   AND p.starts_at<=statement_timestamp() AND p.ends_at>statement_timestamp()
 ORDER BY p.starts_at DESC, p.id DESC LIMIT 1`, company).Scan(&scope.PeriodID, &scope.SubscriptionID, &categories)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, 0, false, nil
+		// A previously paid versioned tariff stays on versioned rules after expiry.
+		// Failed checkouts have no paid period and do not change the discount path.
+		err = tx.QueryRow(ctx, `
+SELECT EXISTS (
+	SELECT 1 FROM subscriptions s
+	JOIN tariff_budget_periods p ON p.subscription_id=s.id
+	WHERE s.company_id=$1
+)`, company).Scan(&versioned)
+		return 0, 0, versioned, err
 	}
 	if err != nil {
 		return 0, 0, false, err

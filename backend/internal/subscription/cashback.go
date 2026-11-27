@@ -39,10 +39,9 @@ type cashbackLot struct {
 }
 
 func cashbackExpiry(now time.Time) time.Time {
-	if now.Month() == time.February && now.Day() == 29 {
-		now = now.AddDate(0, 0, -1)
-	}
-	return now.AddDate(1, 0, 0)
+	lastDay := time.Date(now.Year(), now.Month()+7, 0, 0, 0, 0, 0, now.Location())
+	return time.Date(lastDay.Year(), lastDay.Month(), min(now.Day(), lastDay.Day()),
+		now.Hour(), now.Minute(), now.Second(), now.Nanosecond(), now.Location())
 }
 
 func cashbackLots(ctx context.Context, tx pgx.Tx, user int64, now time.Time) ([]cashbackLot, int64, int64, *time.Time, error) {

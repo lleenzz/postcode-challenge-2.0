@@ -9,10 +9,15 @@ import (
 )
 
 func TestCashbackExpiry(t *testing.T) {
-	start := time.Date(2028, 2, 29, 12, 34, 56, 0, time.UTC)
-	want := time.Date(2029, 2, 28, 12, 34, 56, 0, time.UTC)
-	if got := cashbackExpiry(start); !got.Equal(want) {
-		t.Fatalf("expiry = %s, want %s", got, want)
+	for _, example := range []struct{ start, want string }{
+		{"2028-02-29T12:34:56Z", "2028-08-29T12:34:56Z"},
+		{"2027-08-31T12:34:56Z", "2028-02-29T12:34:56Z"},
+		{"2028-08-31T12:34:56Z", "2029-02-28T12:34:56Z"},
+	} {
+		start, _ := time.Parse(time.RFC3339, example.start)
+		if got := cashbackExpiry(start).Format(time.RFC3339); got != example.want {
+			t.Errorf("expiry for %s = %s, want %s", example.start, got, example.want)
+		}
 	}
 }
 

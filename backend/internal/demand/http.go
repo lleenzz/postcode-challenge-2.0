@@ -22,9 +22,16 @@ var visitPattern = regexp.MustCompile(`^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f
 func Routes(r chi.Router, pool *pgxpool.Pool) {
 	s := Service{pool: pool}
 	r.With(auth.LimitPublic(30, time.Minute), auth.ProtectMutation).Post("/demand/visit", s.visit)
-	r.With(auth.LimitPublic(60, time.Minute), auth.ProtectMutation).Post("/demand/events", s.event)
-	r.With(auth.LimitPublic(10, 10*time.Minute), auth.ProtectMutation).Post("/preorders", s.preorder)
-	r.With(auth.RequireRoles(pool, "platform_admin")).Get("/admin/demand", s.metrics)
+	events := r.With(auth.LimitPublic(60, time.Minute), auth.ProtectMutation)
+	events.Post("/demand/events", s.event)
+	events.Post("/analytics/events", s.event)
+	preorders := r.With(auth.LimitPublic(10, 10*time.Minute), auth.ProtectMutation)
+	preorders.Post("/preorders", s.preorder)
+	preorders.Post("/waitlist", s.preorder)
+	admin := r.With(auth.RequireRoles(pool, "platform_admin"))
+	admin.Get("/admin/demand", s.metrics)
+	admin.Get("/analytics/funnel", s.metrics)
+	admin.Get("/analytics/events/export", s.exportEvents)
 }
 
 func WithVisit(next http.Handler) http.Handler {
@@ -82,6 +89,12 @@ func (s Service) event(w http.ResponseWriter, r *http.Request) {
 	}
 	if !decode(w, r, &input) {
 		return
+	}
+	switch input.Event {
+	case "tariff_selected":
+		input.Event = "plan_select"
+	case "cta_checkout_click":
+		input.Event = "cta_click"
 	}
 	switch input.Event {
 	case "plan_select":

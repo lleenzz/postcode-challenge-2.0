@@ -23,6 +23,7 @@
   &__sidebar-top {
     display: flex;
     flex-direction: column;
+    flex: 1;
   }
 
   &__title {
@@ -37,6 +38,7 @@
   &__nav {
     display: flex;
     flex-direction: column;
+    flex: 1;
     gap: 4px;
   }
 
@@ -79,7 +81,7 @@
   }
 
   &__switch {
-    margin-top: 8px;
+    margin-top: auto;
     padding-top: 12px;
     border-top: 1px solid var(--metal-warm);
     font-size: 14px;

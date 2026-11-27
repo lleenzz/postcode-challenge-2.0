@@ -1,4 +1,5 @@
 const { randomUUID } = require('node:crypto')
+const { setTimeout: delay } = require('node:timers/promises')
 const { expect, test } = require('@playwright/test')
 
 test.use({ ignoreHTTPSErrors: true })
@@ -300,6 +301,12 @@ test('компания: сотрудник, лимит, расход, счёт �
     if (!isMobile) {
       const report = await consult(page, base, 'business', 'Сводка отчёта', company)
       expect(report.text).toMatch(/операций 1.*65,00.*35,00/)
+      if (process.env.CABINET_TEST_LIVE_AI === '1') {
+        await delay(1_100)
+        const expenses = await consult(page, base, 'business', 'Покажи не счёт, а сводку расходов за текущий месяц', company)
+        expect(expenses.topic).toBe('report')
+        expect(expenses.text).toMatch(/операций 1.*65,00/)
+      }
       const earlier = await consult(page, base, 'business', 'А за прошлый месяц?', company, report.topic)
       expect(earlier.text).toContain('операций 0')
       expect((await consult(employee, base, 'business', 'Покажи счёт', company)).kind).toBe('insufficient_data')
@@ -466,7 +473,12 @@ test('консультант отвечает о составе и годово�
   const base = process.env.CABINET_TEST_URL ?? 'https://localhost:8443'
   await signup(page, base, `consultation-plans-${randomUUID()}@example.com`)
 
-  const ask = question => consult(page, base, 'personal', question)
+  const live = process.env.CABINET_TEST_LIVE_AI === '1'
+  if (live) test.setTimeout(60_000)
+  const ask = async question => {
+    if (live) await delay(1_100)
+    return consult(page, base, 'personal', question)
+  }
   expect((await ask('сколько баллов у меня')).text).toContain('0,00')
   expect((await ask('коч братан кооооч')).kind).toBe('out_of_scope')
   expect((await ask('какеи виды подписок есть')).text).toMatch(/Стандарт.*Про.*Ультра/s)
@@ -488,6 +500,9 @@ test('консультант отвечает о составе и годово�
 
   // The model must resolve the negation and pick one of two named plans.
   if (process.env.CABINET_TEST_LIVE_AI === '1') {
+    const personalExpiry = await ask('когда истекут мои баллы?')
+    expect(personalExpiry.kind).toBe('insufficient_data')
+    expect(personalExpiry.text).toContain('нет ближайшей даты сгорания')
     const selectedPrice = await ask('сколько заплачу за двенадцать месяцев, не за Ультра, а за Стандарт?')
     expect(selectedPrice.text).toContain('Стандарт — 348,00 ₽ за 12 месяцев.')
     expect(selectedPrice.text).not.toMatch(/Ультра|Про/)
@@ -496,5 +511,6 @@ test('консультант отвечает о составе и годово�
     const selectedBenefits = await ask('за что платят при оформлении Ультра?')
     expect(selectedBenefits.text).toContain('Семейный доступ')
     expect(selectedBenefits.text).not.toContain('«Стандарт»')
+
   }
 })

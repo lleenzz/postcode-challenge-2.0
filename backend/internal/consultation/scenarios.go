@@ -103,6 +103,20 @@ func requestedMonth(text string, now time.Time) (string, bool) {
 	}
 }
 
+func consultationMonth(q, period string, now time.Time) (string, bool) {
+	if explicit := monthPattern.FindString(q); explicit != "" {
+		return explicit, true
+	}
+	switch period {
+	case "previous_month":
+		return requestedMonth("прошлый месяц", now)
+	case "current_month":
+		return requestedMonth("текущий месяц", now)
+	default:
+		return requestedMonth(q, now)
+	}
+}
+
 func replyTo(kind, body, topic, version, title, url string) answer {
 	result := answer{Kind: kind, Text: body, Topic: topic, Sources: []source{}}
 	if url != "" {
@@ -155,13 +169,6 @@ func ruleContext(input request, now time.Time) (string, string, string) {
 
 func (s scenarios) respond(ctx context.Context, rules []rule, provider classifyIntent, input request) (answer, error) {
 	q := strings.ToLower(input.Question)
-	if preorderQuestion.MatchString(q) && !outsideProduct(q) {
-		for _, candidate := range applicableRules(rules, "", "", time.Now().In(time.FixedZone("MSK", 3*3600)).Format("2006-01-02")) {
-			if candidate.ID == "preorder" {
-				return answer{Kind: "answer", Text: candidate.Text, Sources: []source{candidate.source}}, nil
-			}
-		}
-	}
 	model, query, response := interpret(ctx, provider, input)
 	if response != nil {
 		return *response, nil
@@ -169,7 +176,7 @@ func (s scenarios) respond(ctx context.Context, rules []rule, provider classifyI
 	now := time.Now()
 	annual := model.Period == "year" || model.Period != "month" && annualPattern.MatchString(q)
 	compared := comparisonPlans(q)
-	if len(compared) >= 2 && !has(q, "выгод", "эконом", "окуп") && has(q, "отлич", "разниц", "сравн", "различ") {
+	if !model.FromModel && len(compared) >= 2 && !has(q, "выгод", "эконом", "окуп") && has(q, "отлич", "разниц", "сравн", "различ") {
 		model.Intent = "compare"
 	}
 	explicitMonthly := monthlyVolumePattern.MatchString(q)
@@ -190,34 +197,24 @@ func (s scenarios) respond(ctx context.Context, rules []rule, provider classifyI
 			return s.business(ctx, q, input, operation, model)
 		}
 	}
-	month, hasPeriod := requestedMonth(q, now)
-	if !hasPeriod && (model.Period == "current_month" || model.Period == "previous_month") {
-		hasPeriod = true
-		if model.Period == "previous_month" {
-			month, _ = requestedMonth("прошлый месяц", time.Now())
-		}
-	}
-	if hasPeriod && input.Context == "personal" && (input.Previous == "points" || input.Previous == "benefits") &&
-		(model.Intent == "unclear" || model.Intent == "account" || model.Intent == "") {
-		model.Intent = input.Previous
-	}
-	if hasPeriod && input.Context == "business" && model.Intent == "unclear" &&
-		(input.Previous == "report" || input.Previous == "invoices" || input.Previous == "operations") {
-		return s.business(ctx, q, input, operation, model)
-	}
+	month, hasPeriod := consultationMonth(q, model.Period, now)
 	if input.Context == "personal" && (model.Intent == "account" || model.Intent == "operations" ||
 		model.Intent == "points" || model.Intent == "benefits") {
-		points := model.Intent == "points"
-
-		if hasPeriod && operation == 0 {
-			return s.personalPeriod(ctx, month, points)
+		if model.Intent == "operations" && operation == 0 && !hasPeriod {
+			return replyTo("clarification", "Какую операцию проверить? Укажите её номер или месяц.", "", "", "", ""), nil
 		}
-		if points && operation == 0 {
-			return s.personalReply(ctx, q+" баллы", 0)
+		if model.Period == "year" && model.Detail != "next_expiry" {
+			return replyTo("clarification", "За какой месяц показать данные из истории?", "", "", "", ""), nil
 		}
-		return s.personalReply(ctx, q, operation)
+		if hasPeriod && operation == 0 && model.Intent != "account" && model.Detail != "next_expiry" {
+			return s.personalPeriod(ctx, month, model.Intent == "points")
+		}
+		return s.personalReply(ctx, q, operation, model)
 	}
 	audience, plan, ruleDate := ruleContext(input, now)
+	if model.Intent == "price" && model.Plan == "" && len(compared) > 1 && has(q, "не ") {
+		return replyTo("clarification", "Для какого тарифа посчитать стоимость?", "", "", "", ""), nil
+	}
 	if isCatalogIntent(model.Intent) && model.Plan != "" && model.Intent != "plans" {
 		plan = model.Plan
 		compared = map[string]bool{plan: true}
@@ -469,14 +466,16 @@ func decision(code, version string) string {
 	return "Точная причина неизвестна: в истории нет применимой версии правила."
 }
 
-func (s scenarios) personalReply(ctx context.Context, q string, operation int64) (answer, error) {
+func (s scenarios) personalReply(ctx context.Context, q string, operation int64, model classification) (answer, error) {
 	user := auth.CustomerID(ctx)
 	if operation > 0 {
-		points := has(q, "балл", "кэшб", "заказ")
+		points := model.Detail == "cashback_order" || model.Intent == "points" ||
+			model.Detail == "" && has(q, "заказ") || !model.FromModel && has(q, "балл", "кэшб")
 		kind := "usage"
 		if points {
 			kind = "points"
-		} else if has(q, "семейн", "дополнительн", "встреча") {
+		} else if model.Detail == "extra_usage" || model.Detail == "" && has(q, "дополнительная операция", "дополнительную операцию") ||
+			!model.FromModel && has(q, "семейн", "дополнительн", "встреча") {
 			kind = "extra"
 		}
 		item, found, err := s.personal.ConsultationOperation(ctx, user, operation, kind)
@@ -518,12 +517,12 @@ func (s scenarios) personalReply(ctx context.Context, q string, operation int64)
 	if err != nil {
 		return answer{}, err
 	}
-	if has(q, "балл", "кэшб", "сгор") {
+	if model.Intent == "points" {
 		body := "Доступно баллов на " + rub(facts.Points) + "."
 		if facts.PointsExpiry != nil {
 			body += " Ближайшее сгорание " + date(facts.PointsExpiry) + "."
 		}
-		if has(q, "сгор", "истеч", "срок") {
+		if model.Detail == "next_expiry" || !model.FromModel && pointExpiryQuestion(q) {
 			if facts.PointsExpiry == nil {
 				return replyTo("insufficient_data", "В кабинете нет ближайшей даты сгорания баллов.", "points", "demo-v1", "Баллы и история заказов", "/profile/cashback"), nil
 			}
@@ -539,6 +538,9 @@ func (s scenarios) personalReply(ctx context.Context, q string, operation int64)
 		if facts.End != nil {
 			body += " Конец периода " + date(facts.End) + "."
 		}
+	}
+	if model.Intent == "account" {
+		return replyTo("answer", body, "account", "demo-v1", "Подписка", "/profile/subscription"), nil
 	}
 	if facts.Shared {
 		body += " Общий остаток выбранных семейных льгот: " + rub(facts.SharedRemaining) + "."
@@ -579,32 +581,14 @@ func (s scenarios) business(ctx context.Context, q string, input request, operat
 	if input.Company == 0 {
 		return replyTo("clarification", "Какую компанию проверить? Выберите её в корпоративном кабинете.", "", "", "", ""), nil
 	}
-	month, followUp := requestedMonth(q, time.Now())
-	var topic string
-	switch {
-	case has(q, "счёт", "счет", "инвойс"):
-		topic = "invoices"
-	case has(q, "лимит", "остат", "бюджет"):
-		topic = "limits"
-	case has(q, "отчёт", "отчет", "сводк"):
-		topic = "report"
-	case has(q, "операци", "потратил", "расход") || operation > 0:
-		topic = "operations"
-	case followUp && (input.Previous == "report" || input.Previous == "operations" || input.Previous == "invoices"):
-		topic = input.Previous
-	case followUp:
-		topic = "report"
-	default:
-		topic = "unknown"
+	month, _ := consultationMonth(q, model.Period, time.Now())
+	topic := model.Intent
+	if topic == "account" {
+		return replyTo("clarification", "Что проверить по компании: операции, лимиты, счета или отчёт за месяц?", "", "", "", ""), nil
 	}
-	switch model.Intent {
-	case "report", "operations", "limits", "invoices":
-		if !followUp || input.Previous == "" {
-			topic = model.Intent
-		}
-	}
-	if !followUp && model.Period == "previous_month" {
-		month, _ = requestedMonth("прошлый месяц", time.Now())
+
+	if model.Period == "year" && (topic == "report" || topic == "operations" || topic == "invoices") {
+		return replyTo("clarification", "За какой месяц проверить данные выбранной компании?", "", "", "", ""), nil
 	}
 	result, err := corp.Consultation(ctx, s.pool, input.Company, auth.CustomerID(ctx), topic, month, operation)
 	if err != nil {

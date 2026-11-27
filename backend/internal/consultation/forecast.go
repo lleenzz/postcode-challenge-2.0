@@ -85,7 +85,7 @@ func describeTariffs(plans []calc.Plan, selected map[string]bool, audience strin
 			benefits = append(benefits, detail)
 		}
 		price := fmt.Sprintf("«%s» — %s в месяц.", plan.Name, rub(plan.Price))
-		if plan.SeatsIncluded > 0 {
+		if audience == "b2b" && plan.SeatsIncluded > 0 {
 			price += fmt.Sprintf(" В базовую стоимость входят места для %d сотрудников. Дополнительное место — %s в месяц.", plan.SeatsIncluded, rub(plan.ExtraSeatPrice))
 		}
 		lines = append(lines, price+" "+strings.Join(benefits, ", "))

@@ -152,14 +152,11 @@ func interpret(ctx context.Context, provider classifyIntent, input request) (cla
 	if calculatorContinuation(input, q) {
 		return classification{Intent: "calculator"}, withoutIDs, nil
 	}
-	if outsideProduct(q) || calculatorVolumeOnly(q) {
+	if calculatorVolumeOnly(q) {
 		result := outsideScope()
 		return classification{Intent: "off_topic"}, withoutIDs, &result
 	}
 	external := externalContext(text)
-	if explicitCalculator(q) && !external {
-		return classification{Intent: "calculator"}, withoutIDs, nil
-	}
 	if periodFollowup.MatchString(q) {
 		switch input.Previous {
 		case "report", "operations", "invoices", "points", "benefits":
@@ -172,11 +169,16 @@ func interpret(ctx context.Context, provider classifyIntent, input request) (cla
 	if provider != nil && text != "" {
 		model = provider(ctx, text)
 	}
-	switch {
-	case model.Intent == "":
+	model.FromModel = model.Intent != ""
+	if !model.FromModel {
+		if outsideProduct(q) {
+			result := outsideScope()
+			return classification{Intent: "off_topic"}, withoutIDs, &result
+		}
 		model.Intent = localIntent(input, q)
-	case model.Intent == "points_rules" && personalQuestion(q) && pointExpiryQuestion(q):
-		model.Intent = "points"
+		if model.Intent == "" && provider != nil && text != "" && !external {
+			model.Intent = "unclear"
+		}
 	}
 
 	if model.Intent == "off_topic" || external {
@@ -184,10 +186,7 @@ func interpret(ctx context.Context, provider classifyIntent, input request) (cla
 		result := outsideScope()
 		return model, withoutIDs, &result
 	}
-	if intent, _ := questionFocus(q); intent != "" && model.Intent != intent && !isCatalogIntent(intent) {
-		model.Intent = intent
-		model.grounded = nil
-	}
+	model.Intent = intentForDetail(model.Intent, model.Detail)
 	return model, withoutIDs + " " + text, nil
 }
 
@@ -205,8 +204,13 @@ func resolveConsultation(rules []rule, model classification, query, scope string
 	case "unclear":
 		return replyTo("clarification", "Уточните, пожалуйста, что вы хотите узнать или сделать в «Почте Премиум»?", "", "", "", "")
 	}
-	focusedIntent, fragment := questionFocus(query)
-	if focusedIntent == model.Intent && fragment != "" {
+	fragment := factFragment(model.Intent, model.Detail)
+	if !model.FromModel {
+		if intent, localFragment := questionFocus(query); intent == model.Intent {
+			fragment = localFragment
+		}
+	}
+	if fragment != "" {
 		var matching []excerpt
 		for _, passage := range model.grounded {
 			if has(strings.ToLower(passage.Text), fragment) {
@@ -214,8 +218,6 @@ func resolveConsultation(rules []rule, model classification, query, scope string
 			}
 		}
 		model.grounded = matching
-	} else {
-		fragment = ""
 	}
 	if result, ok := groundedAnswer(rules, model); ok {
 		return result
@@ -232,10 +234,13 @@ func resolveConsultation(rules []rule, model classification, query, scope string
 		if model.Intent == "price" || model.Intent == "plans" || model.Intent == "calculator" {
 			return answer{Kind: "answer", Sources: []source{candidate.source}, Service: model.Service}
 		}
+		if model.Intent == "preorder" && !model.FromModel {
+			return answer{Kind: "answer", Text: candidate.Text, Sources: []source{candidate.source}}
+		}
 		for _, passage := range strings.SplitAfter(candidate.Text, ". ") {
 			if model.Intent == "duration" ||
 				fragment != "" && has(strings.ToLower(passage), fragment) ||
-				fragment == "" && passageMatches(query, passage, candidate.Keywords) {
+				fragment == "" && !model.FromModel && passageMatches(query, passage, candidate.Keywords) {
 				return answer{Kind: "answer", Text: strings.TrimSpace(passage), Sources: []source{candidate.source}}
 			}
 		}

@@ -31,17 +31,15 @@ func outsideProduct(q string) bool {
 		has(q, "где ", "статус ") && has(q, "посыл", "отправлен") && !has(q, "льгот", "скидк", "выгод")
 }
 
-func explicitCalculator(q string) bool {
-	return calculatorQuestion(q) && has(q, "премиум", "подпис", "тариф", "посыл", "отправлен") &&
-		!has(q, "телефон", "рецепт", "фильм")
-}
-
 func isCatalogIntent(intent string) bool {
 	return intent == "plans" || intent == "plan_details" || intent == "price"
 }
 
 func localIntent(input request, q string) string {
-	if intent, _ := questionFocus(q); isCatalogIntent(intent) {
+	if preorderQuestion.MatchString(q) {
+		return "preorder"
+	}
+	if intent, _ := questionFocus(q); intent != "" {
 		return intent
 	}
 	personal := personalQuestion(q)
@@ -86,6 +84,8 @@ func localIntent(input request, q string) string {
 		return "employees"
 	case has(q, "демооплат") || has(q, "имитац") && has(q, "оплат"):
 		return "payment"
+	case input.Context == "business" && has(q, "счёт", "счет", "инвойс") && has(q, "покажи", "статус", "оплач"):
+		return "invoices"
 	case input.Context != "public" && operationPattern.MatchString(q):
 		return "operations"
 	case input.Context == "business" && has(q, "расход", "потрат", "отчёт", "отчет") && has(q, "компани", "месяц", "период", "сводка", "покажи"):
@@ -130,6 +130,48 @@ func questionFocus(q string) (intent, fragment string) {
 		return "plans", ""
 	}
 	return "", ""
+}
+
+func intentForDetail(intent, detail string) string {
+	if intent == "unclear" {
+		return intent
+	}
+	switch detail {
+	case "expiry_rule", "spend_cap", "earn":
+		return "points_rules"
+	case "next_expiry":
+		return "points"
+	case "remaining_benefits":
+		return "benefits"
+	case "cancel_steps", "renewal_effect":
+		return "cancellation"
+	case "pause", "resume":
+		return "pause"
+	case "cashback_order", "extra_usage":
+		return "operations"
+	default:
+		return intent
+	}
+}
+
+func factFragment(intent, detail string) string {
+	switch intent + ":" + detail {
+	case "points_rules:expiry_rule":
+		return "календарных месяцев"
+	case "points_rules:earn":
+		return "баллы начисляются"
+	case "points_rules:spend_cap":
+		return "можно покрыть"
+	case "cancellation:cancel_steps":
+		return "подтвердите действие"
+	case "cancellation:renewal_effect":
+		return "доступ сохранится"
+	case "pause:pause":
+		return "поставить на паузу"
+	case "pause:resume":
+		return "возобновить подписку"
+	}
+	return ""
 }
 
 func externalContext(text string) bool {

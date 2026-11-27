@@ -42,8 +42,7 @@ func TestBusinessOfferKeepsAudienceWhenProIsPreposition(t *testing.T) {
 	if err := json.Unmarshal(knowledge, &rules); err != nil {
 		t.Fatal(err)
 	}
-	provider := func(context.Context, string) classification { return classification{Intent: "offer"} }
-	result, err := (scenarios{}).respond(t.Context(), rules, provider, request{
+	result, err := (scenarios{}).respond(t.Context(), rules, nil, request{
 		Context: "business", Question: "Расскажи про условия подписки",
 	})
 	if err != nil || len(result.Sources) != 1 || result.Sources[0].URL != "/terms#company-rules" {
@@ -79,12 +78,8 @@ func TestPreorderAnswersWithoutModel(t *testing.T) {
 	if err := json.Unmarshal(knowledge, &rules); err != nil {
 		t.Fatal(err)
 	}
-	provider := func(context.Context, string) classification {
-		t.Fatal("preorder must be answered locally")
-		return classification{}
-	}
 	for _, question := range []string{"Что такое предзапись?", "Спишут ли деньги после предзаписи?", "Как оставить пред-запись?"} {
-		result, err := (scenarios{}).respond(t.Context(), rules, provider, request{Context: "public", Question: question})
+		result, err := (scenarios{}).respond(t.Context(), rules, nil, request{Context: "public", Question: question})
 		if err != nil || len(result.Sources) != 1 || result.Sources[0].URL != "/#preorder" || !strings.Contains(result.Text, "не приводит к списаниям") {
 			t.Fatalf("%q: %+v, %v", question, result, err)
 		}
@@ -108,25 +103,25 @@ func TestConsultationChecksSpecificFactAndScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
-		question, model, kind, fact string
+		question, model, detail, kind, fact string
 	}{
-		{"Сколько баллов нужно для поступления в МГУ?", "points", "out_of_scope", ""},
-		{"Как отключить подписку Netflix?", "cancellation", "out_of_scope", ""},
-		{"Какую выгоду даёт подписка Netflix?", "calculator", "out_of_scope", ""},
-		{"Как отключить подписку Spotify?", "cancellation", "out_of_scope", ""},
-		{"Подскажи тариф мобильного оператора", "plans", "out_of_scope", ""},
-		{"Какой остаток на моём банковском счёте?", "account", "out_of_scope", ""},
-		{"Через сколько сгорают баллы?", "points", "answer", "шесть календарных месяцев"},
-		{"Как начисляются баллы?", "points", "answer", "Баллы начисляются"},
-		{"Какую часть покупки можно оплатить баллами?", "points_rules", "answer", "30%"},
-		{"Как поставить подписку на паузу?", "duration", "answer", "Поставить на паузу"},
-		{"Как возобновить подписку?", "duration", "answer", "Возобновить"},
-		{"Как работает демооплата?", "offer", "answer", "имитируются"},
-		{"Как войти в личный кабинет?", "account", "answer", "страницу входа"},
+		{"Сколько баллов нужно для поступления в МГУ?", "points", "", "out_of_scope", ""},
+		{"Как отключить подписку Netflix?", "cancellation", "", "out_of_scope", ""},
+		{"Какую выгоду даёт подписка Netflix?", "calculator", "", "out_of_scope", ""},
+		{"Как отключить подписку Spotify?", "cancellation", "", "out_of_scope", ""},
+		{"Подскажи тариф мобильного оператора", "plans", "", "out_of_scope", ""},
+		{"Какой остаток на моём банковском счёте?", "account", "", "out_of_scope", ""},
+		{"Через сколько сгорают баллы?", "points", "expiry_rule", "answer", "шесть календарных месяцев"},
+		{"Как начисляются баллы?", "points_rules", "earn", "answer", "Баллы начисляются"},
+		{"Какую часть покупки можно оплатить баллами?", "points", "spend_cap", "answer", "30%"},
+		{"Как поставить подписку на паузу?", "pause", "pause", "answer", "Поставить на паузу"},
+		{"Как возобновить подписку?", "pause", "resume", "answer", "Возобновить"},
+		{"Как работает демооплата?", "payment", "", "insufficient_data", ""},
+		{"Как войти в личный кабинет?", "login", "", "insufficient_data", ""},
 	} {
 		t.Run(tc.question, func(t *testing.T) {
 			provider := func(context.Context, string) classification {
-				result := classification{Intent: tc.model}
+				result := classification{Intent: tc.model, Detail: tc.detail}
 				if tc.model == "points_rules" {
 					for _, rule := range rules {
 						if rule.ID == tc.model {

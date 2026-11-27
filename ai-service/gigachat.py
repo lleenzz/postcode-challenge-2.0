@@ -24,8 +24,9 @@ class Intent(BaseModel):
     model_config = ConfigDict(extra="forbid")
     intent: Literal["offer", "cancellation", "calculator", "account", "report", "operations",
                     "invoices", "limits", "points", "benefits", "points_rules", "benefits_rules", "plans", "plan_details", "compare", "duration", "price", "signup", "login",
-                    "password", "activation", "pause", "family", "employees", "payment", "off_topic", "unclear"]
+                    "password", "activation", "pause", "family", "employees", "payment", "preorder", "off_topic", "unclear"]
     plan: Literal["", "standard", "pro", "ultra", "business"] = ""
+    detail: Literal["", "expiry_rule", "next_expiry", "earn", "spend_cap", "pause", "resume", "cashback_order", "extra_usage", "cancel_steps", "renewal_effect", "remaining_benefits"] = ""
     passages: list[StrictInt] = Field(default_factory=list, max_length=4)
     period: Literal["", "month", "current_month", "previous_month", "year"] = ""
     service: Literal["", "shipping", "packaging", "courier", "redirect", "press", "fulfillment"] = ""
@@ -33,14 +34,23 @@ class Intent(BaseModel):
 
     @model_validator(mode="before")
     @classmethod
-    def normalize_duration_period(cls, value):
-        # The model sometimes reports the billing interval as a report period.
-        if isinstance(value, dict) and value.get("period") == "month":
-            if value.get("intent") == "duration":
-                return {**value, "period": ""}
-            if value.get("intent") != "price":
-                raise ValueError("month period requires a price intent")
-        return value
+    def normalize_optional_parameters(cls, value):
+        if not isinstance(value, dict):
+            return value
+        output = dict(value)
+        for key in ("plan", "detail", "period", "service"):
+            item = output.get(key)
+            if item is None:
+                output.pop(key, None)
+            elif isinstance(item, str) and item not in cls.model_fields[key].annotation.__args__:
+                # Optional values are closed selectors. Ignore unsupported model
+                # labels so a valid intent and valid evidence still reach Go.
+                output.pop(key)
+        if output.get("period") == "month" and output.get("intent") != "price":
+            output.pop("period")
+        if output.get("passages") is None:
+            output.pop("passages", None)
+        return output
 
 
 SYSTEM = (
@@ -55,25 +65,46 @@ SYSTEM = (
     "Если спрашивают, что получат, за что платят или какие возможности доступны, выбери plan_details. "
     "Для price и plan_details заполняй plan только когда спрашивают об одном конкретном тарифе. "
     "Допустимые plan: standard (Стандарт), pro (Про), ultra (Ультра), business (Бизнес или корпоративный). "
-    "Если человек исключает тариф, учитывай отрицание и выбери запрошенный тариф. "
+    "Если вопрос исключает один тариф и просит цену другого, заполнение plan обязательно. "
+    "Например, если нужна цена Про вместо Стандарта, верни {\"intent\":\"price\",\"plan\":\"pro\"}. "
     "compare: отличия двух тарифов; duration: срок действия подписки без вопроса о цене; "
     "price: сумма оплаты за запрошенный период, независимо от способа формулировки, включая «во сколько обойдётся Про на год» (period year); offer: остальные условия тарифа; "
     "cancellation: отмена или отключение продления; pause: приостановка или возобновление; "
     "signup: регистрация; login: вход; password: восстановление пароля; activation: подключение тарифа; "
     "family: как поделиться льготами с семьёй; employees: управление сотрудниками; "
-    "payment: как работает демооплата; "
+    "payment: как работает демооплата; preorder: предзапись или её последствия; "
+    "Различай длительность и дату. Для общего срока действия баллов выбирай points_rules и detail expiry_rule. "
+    "Для ближайшей даты сгорания личного остатка возвращай оба поля: intent points и detail next_expiry. "
+    "Если спрашивают о дате или оставшемся времени до потери личных баллов, detail next_expiry обязателен: простой points означает сумму баланса. "
+    "Сначала спроси себя, может ли ответ отличаться у двух пользователей одного тарифа. Если да, выбирай факт кабинета. "
+    "Остаток, статус покупки, конкретная операция и дата сгорания личного остатка всегда зависят от аккаунта. "
+    "Общий срок хранения, процент и условия тарифа — публичные правила. "
+    "Когда в вопросе есть личная принадлежность или запрошено оставшееся количество, публичная выдержка "
+    "не является ответом на личный запрос. Для остатка семейных или личных льгот возвращай benefits и remaining_benefits. "
+    "Правило начисления — points_rules и earn, максимальная доля оплаты баллами — points_rules и spend_cap. "
+    "Для cancellation выбирай cancel_steps для инструкции и renewal_effect для последствий отключения продления. "
+    "Для pause выбери detail pause (приостановить) или resume (возобновить). Для operations укажи "
+    "cashback_order для заказа с начислением/списанием баллов или extra_usage для операции применения дополнительной льготы. "
+    "Если спрашивают о нескольких публичных фактах одной темы, оставь detail пустым и выбери выдержки по каждому факту. "
+    "В остальных случаях без подходящего значения detail пустое. Название темы само по себе не доказывает, что среди выдержек есть ответ. "
     "calculator: расчёт выгоды, включая запрос одновременно о цене и выгоде; account: сведения по аккаунту, операциям, лимитам и отчётам; "
     "report: сводка расходов; operations: история операций; invoices: счета; limits: лимиты компании; "
     "points: мои баллы или кэшбэк; benefits: мои льготы; points_rules: общие правила начисления, списания и сгорания баллов; benefits_rules: общие правила лимитов и использования льгот; "
     "Контекст важнее отдельных слов. Сторонний сервис, тариф мобильного оператора, банковский счёт "
     "и поступление в университет означают off_topic. "
-    "points только для сведений о баллах пользователя: «когда сгорят мои баллы», «остаток баллы». "
+    "points только для сведений о баллах пользователя: «когда сгорят мои баллы» (points, next_expiry), "
+    "«до когда мои баллы», «остаток баллы», «сколько накопил». Любой запрос о собственном балансе или дате его сгорания "
+    "относится к points даже при наличии выдержки с общими правилами. "
+    "«операция дополнительная» — operations, extra_usage. «заказ» с удалённым номером — operations, cashback_order. "
     "points_rules для общих правил: «через сколько сгорают баллы», «как начисляются баллы», "
     "«какую часть покупка оплатить баллами». Выбери предложение именно о сроке, начислении "
     "или максимальной доле списания соответственно. "
     "«подписка пауза» — pause, «как работает демооплата» — payment, "
     "«мои лимит» — limits, «остаток семейный льготы» — benefits, «сводка отчёт» — report. "
-    "«где моя посылка» — off_topic, «выгода от отправлений по подписке» — calculator. "
+    "«где моя посылка» — off_topic. Любая оценка выгоды от отправлений, упаковок, вызовов курьера "
+    "или переадресации — calculator, даже если название приложения отсутствует. "
+    "Счёт, расход и остаток лимита — разные запросы: invoices для документа или его статуса, "
+    "report для сводки, limits для доступного бюджета. Учитывай отрицания и не выбирай отвергнутый факт. "
     "unclear: похоже на вопрос о приложении, но нужно уточнение. "
     "Например, «какие виды подписка есть» — plans, «сколько плачу премиум» — price, «выгода посылки» и «посылок вызова курьер» — calculator, «сколько стоит телефон» — off_topic. "
     'Допустимые period: "", "month", "current_month", "previous_month", "year". Для price выбирай month за месяц или year за год, учитывая отрицания. Для прогноза на год используй year. '
@@ -93,7 +124,7 @@ def https_post(url, headers, data):
         tls.load_verify_locations(cafile=ca_file)
     opener = build_opener(ProxyHandler({}), NoRedirect(), HTTPSHandler(context=tls))
     request = Request(url, data=data, headers={**headers, "Accept": "application/json"}, method="POST")
-    with opener.open(request, timeout=3) as response:
+    with opener.open(request, timeout=4) as response:
         raw = response.read(MAX_RESPONSE_BYTES + 1)
         if len(raw) > MAX_RESPONSE_BYTES:
             raise ValueError("oversized response")
@@ -141,7 +172,7 @@ class GigaChat:
             token = self.access_token()
             system, user = SYSTEM, text
             if passages:
-                system = (
+                system = SYSTEM + (
                     "Сначала определи intent по question. Предложения в passages являются справкой "
                     "и не определяют тему вопроса. Затем запиши номера до четырёх предложений, "
                     "которые прямо отвечают на заданный вопрос, в поле passages. "
@@ -151,13 +182,13 @@ class GigaChat:
                     'Ожидаемый ответ: {"intent":"login","period":"","service":"","passages":[1]}. '
                     "Для личных данных, расчётов, посторонних вопросов и при отсутствии подходящих предложений "
                     "верни пустой список passages. "
-                ) + SYSTEM
+                )
                 user = json.dumps({"question": text, "passages": dict(enumerate(passages, 1))}, ensure_ascii=False)
             response = self.post(
                 CHAT_URL,
                 {"Authorization": "Bearer " + token, "Content-Type": "application/json"},
                 json.dumps({
-                    "model": "GigaChat-2", "temperature": 0, "max_tokens": 160,
+                    "model": "GigaChat-2", "temperature": 0, "max_tokens": 200,
                     "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
                 }, ensure_ascii=False).encode(),
             )

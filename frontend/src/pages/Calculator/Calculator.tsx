@@ -649,9 +649,6 @@ export default function Calculator({
                     <div key={service.code} className="calculator__service-card">
                       <div className="calculator__service-info">
                         <div className="calculator__service-name">{service.name}</div>
-                        <div className="calculator__service-meta">
-                          <span>{formatMoney(service.price_minor)} за ед.</span>
-                        </div>
                       </div>
 
                       <div className="calculator__stepper">

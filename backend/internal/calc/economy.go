@@ -51,7 +51,7 @@ type forecastResult struct {
 }
 
 type tariffRules struct {
-	code           string
+	code, name     string
 	version, limit int
 	policy         economy.SeatPolicy
 	layer1         layer1Rules

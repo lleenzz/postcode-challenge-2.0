@@ -40,10 +40,32 @@ test('восстановление пароля с кодом из письма'
 test('нулевой объём операций скрывает ссылки на подключение', async ({ page }) => {
   const base = process.env.CABINET_TEST_URL ?? 'https://localhost:8443'
   await page.goto(new URL('/calculator/versioned', base).href)
-  await page.getByRole('button', { name: 'Рассчитать', exact: true }).click()
-  const results = page.getByRole('region', { name: 'Прогноз выгоды' })
+  const results = page.getByRole('region', { name: 'Результаты расчёта' })
   await expect(results.getByText('При этих условиях подписка не окупается.')).toBeVisible()
-  await expect(results.getByRole('link')).toHaveCount(0)
+  await expect(results.getByRole('link', { name: 'Подключить' })).toHaveCount(0)
+})
+
+test('калькулятор показывает динамическую подсказку и контрольные суммы', async ({ page }) => {
+  const base = process.env.CABINET_TEST_URL ?? 'https://localhost:8443'
+  await page.goto(new URL('/calculator/versioned', base).href)
+  const results = page.getByRole('region', { name: 'Результаты расчёта' })
+  const shipment = page.getByRole('spinbutton', { name: 'Отправление посылки' })
+  await shipment.fill('1')
+  await expect(results.getByText(/тариф «Старт» сэкономит 6/)).toBeVisible()
+  await page.getByRole('spinbutton', { name: 'Упаковка вместе с отправлением' }).fill('2')
+  await expect(page.getByRole('alert')).toContainText('должно быть не больше')
+  await shipment.fill('2')
+  await page.getByRole('spinbutton', { name: 'Упаковка вместе с отправлением' }).fill('1')
+  await page.getByRole('spinbutton', { name: 'Отметка «Осторожно»' }).fill('1')
+  await expect(results.getByText(/Расходы без подписки: 1\s030/)).toBeVisible()
+  await expect(results.getByText(/Наибольшая чистая экономия.*«Старт».*31/)).toBeVisible()
+
+  await page.getByRole('tab', { name: /Для компании/ }).click()
+  await shipment.fill('45')
+  await page.getByRole('spinbutton', { name: 'Упаковка вместе с отправлением' }).fill('8')
+  await page.getByRole('spinbutton', { name: 'Вызов курьера для подготовленной партии' }).fill('4')
+  await expect(results.getByText(/Расходы без подписки: 25\s780/)).toBeVisible()
+  await expect(results.getByText(/Наибольшая чистая экономия.*«Бизнес».*540/)).toBeVisible()
 })
 
 test('публичный калькулятор отображает расчёт, выбор тарифа и предзапись', async ({ page }) => {

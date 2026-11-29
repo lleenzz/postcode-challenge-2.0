@@ -1,6 +1,6 @@
-import { useDeferredValue, useMemo, useState } from 'react'
+import { useDeferredValue, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   AlertCircle,
   ArrowRight,
@@ -14,67 +14,38 @@ import {
 import Header from '../../components/Header/Header'
 import Logo from '../../components/Logo/Logo'
 import { AuthError, getCsrf } from '../../api/auth'
-import { fetchTariffs } from '../../api/economy'
+import { fetchCategories } from '../../api/economy'
 import { readJson } from '../../api/http'
-import {
-  mergeTariffCatalog,
-  resolveTariffSlug,
-  type MergedTariff,
-  type PreorderPlanCode,
-  type TariffSlug,
-} from '../../data/tariffs'
+import { SLUG_TO_PREORDER_CODE, type TariffSlug } from '../../data/tariffs'
 import './Calculator.scss'
 
 interface Service {
   code: string
   name: string
-  price_minor: number
-  is_assumption: boolean
-  source: string
-  as_of: string
-  audience?: string
 }
 
-interface BonusSaving {
-  code: string
-  name: string
-  amount_minor: number
-  monthly_cap_minor: number | null
-  monthly_count_limit: number | null
-  is_assumption: boolean
-}
-
-interface Estimate {
-  code: string
+interface Plan {
+  code: TariffSlug
   name: string
   categories: string[]
-  ordinary_savings_minor: number
-  special_savings_minor: number
-  subscription_price_minor: number
-  net_savings_minor: number
-  limits: {
-    ordinary_limit_minor: number
-    special_limit_minor: number
-  }
+  price_kopecks: number
+  base_budget_kopecks: number
+  extra_budget_kopecks: number
+  base_savings_kopecks: number
+  extra_savings_kopecks: number
+  net_savings_kopecks: number
+  with_subscription_kopecks: number
+  extra_seats: number
+  seat_cost_kopecks: number
+  seat_base_kopecks: number
+  seat_extra_kopecks: number
 }
 
 interface Quote {
-  plans: Estimate[]
-  recommended_plan: string | null
-  explanation: string
-}
-
-interface NormalizedPlan {
-  slug: TariffSlug
-  preorderCode: PreorderPlanCode
-  name: string
-  priceMinor: number
-  totalMinor: number
-  netMinor: number
-  paybackDays: number | null
-  bonuses: BonusSaving[]
-  seats: number
-  isBusiness: boolean
+  items: Plan[]
+  without_subscription_kopecks: number
+  recommended_tariff?: TariffSlug
+  hint?: { shipments: number; name: string; net_savings_kopecks: number }
 }
 
 interface Preset {
@@ -96,8 +67,6 @@ const B2C_PRESETS: Preset[] = [
       shipping: 1,
       packaging: 0,
       courier: 0,
-      protection: 0,
-      storage: 0,
       return: 0,
     },
   },
@@ -110,9 +79,7 @@ const B2C_PRESETS: Preset[] = [
       shipping: 4,
       packaging: 2,
       courier: 1,
-      protection: 0,
-      storage: 0,
-      return: 0,
+      return: 1,
     },
   },
   {
@@ -124,9 +91,7 @@ const B2C_PRESETS: Preset[] = [
       shipping: 10,
       packaging: 8,
       courier: 3,
-      protection: 1,
-      storage: 0,
-      return: 0,
+      return: 2,
     },
   },
 ]
@@ -142,9 +107,6 @@ const B2B_PRESETS: Preset[] = [
       shipping: 15,
       packaging: 5,
       courier: 2,
-      protection: 0,
-      storage: 0,
-      return: 0,
     },
   },
   {
@@ -157,9 +119,6 @@ const B2B_PRESETS: Preset[] = [
       shipping: 45,
       packaging: 8,
       courier: 4,
-      protection: 0,
-      storage: 0,
-      return: 0,
     },
   },
   {
@@ -172,15 +131,9 @@ const B2B_PRESETS: Preset[] = [
       shipping: 90,
       packaging: 20,
       courier: 10,
-      protection: 0,
-      storage: 0,
-      return: 0,
     },
   },
 ]
-
-const B2C_PLAN_ORDER: TariffSlug[] = ['start', 'premium', 'family']
-const B2B_PLAN_ORDER: TariffSlug[] = ['business']
 
 function formatMoney(minor: number): string {
   const hasKopecks = Math.abs(minor) % 100 !== 0
@@ -204,91 +157,30 @@ async function request<T>(path: string, init: RequestInit) {
   return readJson<T>(response)
 }
 
-function normalizePlans(
-  rawPlans: Estimate[],
-  mergedCatalog: MergedTariff[],
-  audience: 'b2c' | 'b2b',
-  seats: number,
-  recommendedCode: string | null
-): { plans: NormalizedPlan[]; recommendedSlug: TariffSlug | null } {
-  const catalogBySlug = new Map(mergedCatalog.map((item) => [item.slug, item]))
-  const bySlug = new Map<TariffSlug, NormalizedPlan>()
-
-  for (const raw of rawPlans) {
-    const slug = resolveTariffSlug(raw.code)
-    if (!slug) continue
-    const meta = catalogBySlug.get(slug)
-    if (!meta) continue
-
-    const isBusiness = slug === 'business'
-    const priceMinor = raw.subscription_price_minor
-    const totalMinor = raw.ordinary_savings_minor + raw.special_savings_minor
-    const netMinor = raw.net_savings_minor
-    const paybackDays =
-      totalMinor > 0 && priceMinor <= totalMinor
-        ? Math.max(1, Math.round((30 * priceMinor) / totalMinor))
-        : null
-    const categories = Array.isArray(raw.categories) ? raw.categories : []
-    const bonuses: BonusSaving[] = [
-      {
-        code: 'ordinary',
-        name: categories.length ? `Обычные скидки: ${categories.join(', ')}` : 'Обычные скидки',
-        amount_minor: raw.ordinary_savings_minor,
-        monthly_cap_minor: raw.limits.ordinary_limit_minor,
-        monthly_count_limit: null,
-        is_assumption: true,
-      },
-      {
-        code: 'special',
-        name: 'Специальные скидки',
-        amount_minor: raw.special_savings_minor,
-        monthly_cap_minor: raw.limits.special_limit_minor,
-        monthly_count_limit: null,
-        is_assumption: true,
-      },
-    ]
-
-    bySlug.set(slug, {
-      slug,
-      preorderCode: meta.preorderCode,
-      name: raw.name,
-      priceMinor,
-      totalMinor,
-      netMinor,
-      paybackDays,
-      bonuses,
-      seats: isBusiness ? seats : meta.includedSeats,
-      isBusiness,
-    })
-  }
-
-  const order = audience === 'b2b' ? B2B_PLAN_ORDER : B2C_PLAN_ORDER
-  const plans = order
-    .map((slug) => bySlug.get(slug))
-    .filter((item): item is NormalizedPlan => Boolean(item))
-
-  const recommendedSlug = recommendedCode ? resolveTariffSlug(recommendedCode) : null
-
-  return {
-    plans,
-    recommendedSlug: recommendedSlug && plans.some((plan) => plan.slug === recommendedSlug) ? recommendedSlug : null,
-  }
-}
-
 function ResultCard({
   plan,
   recommended,
+  seats,
+  categoryNames,
   onSelect,
 }: {
-  plan: NormalizedPlan
+  plan: Plan
   recommended: boolean
+  seats: number
+  categoryNames: Record<string, string>
   onSelect?: (plan: string) => void
 }) {
-  const isPositive = plan.netMinor > 0
-
-  const connectHref = plan.isBusiness
-    ? `/business/subscription/versioned?plan=${plan.slug}&seats=${plan.seats}`
-    : `/profile/subscription/versioned?plan=${plan.slug}`
+  const isPositive = plan.net_savings_kopecks > 0
+  const query = new URLSearchParams({ plan: plan.code, seats: String(seats) })
+  for (const category of plan.categories) query.append('category', category)
+  const route = plan.code === 'business' ? '/business/subscription/versioned' : '/profile/subscription/versioned'
+  const connectHref = route + '?' + query.toString()
+  const metrics = [
+    ['Обычные скидки', formatMoney(plan.base_savings_kopecks) + ' из ' + formatMoney(plan.base_budget_kopecks)],
+    ['Специальные скидки', formatMoney(plan.extra_savings_kopecks) + ' из ' + formatMoney(plan.extra_budget_kopecks)],
+    ['Подписка за 30 дней', formatMoney(plan.price_kopecks)],
+    ['Расходы с подпиской', formatMoney(plan.with_subscription_kopecks)],
+  ]
 
   return (
     <article
@@ -316,7 +208,7 @@ function ResultCard({
 
       <div className="calculator__plan-net">
         <div className={`calculator__net-amount ${isPositive ? 'positive' : 'neutral'}`}>
-          {formatNetAmount(plan.netMinor)}
+          {formatNetAmount(plan.net_savings_kopecks)}
         </div>
         <div className="calculator__net-sub">
           {isPositive
@@ -326,54 +218,31 @@ function ResultCard({
       </div>
 
       <div className="calculator__metrics-table">
-        <div className="calculator__metric-row">
-          <span className="calculator__metric-label">Экономия по бонусам</span>
-          <span className="calculator__metric-val font-semibold">{formatMoney(plan.totalMinor)}</span>
-        </div>
-        <div className="calculator__metric-row">
-          <span className="calculator__metric-label">Подписка</span>
-          <span className="calculator__metric-val">
-            {formatMoney(plan.priceMinor)} / мес
-            {plan.isBusiness && plan.seats > 5 ? ` (${plan.seats} мест)` : ''}
-          </span>
-        </div>
-        <div className="calculator__metric-row">
-          <span className="calculator__metric-label">Окупаемость</span>
-          <span className="calculator__metric-val">
-            {plan.paybackDays !== null ? `${plan.paybackDays} дн.` : 'Не окупается'}
-          </span>
-        </div>
+        {metrics.map(([label, value]) => (
+          <div key={label} className="calculator__metric-row">
+            <span className="calculator__metric-label">{label}</span>
+            <span className="calculator__metric-val">{value}</span>
+          </div>
+        ))}
       </div>
 
-      <details className="calculator__bonus-accordion">
-        <summary className="calculator__accordion-summary">
-          <span>Разбивка по бонусам ({plan.bonuses.length})</span>
-          <ChevronDown size={16} className="calculator__accordion-arrow" />
-        </summary>
-        <ul className="calculator__bonus-list">
-          {plan.bonuses.map((bonus) => (
-            <li key={bonus.code} className="calculator__bonus-item">
-              <span className="calculator__bonus-item-title">{bonus.name}</span>
-              <div className="calculator__bonus-item-val">
-                <span className="font-semibold">{formatMoney(bonus.amount_minor)}</span>
-                {bonus.monthly_cap_minor !== null && (
-                  <span className="calculator__bonus-cap">лимит {formatMoney(bonus.monthly_cap_minor)}</span>
-                )}
-                {bonus.monthly_count_limit !== null && (
-                  <span className="calculator__bonus-cap">до {bonus.monthly_count_limit} шт.</span>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
-      </details>
-
+      {plan.categories.length > 0 && (
+        <p className="calculator__net-sub">
+          Категории: {plan.categories.map(code => categoryNames[code] ?? code).join(', ')}.
+        </p>
+      )}
+      {plan.extra_seats > 0 && (
+        <p className="calculator__net-sub">
+          Дополнительных мест {plan.extra_seats}. Доплата {formatMoney(plan.seat_cost_kopecks)},
+          увеличение обычного лимита на {formatMoney(plan.seat_base_kopecks)} и специального на {formatMoney(plan.seat_extra_kopecks)}.
+        </p>
+      )}
       <div className="calculator__action-row">
-        {onSelect ? (
+        {isPositive && (onSelect ? (
           <button
             type="button"
             className="calculator__btn calculator__btn--primary"
-            onClick={() => onSelect(plan.preorderCode)}
+            onClick={() => onSelect(SLUG_TO_PREORDER_CODE[plan.code])}
           >
             Подключить
           </button>
@@ -381,9 +250,9 @@ function ResultCard({
           <Link to={connectHref} className="calculator__btn calculator__btn--primary">
             Подключить
           </Link>
-        )}
+        ))}
 
-        <Link to={`/plans/${plan.slug}`} className="calculator__btn calculator__btn--secondary">
+        <Link to={`/plans/${plan.code}`} className="calculator__btn calculator__btn--secondary">
           <span>Подробнее</span>
           <ArrowRight size={15} />
         </Link>
@@ -401,29 +270,33 @@ export default function Calculator({
   ready?: boolean
   onSelect?: (plan: string) => void
 }) {
-  const path = '/demand/calc'
+  const path = '/demand/calc/subscription'
   const Title = embedded ? 'h2' : 'h1'
 
-  const [audience, setAudience] = useState<'b2c' | 'b2b'>('b2c')
-  const [seats, setSeats] = useState(5)
+  const [params] = useSearchParams()
+  const [audience, setAudience] = useState<'b2c' | 'b2b'>(params.get('mode') === 'b2b' ? 'b2b' : 'b2c')
+  const [seats, setSeats] = useState(audience === 'b2b' ? 5 : 1)
   const [quantities, setQuantities] = useState<Record<string, number>>({})
   const [activePreset, setActivePreset] = useState<string | null>(null)
 
   const deferred = useDeferredValue(quantities)
 
   const catalog = useQuery({
-    queryKey: ['calculator-catalog', path, audience],
-    queryFn: ({ signal }) => request<{ items: Service[] }>(`${path}/catalog?audience=${audience}`, { signal }),
+    queryKey: ['calculator-catalog', path],
+    queryFn: ({ signal }) => request<Record<'b2c' | 'b2b', Service[]>>(path, { signal }),
     retry: false,
   })
 
-  const versionedTariffs = useQuery({
-    queryKey: ['versioned-tariffs'],
-    queryFn: ({ signal }) => fetchTariffs(signal),
-    retry: false,
+  const categories = useQuery({
+    queryKey: ['tariff-categories'],
+    queryFn: ({ signal }) => fetchCategories(signal),
   })
-
-  const services = catalog.data?.items ?? []
+  const categoryNames = Object.fromEntries((categories.data?.items ?? []).map(item => [item.code, item.name]))
+  const services = catalog.data?.[audience] ?? []
+  const exceedsShipments = (quantities.packaging ?? 0) > (quantities.shipping ?? 0) ||
+    (quantities.fragile ?? 0) > (quantities.shipping ?? 0)
+  const deferredInvalid = (deferred.packaging ?? 0) > (deferred.shipping ?? 0) ||
+    (deferred.fragile ?? 0) > (deferred.shipping ?? 0)
 
   const quote = useQuery({
     queryKey: ['calculator-quote', path, audience, seats, deferred],
@@ -435,54 +308,34 @@ export default function Calculator({
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token },
         body: JSON.stringify({
           audience,
-          people_count: audience === 'b2b' ? seats : 1,
+          seats,
           quantities: Object.fromEntries(services.map(({ code }) => [code, deferred[code] ?? 0])),
         }),
       })
     },
-    enabled: ready && Boolean(catalog.data?.items.length),
+    enabled: ready && services.length > 0 && !deferredInvalid,
     retry: false,
   })
 
-  const mergedTariffs = useMemo(
-    () => mergeTariffCatalog(versionedTariffs.data?.items),
-    [versionedTariffs.data?.items]
-  )
-
-  const normalized = useMemo(() => {
-    if (!quote.data) return null
-    return normalizePlans(
-      Array.isArray(quote.data.plans) ? quote.data.plans : [],
-      mergedTariffs,
-      audience,
-      seats,
-      quote.data.recommended_plan
-    )
-  }, [quote.data, mergedTariffs, audience, seats])
-
-  const error = catalog.error ?? quote.error
+  const result = ready && !exceedsShipments && deferred === quantities ? quote.data : undefined
+  const error = catalog.error ?? (!exceedsShipments ? quote.error : null)
   const presets = audience === 'b2b' ? B2B_PRESETS : B2C_PRESETS
-  const recommendedPlan = normalized?.plans.find((p) => p.slug === normalized.recommendedSlug)
-  const hasProfitablePlan = Boolean(recommendedPlan)
+  const recommendedPlan = result?.items.find(item => item.code === result.recommended_tariff)
 
   const handleAudienceChange = (newAudience: 'b2c' | 'b2b') => {
     setAudience(newAudience)
     setQuantities({})
     setActivePreset(null)
-    if (newAudience === 'b2b') {
-      setSeats(5)
-    }
+    setSeats(newAudience === 'b2b' ? 5 : 1)
   }
 
   const applyPreset = (preset: Preset) => {
     setActivePreset(preset.id)
-    if (preset.audience === 'b2b' && preset.seats) {
-      setSeats(preset.seats)
-    }
+    setSeats(preset.seats ?? 1)
 
     const newQuantities: Record<string, number> = {}
     const available =
-      catalog.data?.items.filter((s) => !s.audience || s.audience === preset.audience) ?? []
+      catalog.data?.[preset.audience] ?? []
 
     for (const service of available) {
       newQuantities[service.code] = preset.values[service.code] ?? 0
@@ -503,7 +356,7 @@ export default function Calculator({
   const handleQuantityInput = (code: string, rawVal: string) => {
     setActivePreset(null)
     const val = rawVal === '' ? 0 : parseInt(rawVal, 10)
-    if (isNaN(val)) return
+    if (!Number.isInteger(val)) return
     setQuantities((prev) => ({
       ...prev,
       [code]: Math.max(0, Math.min(10000, val)),
@@ -536,13 +389,13 @@ export default function Calculator({
         </div>
       )}
 
-      {catalog.data?.items.length === 0 && (
+      {catalog.data?.[audience].length === 0 && (
         <div className="calculator__empty-state">
           <p>Каталог услуг пока не содержит доступных позиций.</p>
         </div>
       )}
 
-      {Boolean(catalog.data?.items.length) && (
+      {Boolean(catalog.data?.[audience].length) && (
         <div className="calculator__split-grid">
           {/* LEFT COLUMN: Controls & Service Inputs */}
           <div className="calculator__inputs-col">
@@ -592,12 +445,12 @@ export default function Calculator({
                 <span>Объём услуг в месяц</span>
               </div>
 
-              {audience === 'b2b' && (
+              {(
                 <div className="calculator__service-card calculator__service-card--seats">
                   <div className="calculator__service-info">
-                    <div className="calculator__service-name">Количество сотрудников (мест)</div>
+                    <div className="calculator__service-name">{audience === 'b2b' ? 'Количество сотрудников' : 'Количество участников'}</div>
                     <div className="calculator__service-meta">
-                      5 мест включено в «Бизнес», доп. место — 200 ₽/мес, бухгалтер бесплатно.
+                      При выборе тарифа для группы скидки и лимиты общие.
                     </div>
                   </div>
                   <div className="calculator__stepper">
@@ -622,8 +475,8 @@ export default function Calculator({
                       value={seats}
                       onChange={(e) => {
                         setActivePreset(null)
-                        const v = parseInt(e.target.value, 10)
-                        if (!isNaN(v)) setSeats(Math.max(1, Math.min(10000, v)))
+                        const v = Number(e.target.value)
+                        if (Number.isInteger(v)) setSeats(Math.max(1, Math.min(10000, v)))
                       }}
                     />
                     <button
@@ -642,6 +495,7 @@ export default function Calculator({
                 </div>
               )}
 
+              {exceedsShipments && <p role="alert">Упаковок и отметок «Осторожно» должно быть не больше, чем посылок.</p>}
               <div className="calculator__services-list">
                 {services.map((service) => {
                   const qty = quantities[service.code] ?? 0
@@ -694,10 +548,8 @@ export default function Calculator({
               </summary>
               <div className="calculator__how-it-works-content">
                 <p>
-                  Суммируем скидки по каждой услуге в пределах месячных лимитов и возврат баллами (1 балл = 1 ₽),
-                  затем вычитаем актуальную стоимость подписки и дополнительных мест. Базовые цены услуг, лимиты
-                  и параметры скидок являются расчётными допущениями демонстрационного прототипа. Пробный период,
-                  партнёрские предложения и экономия времени в очереди в денежный итог не включаются.
+                  Сравниваем расходы за 30 дней с подпиской и без неё. На одну операцию
+                  действует одна скидка. Цены услуг расчётные, фактическая стоимость может отличаться.
                 </p>
               </div>
             </details>
@@ -712,34 +564,43 @@ export default function Calculator({
               </div>
             )}
 
-            {normalized && !hasProfitablePlan && (
+            {result && !recommendedPlan && (
               <div className="calculator__verdict-card">
                 <div className="calculator__verdict-header">
                   <CheckCircle2 size={18} className="calculator__verdict-icon" />
                   <span className="calculator__verdict-title">Честный вердикт</span>
                 </div>
                 <p className="calculator__verdict-text">
-                  При таком объёме подписка не окупится — выгоднее пользоваться обычной Почтой без переплаты.
+                  При этих условиях подписка не окупается.
                 </p>
+                {result.hint && (
+                  <p className="calculator__verdict-text">
+                    Если вы и так планируете отправить {result.hint.shipments} посылки за 30 дней,
+                    тариф «{result.hint.name}» сэкономит {formatMoney(result.hint.net_savings_kopecks)}.
+                  </p>
+                )}
               </div>
             )}
 
-            {normalized && recommendedPlan && (
+            {result && recommendedPlan && (
               <div className="calculator__explanation-card">
                 <Sparkles size={18} className="calculator__explanation-icon" />
                 <p className="calculator__explanation-text">
-                  Наибольшая чистая экономия — с тарифом «{recommendedPlan.name}» ({formatNetAmount(recommendedPlan.netMinor)}).
+                  Наибольшая чистая экономия — с тарифом «{recommendedPlan.name}» ({formatNetAmount(recommendedPlan.net_savings_kopecks)}).
                 </p>
               </div>
             )}
 
-            {normalized && (
+            {result && (
               <div className="calculator__plans-list">
-                {normalized.plans.map((plan) => (
+                <p>Расходы без подписки: {formatMoney(result.without_subscription_kopecks)}.</p>
+                {result.items.map((plan) => (
                   <ResultCard
-                    key={plan.slug}
+                    key={plan.code}
                     plan={plan}
-                    recommended={plan.slug === normalized.recommendedSlug}
+                    recommended={plan.code === result.recommended_tariff}
+                    seats={seats}
+                    categoryNames={categoryNames}
                     onSelect={onSelect}
                   />
                 ))}

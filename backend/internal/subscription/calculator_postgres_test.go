@@ -18,7 +18,10 @@ func TestCalculatorPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.router = r
-	body := map[string]any{"audience": "b2c", "people_count": 1, "quantities": map[string]int{"shipping": 3}}
+	body := map[string]any{
+		"audience": "b2c", "people_count": 1,
+		"quantities": map[string]int{"shipping": 2, "packaging": 1, "protection": 1},
+	}
 	for _, tc := range []struct {
 		name, method, path, session string
 		csrf                        bool

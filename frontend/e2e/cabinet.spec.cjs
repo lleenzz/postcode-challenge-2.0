@@ -128,11 +128,11 @@ test('регистрация, подключение, активация бон�
   await page.getByRole('link', { name: 'Рассчитать прогноз выгоды' }).click()
   const calculator = page.getByRole('main', { name: 'Калькулятор выгоды' })
   const quote = page.waitForResponse(response =>
-    new URL(response.url()).pathname === '/api/calc' &&
+    new URL(response.url()).pathname === '/api/demand/calc/subscription' &&
     response.request().method() === 'POST' &&
     Object.values(response.request().postDataJSON().quantities).includes(4),
   )
-  await calculator.getByRole('spinbutton').first().fill('4')
+  await calculator.getByRole('spinbutton', { name: 'Отправление посылки' }).fill('4')
   expect((await quote).ok()).toBeTruthy()
   await expect(calculator.getByRole('region', { name: 'Результаты расчёта' })
     .getByRole('link', { name: 'Подключить', exact: true }).first()).toBeVisible()
@@ -462,22 +462,13 @@ test('Прогноз Семьи и подключение с допместам�
   const base = process.env.CABINET_TEST_URL ?? 'https://localhost:8443'
   await signup(page, base, `family-checkout-${randomUUID()}@example.com`)
   await page.goto(new URL('/calculator/versioned', base).href)
-  await page.getByLabel('Режим расчёта').selectOption('family')
-  await page.getByLabel('Число мест').fill('7')
-  const shipping = page.getByRole('group', { name: 'Нерегулируемое отправление' })
-  await shipping.getByLabel('Количество').fill('100')
-  await shipping.getByLabel('Цена за единицу, ₽').fill('500')
-  const courier = page.getByRole('group', { name: 'Курьер и сбор партии' })
-  await courier.getByLabel('Количество').fill('4')
-  await courier.getByLabel('Цена за единицу, ₽').fill('225')
-  await page.getByLabel('Приоритетные визиты').fill('20')
-  await page.getByRole('button', { name: 'Рассчитать', exact: true }).click()
-  const result = page.getByRole('region', { name: 'Прогноз выгоды' })
-  await expect(result.getByText(/Базовая экономия 135,00/)).toBeVisible()
-  await expect(result.getByText(/Чистая выгода 243,00/)).toBeVisible()
-  await result.getByText('Оценка сервисных привилегий').click()
-  await expect(result.getByText('Экономия времени 30 мин.')).toBeVisible()
-  await result.getByRole('link', { name: 'Условия подключения' }).click()
+  await page.getByRole('spinbutton', { name: 'Количество мест' }).fill('7')
+  await page.getByRole('spinbutton', { name: 'Отправление посылки' }).fill('100')
+  await page.getByRole('spinbutton', { name: 'Доставка на дом' }).fill('4')
+  const result = page.getByRole('region', { name: 'Результаты расчёта' })
+  await expect(result.getByText('135 ₽ из 135 ₽')).toBeVisible()
+  await expect(result.getByText('+168 ₽ / мес', { exact: true })).toBeVisible()
+  await result.getByRole('link', { name: 'Подключить', exact: true }).click()
   await expect(page.getByLabel('Число мест')).toHaveValue('7')
   await expect(page.getByRole('checkbox', { name: 'Отправления и упаковка' })).toBeChecked()
   await expect(page.getByRole('checkbox', { name: 'Курьер и доставка' })).not.toBeChecked()

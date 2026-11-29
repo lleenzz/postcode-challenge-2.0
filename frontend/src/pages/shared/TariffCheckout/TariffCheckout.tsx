@@ -169,14 +169,12 @@ function CheckoutForm({
 
   const personalSub = !business ? currentPersonal.data : null
   const personalPeriodEnd = personalSub?.access_until ?? personalSub?.current_period_end ?? null
-  const personalPeriodActive = !personalPeriodEnd || Date.parse(personalPeriodEnd) > Date.now()
   const isBlockingPersonalSub = Boolean(
     personalSub &&
       (personalSub.status === 'active' ||
         personalSub.status === 'paused' ||
         personalSub.status === 'trial' ||
-        personalSub.status === 'pending' ||
-        (personalSub.status === 'cancelled' && personalPeriodActive)),
+        personalSub.status === 'pending'),
   )
   const personalPlanSlug = resolveTariffSlug(personalSub?.plan_code)
   const personalPlanName =

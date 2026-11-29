@@ -114,16 +114,75 @@ export default function Overview() {
   const selectedCompany = availableCompanies.find(company => String(company.id) === companyID) ?? availableCompanies[0]
   useEffect(() => { if (!companyID && selectedCompany) setCompanyID(String(selectedCompany.id)) }, [companyID, selectedCompany])
   const plan = useQuery({ queryKey: ['business-plan'], enabled: Boolean(session), queryFn: ({ signal }) => get<BusinessPlan>('/api/business/plan', signal) })
-  const subscription = useQuery({ queryKey: ['business-company-subscription', selectedCompany?.id], enabled: Boolean(selectedCompany), queryFn: ({ signal }) => fetchCompanyTariff(selectedCompany!.id, signal) })
+  const canManageSubscription = selectedCompany?.role === 'company_admin'
+  const subscription = useQuery({
+    queryKey: ['versioned-company-subscription', session?.id, String(selectedCompany?.id ?? '')],
+    enabled: canManageSubscription,
+    queryFn: ({ signal }) => fetchCompanyTariff(selectedCompany!.id, signal),
+  })
   const selectCompany = (value: string) => { setCompanyID(value); if (session) selectConsultationCompany(session.id, availableCompanies.find(company => String(company.id) === value)) }
-  const activeSubscription = subscription.data
+  const activeSubscription = canManageSubscription ? subscription.data : undefined
   const occupiedSeats = selectedCompany?.required_seats ?? null
   const paidSeats = activeSubscription?.seats ?? null
   const seatsAvailable = occupiedSeats !== null && paidSeats !== null ? Math.max(0, paidSeats - occupiedSeats) : null
 
-  return <CabinetSection title="Обзор" description="Корпоративная подписка, экономия и управление привилегиями"><div className="business-overview">
-    {companies.isPending && <p className="business-overview__loading" role="status">Загружаем корпоративный кабинет…</p>}
-    {companies.isError && <div className="cabinet-data__error" role="alert">Не удалось загрузить компании. <Button text="Повторить" variant="btn-outline" size="sm" onClick={() => void companies.refetch()} /></div>}
-    {companies.isSuccess && availableCompanies.length === 0 && <TariffOffer plan={plan.data} actionTo="/business/company" />}
-    {companies.isSuccess && selectedCompany && <>{availableCompanies.length > 1 && <div className="business-overview__company-selector"><span>Компания</span><Dropdown options={availableCompanies.map(company => ({ value: String(company.id), label: company.name }))} value={String(selectedCompany.id)} onChange={selectCompany} /></div>}{subscription.isPending && <p className="business-overview__loading" role="status">Проверяем подписку компании…</p>}{subscription.isError && <div className="cabinet-data__error" role="alert">Не удалось загрузить данные подписки. <Button text="Повторить" variant="btn-outline" size="sm" onClick={() => void subscription.refetch()} /></div>}{subscription.isSuccess && !activeSubscription && <TariffOffer plan={plan.data} actionTo="/business/subscription" />}{subscription.isSuccess && activeSubscription && <div className="business-overview__active-state"><section className="business-overview__hero business-overview__hero--active" aria-label="Текущая корпоративная подписка"><div className="business-overview__hero-top"><div><span className="business-overview__hero-badge">{activeSubscription.tariff_name}</span><span className="business-overview__status">Активна</span><h2>{selectedCompany.name}</h2><p>Оплаченные места: {activeSubscription.seats}. Доступ до {new Date(activeSubscription.current_period_end).toLocaleDateString('ru-RU')}.</p></div><Link to="/business/subscription" className="business-overview__hero-button business-overview__hero-button--white">Управлять подпиской <ArrowRight size={16} aria-hidden="true" /></Link></div><div className="business-overview__seats"><span><Users size={16} aria-hidden="true" /> Занято мест: <strong>{occupiedSeats ?? '—'}</strong></span><span><Users size={16} aria-hidden="true" /> Доступно мест: <strong>{seatsAvailable ?? '—'}</strong></span><Link to="/business/employees">Управлять сотрудниками</Link></div></section>{session && <DemoUsage company={String(selectedCompany.id)} user={session.id} />}{session && <CompanyExtraChoice company={String(selectedCompany.id)} user={session.id} />}<div className="business-overview__quick-links"><Link to="/business/limits"><SlidersHorizontal size={17} aria-hidden="true" /><span>Выгода и лимиты</span></Link><Link to="/business/employees"><Users size={17} aria-hidden="true" /><span>Сотрудники</span></Link><Link to="/business/subscription"><CreditCard size={17} aria-hidden="true" /><span>Управление подпиской</span></Link></div></div>}</>}</div></CabinetSection>
+  return (
+    <CabinetSection title="Обзор" description="Корпоративная подписка, экономия и управление привилегиями">
+      <div className="business-overview">
+        {companies.isPending && <p className="business-overview__loading" role="status">Загружаем корпоративный кабинет…</p>}
+        {companies.isError && <div className="cabinet-data__error" role="alert">Не удалось загрузить компании. <Button text="Повторить" variant="btn-outline" size="sm" onClick={() => void companies.refetch()} /></div>}
+        {companies.isSuccess && availableCompanies.length === 0 && <TariffOffer plan={plan.data} actionTo="/business/company" />}
+        {companies.isSuccess && selectedCompany && <>
+          {availableCompanies.length > 1 && (
+            <div className="business-overview__company-selector">
+              <span>Компания</span>
+              <Dropdown
+                options={availableCompanies.map(company => ({ value: String(company.id), label: company.name }))}
+                value={String(selectedCompany.id)}
+                onChange={selectCompany}
+              />
+            </div>
+          )}
+          {subscription.isLoading && <p className="business-overview__loading" role="status">Проверяем подписку компании…</p>}
+          {canManageSubscription && subscription.isError && <div className="cabinet-data__error" role="alert">Не удалось загрузить данные подписки. <Button text="Повторить" variant="btn-outline" size="sm" onClick={() => void subscription.refetch()} /></div>}
+          {canManageSubscription && subscription.isSuccess && !activeSubscription && (
+            <TariffOffer plan={plan.data} actionTo="/business/subscription" />
+          )}
+          <div className="business-overview__active-state" key={`${session?.id}:${selectedCompany.id}`}>
+            {activeSubscription && (
+              <section className="business-overview__hero business-overview__hero--active" aria-label="Текущая корпоративная подписка">
+                <div className="business-overview__hero-top">
+                  <div>
+                    <span className="business-overview__hero-badge">{activeSubscription.tariff_name}</span>
+                    <span className="business-overview__status">Активна</span>
+                    <h2>{selectedCompany.name}</h2>
+                    <p>Оплаченные места: {activeSubscription.seats}. Доступ до {new Date(activeSubscription.current_period_end).toLocaleDateString('ru-RU')}.</p>
+                  </div>
+                  <Link to="/business/subscription" className="business-overview__hero-button business-overview__hero-button--white">
+                    Управлять подпиской <ArrowRight size={16} aria-hidden="true" />
+                  </Link>
+                </div>
+                <div className="business-overview__seats">
+                  <span><Users size={16} aria-hidden="true" /> Занято мест: <strong>{occupiedSeats ?? '—'}</strong></span>
+                  <span><Users size={16} aria-hidden="true" /> Доступно мест: <strong>{seatsAvailable ?? '—'}</strong></span>
+                  <Link to="/business/employees">Управлять сотрудниками</Link>
+                </div>
+              </section>
+            )}
+            {session && <>
+              <DemoUsage company={String(selectedCompany.id)} user={session.id} />
+              <CompanyExtraChoice company={String(selectedCompany.id)} user={session.id} />
+            </>}
+            {activeSubscription && (
+              <div className="business-overview__quick-links">
+                <Link to="/business/limits"><SlidersHorizontal size={17} aria-hidden="true" /><span>Выгода и лимиты</span></Link>
+                <Link to="/business/employees"><Users size={17} aria-hidden="true" /><span>Сотрудники</span></Link>
+                <Link to="/business/subscription"><CreditCard size={17} aria-hidden="true" /><span>Управление подпиской</span></Link>
+              </div>
+            )}
+          </div>
+        </>}
+      </div>
+    </CabinetSection>
+  )
 }

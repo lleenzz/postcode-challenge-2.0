@@ -106,13 +106,8 @@ export default function Subscription() {
   const savings = summary.data && 'saved_minor' in summary.data ? summary.data : undefined
   const currentPlan = plans.data?.items.find(({ code }) => code === subscription?.plan_code)
   const b2cTariffs = mergeTariffCatalog(versionedTariffs.data?.items).filter((item) => !item.isBusiness)
-  const subscriptionEnd = subscription?.access_until ?? subscription?.current_period_end ?? null
-  const cancelledPeriodEnded =
-    subscription?.status === 'cancelled' &&
-    Boolean(subscriptionEnd) &&
-    Date.parse(subscriptionEnd as string) <= Date.now()
-  const cancelledPeriodActive = subscription?.status === 'cancelled' && !cancelledPeriodEnded
-  const canJoin = current.isSuccess && (!subscription || subscription.status === 'expired' || cancelledPeriodEnded)
+  const cancelled = subscription?.status === 'cancelled'
+  const canJoin = current.isSuccess && (!subscription || subscription.status === 'expired' || cancelled)
   const canSwitch = subscription?.status === 'active' && !subscription.tariff_version
   const options = plans.data?.items.filter(({ code }) => !canSwitch || code !== subscription.plan_code) ?? []
   const plan = options.find(({ code }) => code === selectedCode)
@@ -138,8 +133,9 @@ export default function Subscription() {
   const update = useMutation({
     mutationFn: ({ action: nextAction, days: pauseDays }: { action: 'pause' | 'resume' | 'cancel'; days?: number }) =>
       changeSubscription(nextAction, pauseDays),
-    onSuccess: () => {
+    onSuccess: (_, { action: completedAction }) => {
       setAction(null)
+      if (completedAction === 'cancel') setStep('plan')
       return refresh()
     },
   })
@@ -274,11 +270,10 @@ export default function Subscription() {
                   </p>
                 )}
 
-                {cancelledPeriodActive && (
+                {cancelled && (
                   <p className="profile-sub__info-note" role="status">
-                    Текущая подписка действует
-                    {subscriptionEnd ? ` до ${new Date(subscriptionEnd).toLocaleDateString('ru-RU')}` : ''}. Новый
-                    тариф можно оформить после окончания оплаченного периода.
+                    Новый тариф можно подключить сейчас. Прежний доступ действует до активации нового тарифа
+                    или окончания оплаченного периода.
                   </p>
                 )}
 
@@ -440,9 +435,7 @@ export default function Subscription() {
                   <p>
                     {canJoin
                       ? 'Подключите тариф с настраиваемыми категориями выгоды на 30 дней.'
-                      : cancelledPeriodActive && subscriptionEnd
-                        ? `Текущая подписка действует до ${new Date(subscriptionEnd).toLocaleDateString('ru-RU')}. Новый тариф можно оформить после окончания оплаченного периода.`
-                        : 'Смена версионированного тарифа доступна после завершения текущего 30-дневного периода.'}
+                      : 'Смена версионированного тарифа доступна после завершения текущего 30-дневного периода.'}
                   </p>
                 </div>
 

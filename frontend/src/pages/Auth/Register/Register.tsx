@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useMutation } from "@tanstack/react-query";
-import { authErrorMessage, register } from "../../../api/auth";
+import { authErrorMessage, register, validPassword } from "../../../api/auth";
 import Input from "../../../components/Input/Input";
 import Button from "../../../components/Button/Button";
 import Checkbox from "../../../components/Checkbox/Checkbox";
@@ -20,9 +20,8 @@ const Register: React.FC = () => {
     const navigate = useNavigate();
     const { search } = useLocation();
     const registration = useMutation({gcTime: 0, mutationFn: register});
-    const validPassword = [...password].length >= 12 && new TextEncoder().encode(password).length <= 256;
     const passwordsMatch = password === confirmPassword && password.length > 0;
-    const isComplete = Boolean(email.trim() && validPassword && password && confirmPassword && agreed);
+    const isComplete = Boolean(email.trim() && validPassword(password) && password && confirmPassword && agreed);
 
     const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault();
@@ -78,7 +77,7 @@ const Register: React.FC = () => {
                             inputSize="lg"
                             value={password}
                             autoComplete="new-password"
-                            error={isSubmitted && !validPassword}
+                            error={isSubmitted && !validPassword(password)}
                             onChange={(event) => {
                                 setPassword(event.target.value);
                                 setMessage("");

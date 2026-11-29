@@ -58,12 +58,17 @@ services:
       USE_RUNTIME_PASSWORD: "1"
       CORP_WEBHOOK_URL: ${CORP_WEBHOOK_URL:-}
       CORP_WEBHOOK_SECRET: ${CORP_WEBHOOK_SECRET:-}
+      SMTP_ADDR: ${SMTP_ADDR:-}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      PASSWORD_RESET_SECRET: ${PASSWORD_RESET_SECRET:-}
     volumes:
       - runtime-auth:/var/lib/postpremium-auth:ro
     depends_on:
       migrate:
         condition: service_completed_successfully
-    networks: [database, web]
+    networks: [database, web, smtp-egress]
     read_only: true
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/readyz"]
@@ -104,6 +109,7 @@ networks:
   web:
     internal: true
   edge:
+  smtp-egress:
 
 volumes:
   postgres-data:

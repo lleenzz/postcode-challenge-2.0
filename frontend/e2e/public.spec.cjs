@@ -1,6 +1,42 @@
 const { randomUUID } = require('node:crypto')
 const { expect, test } = require('@playwright/test')
 
+test('восстановление пароля с кодом из письма', async ({ page }) => {
+  const base = process.env.CABINET_TEST_URL ?? 'https://localhost:8443'
+  const email = 'reset@example.com'
+  const password = 'fixture-new-password'
+  await page.route('**/api/auth/password-reset/request', async route => {
+    expect(route.request().headers()['x-csrf-token']).toBeTruthy()
+    expect(route.request().postDataJSON()).toEqual({ email })
+    await route.fulfill({ status: 202 })
+  })
+  await page.route('**/api/auth/password-reset/confirm', async route => {
+    const body = route.request().postDataJSON()
+    expect(route.request().headers()['x-csrf-token']).toBeTruthy()
+    expect(body).toEqual({ email, code: expect.stringMatching(/^[0-9]{6}$/), password })
+    await route.fulfill({ status: body.code === '000123' ? 204 : 400 })
+  })
+
+  await page.goto(new URL('/auth/login?return=calculator', base).href)
+  await page.getByLabel('E-mail').fill(email)
+  await page.getByRole('link', { name: 'Забыли пароль?' }).click()
+  await expect(page.getByLabel('E-mail')).toHaveValue(email)
+  await page.getByRole('button', { name: 'Получить код' }).click()
+
+  await expect(page.getByRole('heading', { name: 'Создайте новый пароль' })).toBeVisible()
+  await page.getByLabel('Код из письма').fill('000124')
+  await page.getByLabel('Новый пароль', { exact: true }).fill(password)
+  await page.getByLabel('Подтвердите пароль').fill(password)
+  await page.getByRole('button', { name: 'Сохранить пароль' }).click()
+  await expect(page.getByRole('alert')).toContainText('Код неверный или истёк')
+
+  await page.getByLabel('Код из письма').fill('000123')
+  await page.getByRole('button', { name: 'Сохранить пароль' }).click()
+  await expect(page).toHaveURL(/\/auth\/login\?return=calculator$/)
+  await expect(page.getByRole('status')).toContainText('Пароль изменён')
+  await expect(page.getByLabel('E-mail')).toHaveValue(email)
+})
+
 test('нулевой объём операций скрывает ссылки на подключение', async ({ page }) => {
   const base = process.env.CABINET_TEST_URL ?? 'https://localhost:8443'
   await page.goto(new URL('/calculator/versioned', base).href)

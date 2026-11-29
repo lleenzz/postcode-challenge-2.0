@@ -1,72 +1,133 @@
 import React, { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { AuthError, authErrorMessage, confirmPasswordReset, validPassword } from "../../../api/auth";
 import Input from "../../../components/Input/Input";
 import Button from "../../../components/Button/Button";
 import AuthLayout from "../AuthLayout/AuthLayout";
-import { AlertCircle, CheckCircle2 } from "lucide-react";
+import { AlertCircle } from "lucide-react";
 import "./ResetPassword.scss";
 
 const ResetPassword: React.FC = () => {
+    const { search, state } = useLocation();
+    const email = typeof state?.email === "string" ? state.email : "";
+    const navigate = useNavigate();
+    const queryClient = useQueryClient();
+    const [code, setCode] = useState("");
     const [password, setPassword] = useState("");
-    const [confirmPassword, setConfirmPassword] = useState("");
-    const [isSubmitted, setIsSubmitted] = useState(false);
+    const [confirmation, setConfirmation] = useState("");
     const [message, setMessage] = useState("");
-    const passwordsMatch = password === confirmPassword && password.length > 0;
+    const reset = useMutation({gcTime: 0, mutationFn: confirmPasswordReset});
+
+    if (!email) return <Navigate to={`/auth/forgot-password${search}`} replace />;
 
     const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault();
-        setIsSubmitted(true);
+        if (reset.isPending) return;
+        if (!validPassword(password)) {
+            setMessage("Введите пароль длиной от 12 символов и не более 256 байт.");
+            return;
+        }
+        if (password !== confirmation) {
+            setMessage("Пароли должны совпадать.");
+            return;
+        }
 
-        setMessage(passwordsMatch
-            ? "Форма готова к подключению сервиса смены пароля."
-            : "Пароли должны совпадать.");
+        setMessage("");
+        reset.mutate({email, code, password}, {
+            onSuccess: async () => {
+                await queryClient.invalidateQueries({queryKey: ["session"]});
+                navigate(`/auth/login${search}`, {replace: true, state: {passwordReset: true, email}});
+            },
+            onSettled: () => reset.reset(),
+            onError: (error) => setMessage(error instanceof AuthError && error.status === 400
+                ? "Код неверный или истёк. Проверьте его либо запросите новый."
+                : authErrorMessage(error, "Не удалось изменить пароль. Попробуйте позже.")),
+        });
     };
 
     return (
         <AuthLayout>
             <form className="auth-form-inner" onSubmit={handleSubmit}>
                 <h1 className="auth-form-title">Создайте новый пароль</h1>
-                <p className="auth-form-desc">Используйте не менее 8 символов для защиты аккаунта</p>
+                <p className="auth-form-desc auth-reset-notice" id="reset-code-hint" role="status">
+                    Если e-mail {email} привязан к аккаунту, на него придёт шестизначный код.
+                    Код действует 10 минут. Проверьте папку «Спам», если письма нет во входящих.
+                    Запросить код повторно можно через минуту.
+                </p>
 
                 <div className="auth-field-group">
-                    <div className="auth-password-wrapper">
-                        <Input
-                            label="Пароль"
-                            type="password"
-                            placeholder="••••••••••••"
-                            variant="filled"
-                            inputSize="lg"
-                            value={password}
-                            error={isSubmitted && !password}
-                            onChange={(event) => setPassword(event.target.value)}
-                        />
-                        <span className="auth-hint">Используйте не менее 8 символов.</span>
-                    </div>
-
+                    <Input
+                        label="Код из письма"
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        aria-describedby="reset-code-hint"
+                        pattern="[0-9]{6}"
+                        maxLength={6}
+                        required
+                        disabled={reset.isPending}
+                        variant="filled"
+                        inputSize="lg"
+                        value={code}
+                        onChange={(event) => {
+                            setCode(event.target.value);
+                            setMessage("");
+                        }}
+                    />
+                    <Input
+                        label="Новый пароль"
+                        type="password"
+                        autoComplete="new-password"
+                        aria-describedby="reset-password-hint"
+                        required
+                        disabled={reset.isPending}
+                        variant="filled"
+                        inputSize="lg"
+                        value={password}
+                        onChange={(event) => {
+                            setPassword(event.target.value);
+                            setMessage("");
+                        }}
+                    />
+                    <span className="auth-hint" id="reset-password-hint">Не менее 12 символов.</span>
                     <Input
                         label="Подтвердите пароль"
                         type="password"
-                        placeholder="••••••••••••"
+                        autoComplete="new-password"
+                        required
+                        disabled={reset.isPending}
                         variant="filled"
                         inputSize="lg"
-                        value={confirmPassword}
-                        error={isSubmitted && !passwordsMatch}
-                        onChange={(event) => setConfirmPassword(event.target.value)}
+                        value={confirmation}
+                        onChange={(event) => {
+                            setConfirmation(event.target.value);
+                            setMessage("");
+                        }}
                     />
                 </div>
 
                 {message && (
-                    <div className={`auth-alert-message ${passwordsMatch ? 'success' : 'error'}`} role={passwordsMatch ? "status" : "alert"}>
-                        {passwordsMatch ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
+                    <div className="auth-alert-message error" role="alert">
+                        <AlertCircle size={16} />
                         <span>{message}</span>
                     </div>
                 )}
 
-                <Button text="Сохранить пароль" variant="btn-blue" type="submit" className="auth-submit-btn" />
+                <Button
+                    text={reset.isPending ? "Сохраняем пароль…" : "Сохранить пароль"}
+                    variant="btn-blue"
+                    type="submit"
+                    disabled={reset.isPending}
+                    className="auth-submit-btn"
+                />
 
-                <div className="auth-form-footer">
-                    <Link to="/auth/login" className="auth-link">
-                        ← Вернуться ко входу
+                <div className="auth-form-footer auth-reset-links">
+                    <Link to={`/auth/forgot-password${search}`} replace state={{email}} className="auth-link">
+                        Запросить новый код
+                    </Link>
+                    <Link to={`/auth/login${search}`} replace state={{email}} className="auth-link">
+                        Вернуться ко входу
                     </Link>
                 </div>
             </form>

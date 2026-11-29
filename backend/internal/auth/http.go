@@ -34,11 +34,11 @@ type authHandler struct {
 	limiter  limiter
 }
 
-func Routes(pool *pgxpool.Pool) http.Handler {
-	return newAuthHandler(NewService(pool).Register, &Sessions{repository: postgresRepository{pool: pool}})
+func Routes(pool *pgxpool.Pool, reset *PasswordReset) http.Handler {
+	return newAuthHandler(NewService(pool).Register, &Sessions{repository: postgresRepository{pool: pool}}, reset)
 }
 
-func newAuthHandler(register func(context.Context, Registration) (int64, error), sessions authSessions) http.Handler {
+func newAuthHandler(register func(context.Context, Registration) (int64, error), sessions authSessions, reset *PasswordReset) http.Handler {
 	h := &authHandler{register: register, sessions: sessions}
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
@@ -52,6 +52,7 @@ func newAuthHandler(register func(context.Context, Registration) (int64, error),
 	r.With(h.protect, limitPasswordWork).Post("/login", h.login)
 	r.Get("/session", h.current)
 	r.With(h.protect).Post("/logout", h.logout)
+	registerPasswordResetRoutes(r, reset)
 	return r
 }
 
@@ -87,26 +88,37 @@ type credentials struct {
 }
 
 func (h *authHandler) readCredentials(w http.ResponseWriter, r *http.Request) (credentials, bool) {
-	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	var input credentials
-	if err != nil || mediaType != "application/json" {
-		fail(w, http.StatusUnsupportedMediaType, "invalid_content_type", "Expected JSON request")
-		return input, false
-	}
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(&input) != nil || decoder.Decode(new(any)) != io.EOF {
-		fail(w, http.StatusBadRequest, "invalid_request", "Invalid request body")
-		return input, false
-	}
-	addr := clientIP(r)
-	emailKey := tokenDigest(strings.ToLower(strings.TrimSpace(input.Email)))
-	if !h.limiter.allow(addr, emailKey, time.Now()) {
-		w.Header().Set("Retry-After", "600")
-		fail(w, http.StatusTooManyRequests, "rate_limited", "Try again later")
+	if !readAuthBody(w, r, &input) || !allowAuthAttempt(w, r, &h.limiter, input.Email) {
 		return input, false
 	}
 	return input, true
+}
+
+func readAuthBody(w http.ResponseWriter, r *http.Request, input any) bool {
+	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || mediaType != "application/json" {
+		fail(w, http.StatusUnsupportedMediaType, "invalid_content_type", "Expected JSON request")
+		return false
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(input) != nil || decoder.Decode(new(any)) != io.EOF {
+		fail(w, http.StatusBadRequest, "invalid_request", "Invalid request body")
+		return false
+	}
+	return true
+}
+
+func allowAuthAttempt(w http.ResponseWriter, r *http.Request, limits *limiter, email string) bool {
+	addr := clientIP(r)
+	emailKey := tokenDigest(strings.ToLower(strings.TrimSpace(email)))
+	if !limits.allow(addr, emailKey, time.Now()) {
+		w.Header().Set("Retry-After", "600")
+		fail(w, http.StatusTooManyRequests, "rate_limited", "Try again later")
+		return false
+	}
+	return true
 }
 
 func (h *authHandler) registration(w http.ResponseWriter, r *http.Request) {

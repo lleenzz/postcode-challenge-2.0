@@ -52,13 +52,21 @@ func (s *Sessions) Login(ctx context.Context, email, password, previousToken str
 	token := rand.Text()
 	digest := tokenDigest(token)
 	previous := tokenDigest(previousToken)
-	_, err = s.repository.pool.Exec(ctx, `
-		WITH retired AS (DELETE FROM sessions WHERE token_hash = $1)
+	// Recheck credentials under the same user lock used by password reset.
+	tag, err := s.repository.pool.Exec(ctx, `
+		WITH authenticated AS (
+			SELECT id FROM users WHERE id = $3 AND password_hash = $5 FOR UPDATE
+		), retired AS (
+			DELETE FROM sessions WHERE token_hash = $1 AND EXISTS (SELECT 1 FROM authenticated)
+		)
 		INSERT INTO sessions (token_hash, user_id, expires_at)
-		VALUES ($2, $3, now() + ($4 * interval '1 second'))
-	`, previous[:], digest[:], userID, int32(sessionTTL/time.Second))
+		SELECT $2, id, now() + ($4 * interval '1 second') FROM authenticated
+	`, previous[:], digest[:], userID, int32(sessionTTL/time.Second), hash)
 	if err != nil {
 		return "", fmt.Errorf("rotate session: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return "", ErrUnauthenticated
 	}
 	return token, nil
 }

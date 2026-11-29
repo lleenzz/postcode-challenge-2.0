@@ -9,11 +9,11 @@ import { AlertCircle } from "lucide-react";
 import "./Login.scss";
 
 const Login: React.FC = () => {
-    const [email, setEmail] = useState("");
+    const location = useLocation();
+    const [email, setEmail] = useState(typeof location.state?.email === "string" ? location.state.email : "");
     const [password, setPassword] = useState("");
     const [message, setMessage] = useState("");
 
-    const location = useLocation();
     const navigate = useNavigate();
     const returnTo = new URLSearchParams(location.search).get("return");
     const destination = returnTo === "calculator" ? "/calculator"
@@ -80,6 +80,11 @@ const Login: React.FC = () => {
                         Аккаунт создан. Теперь можно войти.
                     </div>
                 )}
+                {location.state?.passwordReset === true && (
+                    <div className="auth-alert-message success" role="status">
+                        Пароль изменён. Войдите с новым паролем.
+                    </div>
+                )}
 
                 <div className="auth-field-group">
                     <Input
@@ -113,7 +118,7 @@ const Login: React.FC = () => {
                             error={Boolean(message && !password)}
                         />
                         <div className="auth-forgot-row">
-                            <Link to="/auth/forgot-password" className="auth-forgot-link">
+                            <Link to={`/auth/forgot-password${location.search}`} state={{email}} className="auth-forgot-link">
                                 Забыли пароль?
                             </Link>
                         </div>

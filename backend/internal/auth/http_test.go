@@ -46,7 +46,7 @@ func TestPasswordWorkLimit(t *testing.T) {
 }
 
 func TestRegistrationProtection(t *testing.T) {
-	r := newAuthHandler(func(context.Context, Registration) (int64, error) { return 1, nil }, nil)
+	r := newAuthHandler(func(context.Context, Registration) (int64, error) { return 1, nil }, nil, nil)
 	response := httptest.NewRecorder()
 	r.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/csrf", nil))
 	cookies := response.Result().Cookies()
@@ -102,7 +102,7 @@ func TestLimitAuthAttempts(t *testing.T) {
 }
 
 func TestOptionalSession(t *testing.T) {
-	router := newAuthHandler(nil, &Sessions{})
+	router := newAuthHandler(nil, &Sessions{}, nil)
 	for _, test := range []struct {
 		path   string
 		status int

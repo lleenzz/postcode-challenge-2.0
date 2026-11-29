@@ -5,6 +5,9 @@ export interface Credentials {
     password: string;
 }
 
+export const validPassword = (password: string) =>
+    [...password].length >= 12 && new TextEncoder().encode(password).length <= 256;
+
 export interface AuthSession {
     id: number;
     role: "customer" | "platform_admin";
@@ -62,6 +65,16 @@ export async function register(input: Credentials & {personalDataConsent: boolea
 export async function login(input: Credentials) {
     const {token} = await getCsrf();
     await post("/login", token, input);
+}
+
+export async function requestPasswordReset(email: string) {
+    const {token} = await getCsrf();
+    await post("/password-reset/request", token, {email});
+}
+
+export async function confirmPasswordReset(input: Credentials & {code: string}) {
+    const {token} = await getCsrf();
+    await post("/password-reset/confirm", token, input);
 }
 
 export async function logout() {

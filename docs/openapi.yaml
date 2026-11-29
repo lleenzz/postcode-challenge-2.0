@@ -490,6 +490,55 @@ paths:
         '415': { $ref: '#/components/responses/AuthError' }
         '429': { $ref: '#/components/responses/AuthError' }
         '500': { $ref: '#/components/responses/AuthError' }
+  /api/auth/password-reset/request:
+    post:
+      operationId: requestPasswordReset
+      summary: Запросить код восстановления пароля по email
+      description: Для существующих и неизвестных адресов ответ одинаков. Отправка выполняется в фоне. Повторная отправка для аккаунта возможна через минуту.
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email, maxLength: 254 }
+      responses:
+        '202': { description: Запрос принят }
+        '400': { $ref: '#/components/responses/AuthError' }
+        '403': { $ref: '#/components/responses/AuthError' }
+        '415': { $ref: '#/components/responses/AuthError' }
+        '429': { $ref: '#/components/responses/AuthError' }
+        '503': { $ref: '#/components/responses/AuthError' }
+  /api/auth/password-reset/confirm:
+    post:
+      operationId: confirmPasswordReset
+      summary: Сменить пароль по одноразовому коду из письма
+      description: Код действует 10 минут и блокируется после пяти неверных попыток. Сброс завершает все сессии аккаунта.
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/Credentials'
+                - type: object
+                  required: [code]
+                  properties:
+                    code: { type: string, pattern: '^[0-9]{6}$' }
+      responses:
+        '204': { description: Пароль изменён, код использован }
+        '400': { $ref: '#/components/responses/AuthError' }
+        '403': { $ref: '#/components/responses/AuthError' }
+        '415': { $ref: '#/components/responses/AuthError' }
+        '429': { $ref: '#/components/responses/AuthError' }
+        '500': { $ref: '#/components/responses/AuthError' }
+        '503': { $ref: '#/components/responses/AuthError' }
   /api/auth/session:
     get:
       operationId: currentSession

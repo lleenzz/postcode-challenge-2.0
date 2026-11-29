@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -80,12 +81,20 @@ func run(ctx context.Context, log zerolog.Logger, args []string) error {
 	}
 	defer pool.Close()
 
+	mailer, err := auth.NewResetMailer(os.Getenv("SMTP_ADDR"), os.Getenv("SMTP_USERNAME"), os.Getenv("SMTP_PASSWORD"), os.Getenv("SMTP_FROM"))
+	if err != nil {
+		return err
+	}
+	reset, err := auth.NewPasswordReset(pool, os.Getenv("PASSWORD_RESET_SECRET"), mailer)
+	if err != nil {
+		return err
+	}
 	addr := os.Getenv("HTTP_ADDR")
 	if addr == "" {
 		addr = ":8080"
 	}
 	router := chi.NewRouter()
-	router.Mount("/api/auth", auth.Routes(pool))
+	router.Mount("/api/auth", auth.Routes(pool, reset))
 	router.Mount("/api/profile", auth.ProfileRoutes(pool))
 	router.Mount("/api/companies", auth.CompanyRoutes(pool))
 	router.Mount("/api/business", corp.Routes(pool))
@@ -107,10 +116,14 @@ func run(ctx context.Context, log zerolog.Logger, args []string) error {
 	}
 	router.Mount("/", health.Router(pool.Ping))
 	jobsCtx, stopJobs := context.WithCancel(ctx)
-	jobsDone := make(chan struct{})
-	defer func() { stopJobs(); <-jobsDone }()
-	go func() {
-		defer close(jobsDone)
+	var jobs sync.WaitGroup
+	defer func() { stopJobs(); jobs.Wait() }()
+	if reset != nil {
+		jobs.Go(func() {
+			reset.Run(jobsCtx, func() { log.Error().Msg("password reset delivery failed") })
+		})
+	}
+	jobs.Go(func() {
 		ticker := time.NewTicker(time.Minute)
 		defer ticker.Stop()
 		for {
@@ -126,7 +139,7 @@ func run(ctx context.Context, log zerolog.Logger, args []string) error {
 				}
 			}
 		}
-	}()
+	})
 	server := &http.Server{
 		Addr:              addr,
 		Handler:           router,

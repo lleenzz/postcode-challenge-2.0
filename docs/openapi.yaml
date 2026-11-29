@@ -114,6 +114,57 @@ paths:
                         available_to_business: {type: boolean}
         '400':
           description: Некорректная пагинация
+  /api/demand/calc/subscription:
+    get:
+      summary: Расчётные цены услуг по аудиториям
+      security: []
+      responses:
+        '200':
+          description: Списки b2c и b2b с полями code, name и price_minor для каждой услуги.
+    post:
+      summary: Сравнить расходы за 30 дней по актуальным тарифам
+      security: []
+      parameters:
+        - in: header
+          name: X-CSRF-Token
+          required: true
+          schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [audience, seats, quantities]
+              properties:
+                audience: {type: string, enum: [b2c, b2b]}
+                seats: {type: integer, minimum: 1, maximum: 10000}
+                quantities:
+                  type: object
+                  propertyNames:
+                    enum: [shipping, packaging, storage_extension, courier, fragile, return]
+                  additionalProperties: {type: integer, minimum: 0, maximum: 10000}
+                  description: Упаковок и отметок «Осторожно» не может быть больше, чем отправлений.
+      responses:
+        '200':
+          description: Расходы без подписки, список тарифов с категориями, ценой, расходами с подпиской, скидками и лимитами, допместами и чистой экономией, необязательная рекомендация или подсказка по отправлениям.
+        '400':
+          description: Некорректные поля или объёмы услуг.
+  /api/calc/subscription:
+    get:
+      summary: Расчётные цены услуг для авторизованного калькулятора
+      responses:
+        '200':
+          description: Тот же каталог, что в GET /api/demand/calc/subscription.
+        '401': {description: Требуется вход}
+    post:
+      summary: Рассчитать выгоду для авторизованного пользователя
+      description: Контракт запроса и ответа совпадает с POST /api/demand/calc/subscription. Требуется X-CSRF-Token.
+      responses:
+        '200': {description: Сравнение тарифов}
+        '400': {description: Некорректные поля или объёмы услуг}
+        '401': {description: Требуется вход}
   /api/economy/calculate:
     post:
       summary: Прогноз экономии по текущим версиям тарифов

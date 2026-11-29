@@ -10,7 +10,7 @@ import (
 
 func forecastTariffs(ctx context.Context, tx pgx.Tx, mode string) ([]tariffRules, error) {
 	rows, err := tx.Query(ctx, `
-SELECT code, version, category_limit, `+economy.SeatPolicyColumns+`,
+SELECT code, name, version, category_limit, `+economy.SeatPolicyColumns+`,
        r.fast_track_limit, coalesce(r.minutes_per_fast_track,0),
        coalesce(r.parcels_per_courier,1), coalesce(r.source,'')
 FROM (SELECT DISTINCT ON (code) * FROM tariff_versions ORDER BY code, version DESC) AS latest
@@ -21,7 +21,7 @@ WHERE audience = $1 ORDER BY price_kopecks, code`, mode)
 	}
 	items, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (tariffRules, error) {
 		var item tariffRules
-		dest := append([]any{&item.code, &item.version, &item.limit}, item.policy.Destinations()...)
+		dest := append([]any{&item.code, &item.name, &item.version, &item.limit}, item.policy.Destinations()...)
 		err := row.Scan(append(dest, &item.layer1.fastTrackLimit, &item.layer1.minutesPerVisit,
 			&item.layer1.parcelsPerCall, &item.layer1.source)...)
 		return item, err

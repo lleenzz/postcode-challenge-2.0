@@ -18,7 +18,10 @@ func TestCalculatorPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.router = r
-	body := map[string]any{"audience": "b2c", "quantities": map[string]int{"shipping_discount": 3}}
+	body := map[string]any{
+		"audience": "b2c", "people_count": 1,
+		"quantities": map[string]int{"shipping": 2, "packaging": 1, "protection": 1},
+	}
 	for _, tc := range []struct {
 		name, method, path, session string
 		csrf                        bool
@@ -30,7 +33,7 @@ func TestCalculatorPostgres(t *testing.T) {
 		{"public calculation", http.MethodPost, "/demand/calc", "", true, body, 200},
 		{"public calculation without csrf", http.MethodPost, "/demand/calc", "", false, body, 403},
 		{"no csrf", http.MethodPost, "/calc", f.session, false, body, 403},
-		{"invalid quantity", http.MethodPost, "/calc", f.session, true, map[string]any{"audience": "b2c", "quantities": map[string]int{"shipping_discount": -1}}, 400},
+		{"invalid quantity", http.MethodPost, "/calc", f.session, true, map[string]any{"audience": "b2c", "people_count": 1, "quantities": map[string]int{"shipping": -1}}, 400},
 		{"customer economics", http.MethodGet, "/admin/economics", f.session, false, nil, 403},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -41,14 +44,14 @@ func TestCalculatorPostgres(t *testing.T) {
 		})
 	}
 	response := f.request(http.MethodPost, "/calc", "", f.session, true, body)
-	var quote calc.Quote
+	var quote calc.PremiumQuote
 	if response.Code != 200 || json.Unmarshal(response.Body.Bytes(), &quote) != nil || len(quote.Plans) != 3 ||
-		quote.Recommended == nil || *quote.Recommended != "pro" || quote.Plans[1].Net != 4600 {
+		quote.Recommended == nil || *quote.Recommended != "start" || quote.Plans[0].Net != 3100 {
 		t.Fatalf("personal calculation: %d %s", response.Code, response.Body.String())
 	}
-	response = f.request(http.MethodPost, "/calc", "", f.session, true, map[string]any{"audience": "b2b", "seats": 6, "quantities": map[string]int{}})
+	response = f.request(http.MethodPost, "/calc", "", f.session, true, map[string]any{"audience": "b2b", "people_count": 6, "quantities": map[string]int{}})
 	if response.Code != 200 || json.Unmarshal(response.Body.Bytes(), &quote) != nil || len(quote.Plans) != 1 ||
-		quote.Plans[0].Code != "business" || quote.Plans[0].Price != 174000 {
+		quote.Plans[0].Code != "business" || quote.Plans[0].Subscription != 145000 {
 		t.Fatalf("business calculation: %d %s", response.Code, response.Body.String())
 	}
 	if _, err := f.db.Exec(t.Context(), "UPDATE users SET role='platform_admin' WHERE id=$1", f.user); err != nil {

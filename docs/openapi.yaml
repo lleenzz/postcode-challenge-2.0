@@ -2039,6 +2039,8 @@ paths:
       operationId: getPublicCalculationCatalog
       summary: Публичный каталог демонстрационных цен услуг для лендинга
       security: []
+      parameters:
+        - {in: query, name: audience, schema: {enum: [b2c, b2b]}, description: Цены для физлиц или бизнеса}
       responses:
         '200': {$ref: '#/paths/~1api~1calc~1catalog/get/responses/200'}
         '429': {$ref: '#/components/responses/AuthError'}
@@ -2061,6 +2063,8 @@ paths:
       operationId: getCalculationCatalog
       summary: Демонстрационные цены услуг
       security: [{SessionCookie: []}]
+      parameters:
+        - {in: query, name: audience, schema: {enum: [b2c, b2b]}, description: Цены для физлиц или бизнеса}
       responses:
         '200':
           description: Полный фиксированный каталог
@@ -2105,10 +2109,10 @@ paths:
               additionalProperties: false
               properties:
                 audience: {enum: [b2c, b2b]}
-                seats:
-                  description: Число мест для Бизнеса. Для физлиц допускается только 0.
+                people_count:
+                  description: Число участников семьи или сотрудников компании; для одного человека — 1.
                   type: integer
-                  minimum: 0
+                  minimum: 1
                   maximum: 10000
                 quantities:
                   type: object
@@ -2116,7 +2120,7 @@ paths:
                   additionalProperties: {type: integer, minimum: 0, maximum: 10000}
       responses:
         '200':
-          description: Расчёт в копейках за оплаченный месяц
+          description: Расчёт в копейках за 30 дней. Обычные и специальные скидки считаются по независимым лимитам; одна операция получает только один вид скидки.
           content:
             application/json:
               schema:
@@ -2125,9 +2129,30 @@ paths:
                 properties:
                   recommended_plan: {type: [string, 'null']}
                   explanation: {type: string}
+                  hint: {type: string, description: Динамическая подсказка при невыгодной подписке}
                   plans:
                     type: array
-                    items: {$ref: '#/components/schemas/CalcEstimate'}
+                    items:
+                      type: object
+                      required: [code, name, categories, without_subscription_minor, ordinary_savings_minor, special_savings_minor, subscription_price_minor, with_subscription_minor, net_savings_minor, extra_people, extra_price_minor, limits]
+                      properties:
+                        code: {enum: [start, premium, family, business]}
+                        name: {type: string}
+                        categories: {type: array, items: {type: string}}
+                        without_subscription_minor: {type: integer, format: int64}
+                        ordinary_savings_minor: {type: integer, format: int64}
+                        special_savings_minor: {type: integer, format: int64}
+                        subscription_price_minor: {type: integer, format: int64}
+                        with_subscription_minor: {type: integer, format: int64}
+                        net_savings_minor: {type: integer, format: int64}
+                        extra_people: {type: integer}
+                        extra_price_minor: {type: integer, format: int64}
+                        limits:
+                          type: object
+                          required: [ordinary_limit_minor, special_limit_minor]
+                          properties:
+                            ordinary_limit_minor: {type: integer, format: int64}
+                            special_limit_minor: {type: integer, format: int64}
         '400': {$ref: '#/components/responses/AuthError'}
         '401': {$ref: '#/components/responses/AuthError'}
         '403': {$ref: '#/components/responses/AuthError'}

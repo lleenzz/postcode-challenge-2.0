@@ -128,7 +128,7 @@ test('регистрация, подключение, активация бон�
   await page.getByRole('link', { name: 'Рассчитать прогноз выгоды' }).click()
   const calculator = page.getByRole('main', { name: 'Калькулятор выгоды' })
   const quote = page.waitForResponse(response =>
-    new URL(response.url()).pathname === '/api/calc/subscription' &&
+    new URL(response.url()).pathname === '/api/demand/calc/subscription' &&
     response.request().method() === 'POST' &&
     Object.values(response.request().postDataJSON().quantities).includes(4),
   )

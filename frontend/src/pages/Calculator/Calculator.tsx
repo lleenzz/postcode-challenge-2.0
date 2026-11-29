@@ -22,7 +22,6 @@ import './Calculator.scss'
 interface Service {
   code: string
   name: string
-  price_minor: number
 }
 
 interface Plan {
@@ -66,7 +65,7 @@ const B2C_PRESETS: Preset[] = [
     description: '1–2 посылки в месяц',
     values: {
       shipping: 1,
-      packaging: 1,
+      packaging: 0,
       courier: 0,
       return: 0,
     },
@@ -78,7 +77,7 @@ const B2C_PRESETS: Preset[] = [
     description: 'Для покупок и подарков',
     values: {
       shipping: 4,
-      packaging: 4,
+      packaging: 2,
       courier: 1,
       return: 1,
     },
@@ -106,8 +105,8 @@ const B2B_PRESETS: Preset[] = [
     description: 'До 15 отправлений в месяц',
     values: {
       shipping: 15,
-      packaging: 15,
-      courier: 3,
+      packaging: 5,
+      courier: 2,
     },
   },
   {
@@ -118,8 +117,8 @@ const B2B_PRESETS: Preset[] = [
     description: 'Регулярные отправки заказов',
     values: {
       shipping: 45,
-      packaging: 40,
-      courier: 10,
+      packaging: 8,
+      courier: 4,
     },
   },
   {
@@ -130,8 +129,8 @@ const B2B_PRESETS: Preset[] = [
     description: 'Крупный объём и команда',
     values: {
       shipping: 90,
-      packaging: 80,
-      courier: 20,
+      packaging: 20,
+      courier: 10,
     },
   },
 ]
@@ -264,16 +263,14 @@ function ResultCard({
 
 export default function Calculator({
   embedded = false,
-  publicAccess = false,
   ready = true,
   onSelect,
 }: {
   embedded?: boolean
-  publicAccess?: boolean
   ready?: boolean
   onSelect?: (plan: string) => void
 }) {
-  const path = embedded || publicAccess ? '/demand/calc/subscription' : '/calc/subscription'
+  const path = '/demand/calc/subscription'
   const Title = embedded ? 'h2' : 'h1'
 
   const [params] = useSearchParams()
@@ -506,9 +503,6 @@ export default function Calculator({
                     <div key={service.code} className="calculator__service-card">
                       <div className="calculator__service-info">
                         <div className="calculator__service-name">{service.name}</div>
-                        <div className="calculator__service-meta">
-                          <span>{formatMoney(service.price_minor)} за ед.</span>
-                        </div>
                       </div>
 
                       <div className="calculator__stepper">

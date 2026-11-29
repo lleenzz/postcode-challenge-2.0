@@ -89,13 +89,15 @@ func TestPremiumQuoteSerializesEmptyCollectionsAsArrays(t *testing.T) {
 		t.Fatal(err)
 	}
 	var response struct {
-		Plans       []struct{ Categories []string `json:"categories"` } `json:"plans"`
-		Recommended *string                                    `json:"recommended_plan"`
+		Plans []struct {
+			Categories []string `json:"categories"`
+		} `json:"plans"`
+		Recommended *string `json:"recommended_plan"`
 	}
 	if err := json.Unmarshal(payload, &response); err != nil {
 		t.Fatal(err)
 	}
-	if response.Plans == nil || len(response.Plans) == 0 {
+	if len(response.Plans) == 0 {
 		t.Fatalf("plans must be a non-empty JSON array: %s", payload)
 	}
 	for _, plan := range response.Plans {

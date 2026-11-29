@@ -256,7 +256,7 @@ func resolveConsultation(rules []rule, model classification, query, scope string
 
 func validQuotePlan(code string) bool {
 	switch code {
-	case "standard", "pro", "ultra", "business":
+	case "standard", "pro", "ultra", "start", "premium", "family", "business":
 		return true
 	default:
 		return false

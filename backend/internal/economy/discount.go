@@ -11,20 +11,31 @@ const (
 const basisPoints = int64(10_000)
 
 type Offer struct {
-	Code                 string
-	Budget               Budget
-	FixedKopecks         int64
-	RateBPS              int64
-	OperationCapKopecks  int64
-	MarginKopecks        int64
-	IncrementalBPS       int64
-	OperationCostKopecks int64
+	FirstOperation, MaxUses, ExtraSeatUses int
+	Code                                   string
+	Budget                                 Budget
+	FixedKopecks                           int64
+	RateBPS                                int64
+	OperationCapKopecks                    int64
+	MarginKopecks                          int64
+	IncrementalBPS                         int64
+	OperationCostKopecks                   int64
 }
 
 type Discount struct {
 	OfferCode string
 	Budget    Budget
 	Kopecks   int64
+}
+
+// Eligible applies the current-period promotion thresholds before comparing prices.
+func (o Offer) Eligible(operation, used, extraSeats int, categorySelected, withShipment bool) bool {
+	if o.Budget == Base {
+		return categorySelected
+	}
+	return operation >= o.FirstOperation &&
+		(o.MaxUses == 0 || used < o.MaxUses+extraSeats*o.ExtraSeatUses) &&
+		(o.Code != "shipment_packaging" || withShipment)
 }
 
 // SelectDiscount evaluates each candidate against the same price after the ordinary

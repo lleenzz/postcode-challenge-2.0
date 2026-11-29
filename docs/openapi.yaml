@@ -935,7 +935,7 @@ paths:
               type: object
               required: [service, quantity]
               properties:
-                service: {type: string, enum: [shipping, packaging, courier]}
+                service: {type: string, enum: [shipping, packaging, shipping_with_packaging, courier]}
                 quantity: {type: integer, minimum: 1, maximum: 10}
       responses:
         '201':
@@ -2609,7 +2609,7 @@ components:
             type: object
             required: [service, quantity, spend_minor]
             properties:
-              service: {type: string, enum: [shipping, packaging, courier, redirect, storage]}
+              service: {type: string, enum: [shipping, packaging, shipping_with_packaging, courier, redirect, storage, fragile]}
               quantity: {type: integer, minimum: 1, maximum: 10}
               spend_minor: {type: integer, format: int64, minimum: 0}
   securitySchemes:

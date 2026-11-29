@@ -19,12 +19,20 @@ type cashbackItem struct {
 	Price int64  `json:"price_minor"`
 }
 
+const (
+	cashbackShippingPrice  = 100000
+	cashbackPackagingPrice = 10000
+	cashbackShipmentPack   = "shipping_with_packaging"
+)
+
 var cashbackCatalog = []cashbackItem{
-	{"shipping", "Отправление по России", 100000},
-	{"packaging", "Упаковка", 10000},
+	{"shipping", "Отправление по России", cashbackShippingPrice},
+	{"packaging", "Упаковка", cashbackPackagingPrice},
+	{cashbackShipmentPack, "Отправление с упаковкой", cashbackShippingPrice + cashbackPackagingPrice},
 	{"courier", "Вызов курьера или забор отправления", 35000},
 	{"redirect", "Платная переадресация", 20000},
 	{"storage", "Продлённое хранение", 15000},
+	{"fragile", "Платная отметка «Осторожно»", 12000},
 }
 
 type cashbackInput struct {

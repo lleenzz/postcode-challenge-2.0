@@ -86,9 +86,9 @@ ORDER BY starts_at LIMIT 1`, input.SubscriptionID, result.StartsAt, result.EndsA
 	}
 	err = tx.QueryRow(ctx, `
 INSERT INTO tariff_budget_periods
-    (subscription_id, tariff_code, tariff_version, starts_at, ends_at, base_limit_kopecks, extra_limit_kopecks, selected_categories)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`, input.SubscriptionID, input.TariffCode, input.TariffVersion,
-		result.StartsAt, result.EndsAt, result.BaseBudgetKopecks, result.ExtraBudgetKopecks, categories).Scan(&result.ID)
+    (subscription_id, tariff_code, tariff_version, starts_at, ends_at, base_limit_kopecks, extra_limit_kopecks, selected_categories, seats)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`, input.SubscriptionID, input.TariffCode, input.TariffVersion,
+		result.StartsAt, result.EndsAt, result.BaseBudgetKopecks, result.ExtraBudgetKopecks, categories, input.Seats).Scan(&result.ID)
 	if err != nil {
 		return Period{}, fmt.Errorf("insert budget period: %w", err)
 	}

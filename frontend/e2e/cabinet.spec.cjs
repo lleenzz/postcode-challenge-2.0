@@ -473,14 +473,14 @@ test('Прогноз Семьи и подключение с допместам�
   await page.getByLabel('Приоритетные визиты').fill('20')
   await page.getByRole('button', { name: 'Рассчитать', exact: true }).click()
   const result = page.getByRole('region', { name: 'Прогноз выгоды' })
-  await expect(result.getByText(/Базовая экономия 133,00/)).toBeVisible()
-  await expect(result.getByText(/Чистая выгода 66,00/)).toBeVisible()
+  await expect(result.getByText(/Базовая экономия 135,00/)).toBeVisible()
+  await expect(result.getByText(/Чистая выгода 243,00/)).toBeVisible()
   await result.getByText('Оценка сервисных привилегий').click()
   await expect(result.getByText('Экономия времени 30 мин.')).toBeVisible()
   await result.getByRole('link', { name: 'Условия подключения' }).click()
   await expect(page.getByLabel('Число мест')).toHaveValue('7')
   await expect(page.getByRole('checkbox', { name: 'Отправления и упаковка' })).toBeChecked()
-  await expect(page.getByRole('checkbox', { name: 'Курьер и доставка' })).toBeChecked()
+  await expect(page.getByRole('checkbox', { name: 'Курьер и доставка' })).not.toBeChecked()
   await expect(page.getByText(/К оплате 247,00/)).toBeVisible()
   const submit = page.getByRole('button', { name: 'Оформить подписку' })
   await expect(submit).toBeDisabled()
@@ -529,36 +529,36 @@ test('консультант отвечает о составе и годово�
   }
   expect((await ask('сколько баллов у меня')).text).toContain('0,00')
   expect((await ask('коч братан кооооч')).kind).toBe('out_of_scope')
-  expect((await ask('какеи виды подписок есть')).text).toMatch(/Стандарт.*Про.*Ультра/s)
+  expect((await ask('какеи виды подписок есть')).text).toMatch(/Старт.*Премиум.*Семья/s)
 
   const business = await ask('что в себя включает корпоративная подписка?')
-  expect(business.text).toMatch(/Бизнес.*сотрудников.*Дополнительное место.*%/s)
+  expect(business.text).toMatch(/Бизнес.*сотрудников.*Дополнительное место.*1760,00/s)
   expect(business.sources).toContainEqual(expect.objectContaining({ url: '/terms#company-rules' }))
 
   const details = await ask('какие есть виды подписок и что каждая из них в себя включает?')
-  for (const name of ['Стандарт', 'Про', 'Ультра']) {
+  for (const name of ['Старт', 'Премиум', 'Семья']) {
     const line = details.text.split('\n').find(row => row.startsWith(`«${name}»`))
-    expect(line).toMatch(/в месяц\..*%/)
+    expect(line).toMatch(/в месяц\..*из 4 категорий/)
   }
 
-  const annual = await ask('во сколько мне обойдется подписка про на год?')
-  expect(annual.text).toContain('Про — 1788,00 ₽ за 12 месяцев.')
+  const annual = await ask('во сколько мне обойдется подписка премиум на год?')
+  expect(annual.text).toContain('Премиум — 1188,00 ₽ за 12 месяцев.')
   expect(annual.text).toContain('ежемесячных платежей')
-  expect(annual.text).not.toContain('Ультра')
+  expect(annual.text).not.toContain('Семья')
 
   // The model must resolve the negation and pick one of two named plans.
   if (process.env.CABINET_TEST_LIVE_AI === '1') {
     const personalExpiry = await ask('когда истекут мои баллы?')
     expect(personalExpiry.kind).toBe('insufficient_data')
     expect(personalExpiry.text).toContain('нет ближайшей даты сгорания')
-    const selectedPrice = await ask('сколько заплачу за двенадцать месяцев, не за Ультра, а за Стандарт?')
-    expect(selectedPrice.text).toContain('Стандарт — 348,00 ₽ за 12 месяцев.')
-    expect(selectedPrice.text).not.toMatch(/Ультра|Про/)
-    const monthlyPrice = await ask('сколько заплачу за Про не на год, а за месяц?')
-    expect(monthlyPrice.text).toContain('Про — 149,00 ₽ в месяц.')
-    const selectedBenefits = await ask('за что платят при оформлении Ультра?')
-    expect(selectedBenefits.text).toContain('Семейный доступ')
-    expect(selectedBenefits.text).not.toContain('«Стандарт»')
+    const selectedPrice = await ask('сколько заплачу за двенадцать месяцев, не за Семью, а за Старт?')
+    expect(selectedPrice.text).toContain('Старт — 348,00 ₽ за 12 месяцев.')
+    expect(selectedPrice.text).not.toMatch(/Семья|Премиум/)
+    const monthlyPrice = await ask('сколько заплачу за Премиум не на год, а за месяц?')
+    expect(monthlyPrice.text).toContain('Премиум — 99,00 ₽ в месяц.')
+    const selectedBenefits = await ask('за что платят при оформлении Семьи?')
+    expect(selectedBenefits.text).toContain('Включено 5 участников')
+    expect(selectedBenefits.text).not.toContain('«Старт»')
 
   }
 })
@@ -576,7 +576,7 @@ test('GigaChat различает личную дату, баланс и общ�
     ['Как долго вообще действуют баллы после начисления?', 'answer', /шесть календарных месяцев/],
     ['Каким процентом оплаты можно закрыть покупку баллами?', 'answer', /30%/],
     ['Сколько баллов нужно для поступления в университет?', 'out_of_scope', /Почта Премиум/],
-    ['Какой срок действия у подписки Про?', 'answer', /месяц/],
+    ['Какой срок действия у подписки Премиум?', 'answer', /30 дней/],
     ['Посчитай, окупится ли подписка на отправлениях', 'clarification', /сколько/i],
     ['Что станет с подпиской после отключения автопродления?', 'answer', /конца/],
   ]

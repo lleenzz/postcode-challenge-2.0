@@ -25,7 +25,7 @@ class Intent(BaseModel):
     intent: Literal["offer", "cancellation", "calculator", "account", "report", "operations",
                     "invoices", "limits", "points", "points_expiry", "benefits", "points_rules", "benefits_rules", "plans", "plan_details", "compare", "duration", "price", "signup", "login",
                     "password", "activation", "pause", "family", "employees", "payment", "preorder", "off_topic", "unclear"]
-    plan: Literal["", "standard", "pro", "ultra", "business"] = ""
+    plan: Literal["", "standard", "pro", "ultra", "start", "premium", "family", "business"] = ""
     detail: Literal["", "expiry_rule", "next_expiry", "earn", "spend_cap", "pause", "resume", "cashback_order", "extra_usage", "cancel_steps", "renewal_effect", "remaining_benefits"] = ""
     passages: list[StrictInt] = Field(default_factory=list, max_length=4)
     period: Literal["", "month", "current_month", "previous_month", "year"] = ""
@@ -64,7 +64,7 @@ SYSTEM = (
     "plans: запрос только списка названий тарифов; plan_details: состав одного тарифа или нескольких, включая вопрос «какие тарифы есть и что входит в каждый»; "
     "Если спрашивают, что получат, за что платят или какие возможности доступны, выбери plan_details. "
     "Для price и plan_details заполняй plan только когда спрашивают об одном конкретном тарифе. "
-    "Допустимые plan: standard (Стандарт), pro (Про), ultra (Ультра), business (Бизнес или корпоративный). "
+    "Допустимые plan: start (Старт), premium (Премиум), family (Семья), business (Бизнес или корпоративный). "
     "Если вопрос исключает один тариф и просит цену другого, заполнение plan обязательно. "
     "Например, если нужна цена Про вместо Стандарта, верни {\"intent\":\"price\",\"plan\":\"pro\"}. "
     "compare: отличия двух тарифов; duration: срок действия подписки без вопроса о цене; "
@@ -206,7 +206,12 @@ class GigaChat:
             log.warning("gigachat http_status=%d", error.code)
         except ValidationError:
             log.warning("gigachat invalid_response")
-        except (URLError, OSError):
+        except URLError as error:
+            if isinstance(error.reason, ssl.SSLCertVerificationError):
+                log.warning("gigachat tls_certificate_verification_failed")
+            else:
+                log.warning("gigachat network_error")
+        except OSError:
             log.warning("gigachat network_error")
         except (ValueError, TypeError, KeyError, IndexError):
             log.warning("gigachat invalid_envelope")

@@ -17,11 +17,13 @@ type SeatPolicy struct {
 	netBPS, reserveBPS       int64
 }
 
+func (p SeatPolicy) ExtraSeats(seats int) int { return max(0, seats-p.included) }
+
 func (p SeatPolicy) Quote(seats int) (SeatQuote, bool) {
 	if seats < 1 || seats > MaxSeats || (seats > p.included && !p.supportsExtra) {
 		return SeatQuote{}, false
 	}
-	count := int64(max(0, seats-p.included))
+	count := int64(p.ExtraSeats(seats))
 	// Bound totals before multiplying by basis points. These limits exceed prototype prices.
 	const maxTotal = int64(1_000_000_000)
 	total := func(initial, increment int64) int64 {

@@ -43,7 +43,7 @@ WHERE r.tariff_code = 'business' AND r.tariff_version = 1 AND r.code = 'courier'
 	tests := []struct{ name, query, sqlState string }{
 		{"both fixed and rate", `UPDATE tariff_offer_rules SET fixed_kopecks = 1 WHERE tariff_code = 'business' AND code = 'courier'`, "23514"},
 		{"invalid coefficient", `UPDATE tariff_service_economics SET incremental_bps = 10001 WHERE service_code = 'courier'`, "23514"},
-		{"missing tariff version", `UPDATE tariff_offer_rules SET tariff_version = 2147483647 WHERE tariff_code = 'business' AND code = 'courier'`, "23503"},
+		{"missing tariff version", `UPDATE tariff_offer_rules SET tariff_version = 2147483647 WHERE tariff_code = 'business' AND tariff_version = 1 AND code = 'courier'`, "23503"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

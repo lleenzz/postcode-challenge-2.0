@@ -11,7 +11,7 @@ import (
 
 type budgetPeriod struct {
 	tariff                                     string
-	version                                    int
+	version, seats                             int
 	starts, ends                               time.Time
 	baseLimit, extraLimit, baseUsed, extraUsed int64
 }
@@ -25,9 +25,9 @@ func lockPeriod(ctx context.Context, tx pgx.Tx, scope OperationScope) (budgetPer
 	var now time.Time
 	err := tx.QueryRow(ctx, `
 SELECT tariff_code, tariff_version, starts_at, ends_at, base_limit_kopecks, extra_limit_kopecks,
-       base_used_kopecks, extra_used_kopecks
+       base_used_kopecks, extra_used_kopecks, seats
 FROM tariff_budget_periods WHERE id = $1 AND subscription_id = $2 FOR NO KEY UPDATE`, scope.PeriodID, scope.SubscriptionID).
-		Scan(&p.tariff, &p.version, &p.starts, &p.ends, &p.baseLimit, &p.extraLimit, &p.baseUsed, &p.extraUsed)
+		Scan(&p.tariff, &p.version, &p.starts, &p.ends, &p.baseLimit, &p.extraLimit, &p.baseUsed, &p.extraUsed, &p.seats)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, now, ErrBudgetNotFound
 	}
@@ -100,4 +100,31 @@ WHERE id = $1`, period, discount.Budget, amount)
 		return fmt.Errorf("update consumed budget: %w", err)
 	}
 	return nil
+}
+
+func eligiblePeriodOffers(ctx context.Context, tx pgx.Tx, input Charge, p budgetPeriod, offers []Offer, selected bool) ([]Offer, error) {
+	if input.OrdinaryDiscount > 0 {
+		return nil, nil
+	}
+	eligible := make([]Offer, 0, len(offers))
+	for _, offer := range offers {
+		if offer.Budget == Base {
+			if selected {
+				eligible = append(eligible, offer)
+			}
+			continue
+		}
+		var operations, used int
+		err := tx.QueryRow(ctx, `
+SELECT count(*) FILTER (WHERE service_code = $2), count(*) FILTER (WHERE offer_code = $3)
+FROM tariff_budget_operations WHERE period_id = $1 AND refunded_at IS NULL
+`, input.PeriodID, input.Service, offer.Code).Scan(&operations, &used)
+		if err != nil {
+			return nil, fmt.Errorf("read period promotion usage: %w", err)
+		}
+		if offer.Eligible(operations+1, used, max(0, p.seats-5), selected, input.WithShipment) {
+			eligible = append(eligible, offer)
+		}
+	}
+	return eligible, nil
 }

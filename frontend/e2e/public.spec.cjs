@@ -46,14 +46,14 @@ test('нулевой объём операций скрывает ссылки �
   await expect(results.getByRole('link')).toHaveCount(0)
 })
 
-test('вход для детального расчёта, выбор тарифа и предзапись', async ({ page }) => {
+test('публичный калькулятор отображает расчёт, выбор тарифа и предзапись', async ({ page }) => {
   const base = process.env.CABINET_TEST_URL ?? 'https://localhost:8443'
   await page.goto(base)
   await page.getByRole('link', { name: 'Рассчитать выгоду' }).click()
 
   const calculator = page.getByRole('main', { name: 'Калькулятор выгоды' })
-  await calculator.getByRole('link', { name: 'Войдите в аккаунт' }).click()
-  await expect(page).toHaveURL(/\/auth\/login\?return=calculator$/)
+  await expect(calculator.getByText('Отправление посылки')).toBeVisible()
+  await expect(calculator.getByRole('region', { name: 'Результаты расчёта' })).toContainText('Старт')
 
   await page.goto(base)
   await page.getByRole('link', { name: 'Выбрать Премиум', exact: true }).click()

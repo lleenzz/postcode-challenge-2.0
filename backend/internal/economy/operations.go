@@ -31,6 +31,8 @@ type Charge struct {
 	OperationScope
 	Service                 string
 	Price, OrdinaryDiscount int64
+	// WithShipment is set by the order service when packaging and shipping are purchased in one transaction.
+	WithShipment bool
 	// Categories must come from the subscription's selection for this period.
 	Categories []string
 }
@@ -85,8 +87,18 @@ func CompleteInTx(ctx context.Context, tx pgx.Tx, input Charge) (Operation, erro
 		return Operation{}, err
 	}
 	op = Operation{Service: input.Service, Price: input.Price, OrdinaryDiscount: input.OrdinaryDiscount, CompletedAt: now}
-	if rule, exists := rules[input.Service]; exists && slices.Contains(input.Categories, rule.Category) {
-		op.Discount = SelectDiscount(input.Price, input.OrdinaryDiscount, p.baseLimit-p.baseUsed, p.extraLimit-p.extraUsed, rule.Offers)
+	if rule, exists := rules[input.Service]; exists {
+		selected := slices.Contains(input.Categories, rule.Category)
+		offers := rule.Offers
+		if p.version >= 2 {
+			offers, err = eligiblePeriodOffers(ctx, tx, input, p, offers, selected)
+			if err != nil {
+				return Operation{}, err
+			}
+		} else if !selected {
+			offers = nil
+		}
+		op.Discount = SelectDiscount(input.Price, input.OrdinaryDiscount, p.baseLimit-p.baseUsed, p.extraLimit-p.extraUsed, offers)
 	}
 	if err := insertOperation(ctx, tx, input.OperationScope, p, op); err != nil {
 		return Operation{}, err

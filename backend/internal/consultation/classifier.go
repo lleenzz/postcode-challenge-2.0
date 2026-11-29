@@ -25,7 +25,7 @@ var namedLatinSubscription = regexp.MustCompile(`(?i)(?:подпис[а-яё]*|�
 // Words sent to the classifier are chosen from this vocabulary. Unknown
 // words, including names and identifiers missed by the regexp, stay in Go.
 var vocabulary = map[string]string{
-	"pro": "про", "ultra": "ультра", "standard": "стандарт", "premium": "премиум", "business": "бизнес",
+	"старт": "старт", "старта": "старт", "семьи": "семья", "семью": "семья", "pro": "про", "ultra": "ультра", "standard": "стандарт", "premium": "премиум", "business": "бизнес",
 	"netflix": "сторонний сервис", "нетфликс": "сторонний сервис", "кинопоиск": "сторонний сервис",
 	"оператора": "оператор", "мобильного": "мобильный", "мобильной": "мобильный", "связи": "связь",
 	"университет": "университет", "поступления": "поступление", "поступить": "поступление", "егэ": "егэ", "мгу": "университет",

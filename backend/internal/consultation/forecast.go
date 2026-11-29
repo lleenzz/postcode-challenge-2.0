@@ -32,7 +32,7 @@ func (s scenarios) historyForecast(ctx context.Context, plan string, now time.Ti
 	text := savingsLines(quote, plan, 1)
 	text += fmt.Sprintf("\nПрогноз на год по вашим операциям за %s — %s. Повторяем объёмы этих трёх месяцев четыре раза, применяя лимиты отдельно в каждом месяце. Учитываются только записанные операции по услугам калькулятора. Цены и лимиты демонстрационные.",
 		start.Format("01.2006"), end.AddDate(0, -1, 0).Format("01.2006"))
-	return replyTo("answer", text, "calculator", "demo-v1", "Калькулятор выгоды", "/calculator"), true, nil
+	return replyTo("answer", text, "calculator", "demo-v1", "Калькулятор выгоды", "/calculator/versioned"), true, nil
 }
 
 var proPlanMention = regexp.MustCompile(`(?:^|[^а-яё])(?:(?:тариф[а-яё]*|подписк[а-яё]*|стоит|цен[а-яё]*)\s+про(?:$|[^а-яё])|[«"„]про[»"“]|про\s+(?:и\s+(?:стандарт|ультра|бизнес)|отлич[а-яё]*\s+от)|(?:стандарт|ультра|бизнес)\s+(?:и|от)\s+про(?:$|[^а-яё])|от\s+про[?.!]*$)`)
@@ -46,6 +46,12 @@ func comparisonPlans(question string) map[string]bool {
 		return !unicode.IsLetter(r)
 	}) {
 		switch word {
+		case "старт", "старта":
+			result["start"] = true
+		case "премиум", "премиума":
+			result["premium"] = true
+		case "семья", "семьи", "семью":
+			result["family"] = true
 		case "стандарт", "стандарта":
 			result["standard"] = true
 		case "бизнес", "бизнеса":
@@ -85,6 +91,9 @@ func describeTariffs(plans []calc.Plan, selected map[string]bool, audience strin
 			benefits = append(benefits, detail)
 		}
 		price := fmt.Sprintf("«%s» — %s в месяц.", plan.Name, rub(plan.Price))
+		if plan.Code == "family" {
+			price += fmt.Sprintf(" Включено %d участников. Дополнительное место — %s в месяц.", plan.SeatsIncluded, rub(plan.ExtraSeatPrice))
+		}
 		if audience == "b2b" && plan.SeatsIncluded > 0 {
 			price += fmt.Sprintf(" В базовую стоимость входят места для %d сотрудников. Дополнительное место — %s в месяц.", plan.SeatsIncluded, rub(plan.ExtraSeatPrice))
 		}

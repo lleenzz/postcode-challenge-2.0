@@ -1,7 +1,8 @@
 import json
+import ssl
 import time
 import unittest
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 
 from pydantic import ValidationError
 
@@ -95,6 +96,15 @@ class ProviderTest(unittest.TestCase):
                 self.assertIsNone(provider.classify("тариф"))
                 if isinstance(failure, HTTPError):
                     self.assertGreater(provider.next_request - time.monotonic(), 55)
+
+    def test_tls_failure_logs_reason_without_exception_details(self):
+        def post(*_args):
+            raise URLError(ssl.SSLCertVerificationError("private details"))
+
+        provider = GigaChat("demo", "GIGACHAT_API_PERS", post)
+        with self.assertLogs("consultation", level="WARNING") as logs:
+            self.assertIsNone(provider.classify("тариф"))
+        self.assertEqual(logs.output, ["WARNING:consultation:gigachat tls_certificate_verification_failed"])
 
     def test_missing_key(self):
         def post(*_args):

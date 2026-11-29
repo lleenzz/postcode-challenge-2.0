@@ -17,8 +17,10 @@ type ServiceRules struct {
 func LoadRules(ctx context.Context, tx pgx.Tx, code string, version int, service string) (map[string]ServiceRules, error) {
 	rows, err := tx.Query(ctx, `
 SELECT s.code, s.category_code, r.code, r.budget, r.fixed_kopecks, r.rate_bps,
-       r.operation_cap_kopecks, COALESCE(e.margin_kopecks, 0),
-       COALESCE(e.incremental_bps, 0), COALESCE(e.operation_cost_kopecks, 0)
+       r.operation_cap_kopecks, COALESCE(r.expected_margin_kopecks, e.margin_kopecks, 0),
+       CASE WHEN r.expected_margin_kopecks IS NULL THEN COALESCE(e.incremental_bps, 0) ELSE 10000 END,
+       CASE WHEN r.expected_margin_kopecks IS NULL THEN COALESCE(e.operation_cost_kopecks, 0) ELSE 300 END,
+       r.first_operation, COALESCE(r.max_uses, 0), r.extra_seat_uses
 FROM tariff_offer_rules r
 JOIN tariff_versions t ON (t.code, t.version) = (r.tariff_code, r.tariff_version)
 JOIN tariff_services s ON s.code = r.service_code
@@ -37,7 +39,8 @@ ORDER BY s.code, r.code`, code, version, service)
 		var serviceCode, category string
 		var offer Offer
 		if err := rows.Scan(&serviceCode, &category, &offer.Code, &offer.Budget, &offer.FixedKopecks, &offer.RateBPS,
-			&offer.OperationCapKopecks, &offer.MarginKopecks, &offer.IncrementalBPS, &offer.OperationCostKopecks); err != nil {
+			&offer.OperationCapKopecks, &offer.MarginKopecks, &offer.IncrementalBPS, &offer.OperationCostKopecks,
+			&offer.FirstOperation, &offer.MaxUses, &offer.ExtraSeatUses); err != nil {
 			return nil, fmt.Errorf("read tariff rule: %w", err)
 		}
 		item := rules[serviceCode]

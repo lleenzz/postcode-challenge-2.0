@@ -25,9 +25,16 @@ type usageItem struct {
 	bonus string
 }
 
+const (
+	usageShippingPrice  = 100000
+	usagePackagingPrice = 10000
+	usageShipmentPack   = "shipping_with_packaging"
+)
+
 var usageCatalog = []usageItem{
-	{"shipping", "Отправление", 100000, "shipping_discount"},
-	{"packaging", "Упаковка", 10000, "packaging_discount"},
+	{"shipping", "Отправление", usageShippingPrice, "shipping_discount"},
+	{"packaging", "Упаковка", usagePackagingPrice, "packaging_discount"},
+	{usageShipmentPack, "Отправление с упаковкой", usageShippingPrice + usagePackagingPrice, ""},
 	{"courier", "Сбор партии курьером", 35000, "courier_discount"},
 }
 
@@ -214,10 +221,14 @@ SELECT EXISTS (
 		return 0, 0, true, nil
 	}
 	digest := sha256.Sum256([]byte(key))
+	service, price := item.Code, item.Price
+	if item.Code == usageShipmentPack {
+		service, price = "shipping", usageShippingPrice
+	}
 	for unit := range quantity {
 		scope.Key = fmt.Sprintf("company:%d:%x:%d", actor, digest, unit)
 		op, err := economy.CompleteInTx(ctx, tx, economy.Charge{
-			OperationScope: scope, Service: item.Code, Price: item.Price, Categories: categories,
+			OperationScope: scope, Service: service, Price: price, Categories: categories,
 		})
 		if err != nil {
 			return 0, 0, true, err
@@ -225,6 +236,20 @@ SELECT EXISTS (
 		saved += op.Discount.Kopecks
 		if op.Discount.Budget == economy.Extra {
 			extra += op.Discount.Kopecks
+		}
+		if item.Code == usageShipmentPack {
+			scope.Key = fmt.Sprintf("company:%d:%x:%d", actor, digest, quantity+unit)
+			packageOp, err := economy.CompleteInTx(ctx, tx, economy.Charge{
+				OperationScope: scope, Service: "packaging", Price: usagePackagingPrice,
+				Categories: categories, WithShipment: true,
+			})
+			if err != nil {
+				return 0, 0, true, err
+			}
+			saved += packageOp.Discount.Kopecks
+			if packageOp.Discount.Budget == economy.Extra {
+				extra += packageOp.Discount.Kopecks
+			}
 		}
 	}
 	return saved, extra, true, nil

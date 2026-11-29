@@ -296,7 +296,7 @@ func (s scenarios) respond(ctx context.Context, rules []rule, provider classifyI
 				lines = append(lines, fmt.Sprintf("%s — подписка %s, итог после оплаты %s.", plan.Name, rub(plan.Price), rub(plan.Net)))
 			}
 			body := "Сравнение за месяц. Цены и лимиты — демодопущения.\n" + strings.Join(lines, "\n") + "\n" + quote.Explanation
-			return replyTo("answer", body, "calculator", "demo-v1", "Калькулятор выгоды", "/calculator"), nil
+			return replyTo("answer", body, "calculator", "demo-v1", "Калькулятор выгоды", "/calculator/versioned"), nil
 		}
 	}
 	result := resolveConsultation(rules, model, query, input.Context)
@@ -352,7 +352,7 @@ func (s scenarios) respond(ctx context.Context, rules []rule, provider classifyI
 
 func (s scenarios) annualComparison(ctx context.Context, question, audience, plan string, monthly, continuing bool) (answer, error) {
 	volumes, seats, valid := quantities(question)
-	result := replyTo("clarification", "", "calculator", "demo-v1", "Калькулятор выгоды", "/calculator")
+	result := replyTo("clarification", "", "calculator", "demo-v1", "Калькулятор выгоды", "/calculator/versioned")
 	result.Annual, result.Plan = true, plan
 	if !valid {
 		result.Text = "Укажите до 10 000 единиц каждой услуги за месяц."

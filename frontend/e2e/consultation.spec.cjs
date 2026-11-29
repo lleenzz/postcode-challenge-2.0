@@ -53,30 +53,31 @@ test('чат сравнивает тарифы по объёму услуг из
   await expect(dialog.getByText('Сколько отправлений у вас за месяц?')).toBeVisible()
   await ask('5')
   const result = dialog.getByText(/Сравнение за месяц/)
-  await expect(result).toContainText(/демодопущения.*Стандарт.*29,00.*Про.*149,00.*Ультра.*399,00/s)
+  await expect(result).toContainText(/демодопущения.*Старт.*29,00.*Премиум.*99,00.*Семья.*169,00/s)
   const csrf = await page.request.get(new URL('/api/auth/csrf', base).href)
   expect(csrf.status()).toBe(200)
   const { token } = await csrf.json()
   const readEstimate = async () => {
-    const estimate = await page.request.post(new URL('/api/demand/calc', base).href, {
+    const estimate = await page.request.post(new URL('/api/economy/calculate', base).href, {
       headers: { 'X-CSRF-Token': token, Connection: 'close' },
-      data: { audience: 'b2c', quantities: { shipping_discount: 5 }, seats: 0 },
+      data: { mode: 'b2c', seats: 1, operations: [{ service: 'shipping', quantity: 5, price_kopecks: 50000 }] },
       timeout: 5000,
     })
     expect(estimate.status()).toBe(200)
     return estimate.json()
   }
-  const { plans } = await readEstimate().catch(error => {
+  const { items } = await readEstimate().catch(error => {
     // CI can lose the response body after the headers arrive. Repeat only this calculation.
     if (!/^apiRequestContext\.post: aborted\b/m.test(error.message)) throw error
     console.warn('Retrying comparison calculation after the response was aborted.')
     return readEstimate()
   })
-  expect(plans).toHaveLength(3)
-  for (const tariff of plans) {
-    const absolute = Math.abs(tariff.net_minor)
-    const formatted = `${tariff.net_minor < 0 ? '−' : ''}${Math.trunc(absolute / 100)},${String(absolute % 100).padStart(2, '0')} ₽`
-    await expect(result).toContainText(`${tariff.name} — подписка`)
+  expect(items).toHaveLength(2)
+  const tariffNames = { start: 'Старт', premium: 'Премиум' }
+  for (const tariff of items) {
+    const absolute = Math.abs(tariff.net_savings_kopecks)
+    const formatted = `${tariff.net_savings_kopecks < 0 ? '−' : ''}${Math.trunc(absolute / 100)},${String(absolute % 100).padStart(2, '0')} ₽`
+    await expect(result).toContainText(`${tariffNames[tariff.code]} — подписка`)
     await expect(result).toContainText(`итог после оплаты ${formatted}`)
   }
 })
@@ -98,20 +99,20 @@ test('чат учитывает год и объёмы из следующего
   const send = dialog.getByRole('button', { name: 'Отправить' })
   await question.fill('Посчитай сколько будет стоить подписка Премиум на год и насколько это мне выгодго')
   await send.click()
-  await expect(dialog.getByText(/348,00 ₽ за 12 месяцев/)).toContainText('укажите обычный объём услуг за месяц')
+  await expect(dialog.getByText(/1188,00 ₽ за 12 месяцев/)).toContainText('укажите обычный объём услуг за месяц')
   await question.fill('5 посылок и 2 вызова курьера')
   await send.click()
-  await expect(dialog.getByText(/подписка 348,00 ₽ за год/)).toContainText('Прогноз при одинаковом объёме услуг каждый месяц')
+  await expect(dialog.getByText(/подписка 1188,00 ₽ за год/)).toContainText('Прогноз при одинаковом объёме услуг каждый месяц')
 })
 
 test('чат показывает различия выбранных тарифов', async ({ page }) => {
   await page.goto(process.env.CABINET_TEST_URL ?? 'https://localhost:8443')
   await page.getByRole('button', { name: 'Консультант' }).click()
   const dialog = page.getByRole('dialog', { name: 'Консультант' })
-  await dialog.getByLabel('Ваш вопрос').fill('Чем Про отличается от Ультра?')
+  await dialog.getByLabel('Ваш вопрос').fill('Чем Премиум отличается от Семьи?')
   await dialog.getByRole('button', { name: 'Отправить' }).click()
-  const comparison = dialog.getByText(/«Про» — 149,00 ₽ в месяц/)
-  await expect(comparison).toContainText('«Ультра» — 399,00 ₽ в месяц')
-  await expect(comparison).toContainText(/курьер/i)
+  const comparison = dialog.getByText(/«Премиум» — 99,00 ₽ в месяц/)
+  await expect(comparison).toContainText('«Семья» — 169,00 ₽ в месяц')
+  await expect(comparison).toContainText(/3 из 4 категорий/i)
   await expect(dialog.getByRole('link', { name: 'Тарифы и льготы' })).toHaveAttribute('href', '/#plans-title')
 })

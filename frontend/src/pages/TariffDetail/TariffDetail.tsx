@@ -20,7 +20,6 @@ import { loadSession } from '../../api/auth'
 import { loadPublicPlans } from '../../api/demand'
 import { fetchCategories, fetchTariffs } from '../../api/economy'
 import {
-  formatBonusLimits,
   formatRubles,
   mergeTariffCatalog,
   resolveTariffSlug,
@@ -32,8 +31,19 @@ const FALLBACK_CATEGORIES = [
   { code: 'pickup_storage', name: 'Получение и хранение', available_to_business: true },
   { code: 'courier_delivery', name: 'Курьер и доставка', available_to_business: true },
   { code: 'protection_returns', name: 'Защита и возвраты', available_to_business: true },
-  { code: 'press_documents_goods', name: 'Пресса, документы и товары', available_to_business: true },
-  { code: 'cashback', name: 'Почта.Бонус+', available_to_business: false },
+]
+
+const PERSONAL_OFFERS = [
+  { name: 'Повторная отправка со второй посылки', discount: 20, uses: { start: 1, premium: 4, family: 6, business: 0 } },
+  { name: 'Упаковка вместе с отправлением', discount: 10, uses: { start: 1, premium: 3, family: 5, business: 0 } },
+  { name: 'Платная доставка на дом', discount: 30, uses: { start: 1, premium: 2, family: 3, business: 0 } },
+  { name: 'Платная отметка «Осторожно»', discount: 15, uses: { start: 1, premium: 2, family: 3, business: 0 } },
+]
+
+const BUSINESS_OFFERS = [
+  { name: 'Повторная отправка с одиннадцатой посылки', discount: 30, uses: { start: 0, premium: 0, family: 0, business: 35 } },
+  { name: 'Вызов курьера для забора партии', discount: 50, uses: { start: 0, premium: 0, family: 0, business: 15 } },
+  { name: 'Упаковка вместе с отправлением', discount: 10, uses: { start: 0, premium: 0, family: 0, business: 20 } },
 ]
 
 export default function TariffDetail() {
@@ -75,10 +85,6 @@ export default function TariffDetail() {
   const availableCategories = current?.isBusiness
     ? categories.filter((c) => c.available_to_business)
     : categories
-
-  const bonusMap = new Map(
-    mergedTariffs.flatMap((t) => t.apiBonuses.map((b) => [b.code, b.name] as const))
-  )
 
   if (!current) {
     return (
@@ -258,43 +264,20 @@ export default function TariffDetail() {
                   </div>
                 </div>
 
-                {current.apiBonuses.length > 0 ? (
-                  <ul className="tariff-detail__bonuses-list">
-                    {current.apiBonuses.map((bonus) => (
-                      <li key={bonus.id} className="tariff-detail__bonus-item">
-                        <div className="tariff-detail__bonus-top">
-                          <span className="tariff-detail__bonus-name">{bonus.name}</span>
-                          <span className="tariff-detail__bonus-val">{formatBonusLimits(bonus)}</span>
-                        </div>
-                        {bonus.exclusions && (
-                          <p className="tariff-detail__bonus-excl">{bonus.exclusions}</p>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <ul className="tariff-detail__bonuses-list">
-                    <li className="tariff-detail__bonus-item">
+                <h3>Специальные предложения</h3>
+                <ul className="tariff-detail__bonuses-list">
+                  {(current.isBusiness ? BUSINESS_OFFERS : PERSONAL_OFFERS).map(offer => (
+                    <li key={offer.name} className="tariff-detail__bonus-item">
                       <div className="tariff-detail__bonus-top">
-                        <span className="tariff-detail__bonus-name">Приоритетное обслуживание</span>
-                        <span className="tariff-detail__bonus-val">{current.fastTrackSummary}</span>
+                        <span className="tariff-detail__bonus-name">{offer.name}</span>
+                        <span className="tariff-detail__bonus-val">{offer.discount} ₽ · до {offer.uses[current.slug]} раз за период</span>
                       </div>
                     </li>
-                    <li className="tariff-detail__bonus-item">
-                      <div className="tariff-detail__bonus-top">
-                        <span className="tariff-detail__bonus-name">Курьерские привилегии</span>
-                        <span className="tariff-detail__bonus-val">{current.courierSummary}</span>
-                      </div>
-                    </li>
-                    <li className="tariff-detail__bonus-item">
-                      <div className="tariff-detail__bonus-top">
-                        <span className="tariff-detail__bonus-name">Пауза и управление</span>
-                        <span className="tariff-detail__bonus-val">{current.pauseSummary}</span>
-                      </div>
-                    </li>
-                  </ul>
-                )}
-
+                  ))}
+                </ul>
+                <p>Акции расходуют отдельный лимит. Последняя скидка может быть частичной. Остатки не переносятся.</p>
+                {current.slug === 'family' && <p>Каждое допместо добавляет 20 ₽ к обычному лимиту, 50 ₽ к лимиту акций и по одной акции на повторную отправку и доставку.</p>}
+                {current.isBusiness && <p>Каждое допместо добавляет 115 ₽ к обычному лимиту, 185 ₽ к лимиту акций, пять акций на отправку и одну на вызов курьера.</p>}
                 {current.isAssumption && (
                   <p className="tariff-detail__assumption-note">
                     <Info size={15} />
@@ -454,32 +437,11 @@ export default function TariffDetail() {
                     ))}
                   </tr>
                   <tr>
-                    <th scope="row">Пробный период (предзапись)</th>
+                    <th scope="row">Период подписки</th>
                     {mergedTariffs.map((item) => (
-                      <td
-                        key={item.slug}
-                        className={item.slug === current.slug ? 'is-current-col' : undefined}
-                      >
-                        {item.trialDays ? `${item.trialDays} дней` : '14 дней по предзаписи'}
-                      </td>
+                      <td key={item.slug} className={item.slug === current.slug ? 'is-current-col' : undefined}>30 дней</td>
                     ))}
                   </tr>
-                  {Array.from(bonusMap, ([code, name]) => (
-                    <tr key={code}>
-                      <th scope="row">{name}</th>
-                      {mergedTariffs.map((item) => {
-                        const bonus = item.apiBonuses.find((b) => b.code === code)
-                        return (
-                          <td
-                            key={item.slug}
-                            className={item.slug === current.slug ? 'is-current-col' : undefined}
-                          >
-                            {bonus ? formatBonusLimits(bonus) : '—'}
-                          </td>
-                        )
-                      })}
-                    </tr>
-                  ))}
                 </tbody>
               </table>
             </div>

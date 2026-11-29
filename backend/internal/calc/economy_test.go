@@ -67,7 +67,7 @@ func TestEconomyForecastPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(items) != 1 || items[0].PriceKopecks != 24700 || items[0].Base != 13300 || items[0].Extra != 35700 {
+	if len(items) != 1 || items[0].PriceKopecks != 24700 || items[0].Base != 13500 || items[0].Extra != 35500 {
 		t.Fatalf("family forecast = %+v", items)
 	}
 }

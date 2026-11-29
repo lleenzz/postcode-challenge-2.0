@@ -26,7 +26,7 @@ func versionedFixtureConsent(t *testing.T, f *fixture) {
 
 func TestVersionedFamilyCheckoutPostgres(t *testing.T) {
 	f := setup(t)
-	input := versionedPurchase{Plan: "family", Version: 1, Seats: 7, Categories: []string{"shipping_packaging"},
+	input := versionedPurchase{Plan: "family", Version: 2, Seats: 7, Categories: []string{"shipping_packaging"},
 		Token: "tok_success", Accepted: true, Terms: VersionedTerms, PersonalDataConsent: true, ConsentVersion: CheckoutConsentVersion, Price: 24700}
 	const path = "/subscriptions/checkout"
 	response := f.request("POST", path, "without-csrf", f.session, false, input)
@@ -73,11 +73,11 @@ func TestVersionedFamilyCheckoutPostgres(t *testing.T) {
 		t.Fatalf("checkout consent: count=%d error=%v", consents, err)
 	}
 	charge := f.want("POST", "/cashback/orders", "shipping", cashbackInput{Service: "shipping", Quantity: 1}, 201)
-	if charge["premium_discount_kopecks"] != float64(1500) {
+	if charge["premium_discount_kopecks"] != float64(5000) {
 		t.Fatalf("budget was not applied: %v", charge)
 	}
 	summary := f.want("GET", "/subscription/summary", "", nil, 200)
-	if summary["base_budget_remaining_minor"] != float64(11800) || summary["extra_budget_remaining_minor"] != float64(35700) {
+	if summary["base_budget_remaining_minor"] != float64(8500) || summary["extra_budget_remaining_minor"] != float64(35500) {
 		t.Fatalf("incorrect remaining budgets: %v", summary)
 	}
 	selection := f.want("POST", "/subscription/categories", "", map[string][]string{"categories": {"courier_delivery"}}, 200)
@@ -96,7 +96,7 @@ ORDER BY starts_at`, f.user)
 		t.Fatal(err)
 	}
 	defer rows.Close()
-	for i, used := range []int64{1500, 0} {
+	for i, used := range []int64{5000, 0} {
 		var start, end time.Time
 		var base, extra, actualUsed int64
 		var categories []string
@@ -106,7 +106,7 @@ ORDER BY starts_at`, f.user)
 		if err := rows.Scan(&start, &end, &base, &extra, &actualUsed, &categories); err != nil {
 			t.Fatal(err)
 		}
-		if end.Sub(start) != economy.PaidPeriodDuration || base != 13300 || extra != 35700 ||
+		if end.Sub(start) != economy.PaidPeriodDuration || base != 13500 || extra != 35500 ||
 			actualUsed != used || len(categories) != 1 || categories[0] != []string{"shipping_packaging", "courier_delivery"}[i] {
 			t.Fatalf("period %v %v %d %d %d %v", start, end, base, extra, actualUsed, categories)
 		}
@@ -119,20 +119,20 @@ ORDER BY starts_at`, f.user)
 func TestSharedVersionedFamilyBudgetPostgres(t *testing.T) {
 	owner, member, outsider := setup(t), setup(t), setup(t)
 	versionedFixtureConsent(t, owner)
-	input := versionedPurchase{Plan: "family", Version: 1, Seats: 5, Categories: []string{"shipping_packaging"},
+	input := versionedPurchase{Plan: "family", Version: 2, Seats: 5, Categories: []string{"shipping_packaging"},
 		Token: "tok_success", Accepted: true, Terms: VersionedTerms, PersonalDataConsent: true, ConsentVersion: CheckoutConsentVersion, Price: 16900}
 	owner.want("POST", "/subscriptions/checkout", "family", input, 201)
 	const family = "/subscription/family"
 	invite := owner.want("POST", family+"/invite", "", nil, 201)
 	member.want("POST", family+"/accept", "", map[string]any{"token": invite["token"]}, 200)
 	order := cashbackInput{Service: "shipping", Quantity: 1}
-	for _, actor := range []*fixture{owner, member} {
-		if got := actor.want("POST", "/cashback/orders", "same-key", order, 201); got["premium_discount_kopecks"] != float64(1500) {
+	for i, actor := range []*fixture{owner, member} {
+		if got := actor.want("POST", "/cashback/orders", "same-key", order, 201); got["premium_discount_kopecks"] != float64([]int{5000, 4500}[i]) {
 			t.Fatalf("missing family budget discount: %v", got)
 		}
 	}
 	summary := member.want("GET", "/subscription/summary", "", nil, 200)
-	if summary["family_saved_minor"] != float64(1500) || summary["base_budget_remaining_minor"] != float64(6500) ||
+	if summary["family_saved_minor"] != float64(4500) || summary["base_budget_remaining_minor"] != float64(0) ||
 		summary["shared_budget"] != true {
 		t.Fatalf("incorrect family budget summary: %v", summary)
 	}
@@ -144,7 +144,7 @@ func TestSharedVersionedFamilyBudgetPostgres(t *testing.T) {
 	member.want("POST", fmt.Sprintf("/cashback/orders/%.0f/refund", got["id"]), "family-refund", nil, 200)
 	var used int64
 	if err := owner.db.QueryRow(t.Context(), `SELECT p.base_used_kopecks FROM tariff_budget_periods p
-		JOIN subscriptions s ON s.id=p.subscription_id WHERE s.user_id=$1`, owner.user).Scan(&used); err != nil || used != 1500 {
+		JOIN subscriptions s ON s.id=p.subscription_id WHERE s.user_id=$1`, owner.user).Scan(&used); err != nil || used != 5000 {
 		t.Fatalf("shared budget after member refund: %d, %v", used, err)
 	}
 	for range 4 {
@@ -158,7 +158,7 @@ func TestSharedVersionedFamilyBudgetPostgres(t *testing.T) {
 func TestUnusedTariffBudgetPostgres(t *testing.T) {
 	f := setup(t)
 	versionedFixtureConsent(t, f)
-	input := versionedPurchase{Plan: "family", Version: 1, Seats: 5, Categories: []string{"shipping_packaging"},
+	input := versionedPurchase{Plan: "family", Version: 2, Seats: 5, Categories: []string{"shipping_packaging"},
 		Token: "tok_success", Accepted: true, Terms: VersionedTerms, PersonalDataConsent: true, ConsentVersion: CheckoutConsentVersion, Price: 16900}
 	f.want("POST", "/subscriptions/checkout", "family", input, 201)
 	const summary = "/subscription/summary"
@@ -222,7 +222,7 @@ func TestSixthCompanySeatPostgres(t *testing.T) {
 		}
 	}
 	seats(5)
-	input := versionedPurchase{Company: company, Plan: "business", Version: 1, Seats: 5, Categories: []string{"courier_delivery"},
+	input := versionedPurchase{Company: company, Plan: "business", Version: 2, Seats: 5, Categories: []string{"courier_delivery"},
 		Token: "tok_success", Accepted: true, Terms: VersionedTerms, PersonalDataConsent: true, ConsentVersion: CheckoutConsentVersion, Price: 125000}
 	const checkout = "/subscriptions/checkout"
 	five := admin.want("POST", checkout, "paid-five", input, 201)
@@ -256,7 +256,7 @@ func TestSixthCompanySeatPostgres(t *testing.T) {
 	err = admin.db.QueryRow(t.Context(), `SELECT s.price_minor_snapshot,p.base_limit_kopecks,p.extra_limit_kopecks
 		FROM tariff_budget_periods p JOIN subscriptions s ON s.id=p.subscription_id WHERE s.id=$1`,
 		int64(out["id"].(float64))).Scan(&price, &base, &extra)
-	if err != nil || price != 145000 || base != 85000 || extra != 211200 {
+	if err != nil || price != 145000 || base != 85500 || extra != 194500 {
 		t.Fatalf("incorrect six-seat checkout: price %d base %d extra %d, %v", price, base, extra, err)
 	}
 }
@@ -272,7 +272,7 @@ func TestVersionedBusinessCheckoutPostgres(t *testing.T) {
 			t.Error(err)
 		}
 	}()
-	input := versionedPurchase{Company: company, Plan: "business", Version: 1, Seats: 7, Categories: []string{"courier_delivery"},
+	input := versionedPurchase{Company: company, Plan: "business", Version: 2, Seats: 7, Categories: []string{"courier_delivery"},
 		Token: "tok_success", Accepted: true, Terms: VersionedTerms, PersonalDataConsent: true, ConsentVersion: CheckoutConsentVersion, Price: 165000}
 	const path = "/subscriptions/checkout"
 	f.want("POST", path, "outside", input, 404)
@@ -334,7 +334,7 @@ VALUES ($1,149000,'paid',date_trunc('month',$2::timestamptz AT TIME ZONE 'Europe
 	}
 	purchase := f.want("POST", usagePath, "courier", courier, 201)
 	replay := f.want("POST", usagePath, "courier", courier, 201)
-	if purchase["id"] != replay["id"] || purchase["saved_minor"] != float64(9000) || purchase["charged_minor"] != float64(61000) {
+	if purchase["id"] != replay["id"] || purchase["saved_minor"] != float64(10500) || purchase["charged_minor"] != float64(59500) {
 		t.Fatalf("unexpected corporate operation: %v; replay: %v", purchase, replay)
 	}
 	shipping := f.want("POST", usagePath, "shipping", map[string]any{"service": "shipping", "quantity": 1}, 201)
@@ -344,7 +344,7 @@ VALUES ($1,149000,'paid',date_trunc('month',$2::timestamptz AT TIME ZONE 'Europe
 	var base, extra, baseUsed, extraUsed int64
 	err := f.db.QueryRow(t.Context(), `SELECT p.base_limit_kopecks,p.extra_limit_kopecks,p.base_used_kopecks,p.extra_used_kopecks FROM tariff_budget_periods p
 JOIN subscriptions s ON s.id=p.subscription_id WHERE s.company_id=$1`, company).Scan(&base, &extra, &baseUsed, &extraUsed)
-	if err != nil || base != 96000 || extra != 246400 || baseUsed != 0 || extraUsed != 9000 {
+	if err != nil || base != 97000 || extra != 213000 || baseUsed != 10500 || extraUsed != 0 {
 		t.Fatalf("company budgets = %d %d %d %d %v", base, extra, baseUsed, extraUsed, err)
 	}
 	subID := int64(out["id"].(float64))
@@ -372,7 +372,7 @@ func TestVersionedPendingCheckoutPostgres(t *testing.T) {
 	f := setup(t)
 	previous := f.want("POST", "/subscription", "old", f.purchase("tok_success", false), 201)
 	f.want("POST", "/subscription/cancel", "", nil, 200)
-	input := versionedPurchase{Plan: "start", Version: 1, Seats: 1, Categories: []string{"shipping_packaging"},
+	input := versionedPurchase{Plan: "start", Version: 2, Seats: 1, Categories: []string{"shipping_packaging"},
 		Token: "tok_pending", Accepted: true, Terms: VersionedTerms, PersonalDataConsent: true, ConsentVersion: CheckoutConsentVersion, Price: 2900}
 	out := f.want("POST", "/subscriptions/checkout", "pending-start", input, 202)
 	f.want("POST", "/bonuses/"+strconv.FormatInt(f.bonusID, 10)+"/activate", "", nil, 200)
@@ -402,7 +402,7 @@ func TestVersionedPendingCheckoutPostgres(t *testing.T) {
 
 func TestVersionedScheduledPausePostgres(t *testing.T) {
 	f := setup(t)
-	input := versionedPurchase{Plan: "start", Version: 1, Seats: 1, Categories: []string{"shipping_packaging"},
+	input := versionedPurchase{Plan: "start", Version: 2, Seats: 1, Categories: []string{"shipping_packaging"},
 		Token: "tok_success", Accepted: true, Terms: VersionedTerms, PersonalDataConsent: true,
 		ConsentVersion: CheckoutConsentVersion, Price: 2900}
 	sub := f.want("POST", "/subscriptions/checkout", "start", input, 201)
@@ -419,6 +419,41 @@ func TestVersionedScheduledPausePostgres(t *testing.T) {
 	order := f.want("POST", "/cashback/orders", "before-pause", cashbackInput{Service: "shipping", Quantity: 1}, 201)
 	if order["premium_discount_kopecks"] != float64(1500) {
 		t.Fatalf("lost paid discount: %v", order)
+	}
+	var promoOrder float64
+	for _, check := range []struct {
+		key      string
+		discount float64
+	}{{"second-shipment", 2000}, {"third-shipment", 0}} {
+		receipt := f.want("POST", "/cashback/orders", check.key, cashbackInput{Service: "shipping", Quantity: 1}, 201)
+		if receipt["premium_discount_kopecks"] != check.discount {
+			t.Fatalf("%s: unexpected discount %v", check.key, receipt)
+		}
+		if check.discount > 0 {
+			promoOrder = receipt["id"].(float64)
+		}
+	}
+	f.want("POST", fmt.Sprintf("/cashback/orders/%.0f/refund", promoOrder), "refund-repeat-shipping", nil, 200)
+	receipt := f.want("POST", "/cashback/orders", "shipping-after-refund", cashbackInput{Service: "shipping", Quantity: 1}, 201)
+	if receipt["premium_discount_kopecks"] != float64(2000) {
+		t.Fatalf("refund did not restore the promotion: %v", receipt)
+	}
+	fragile := f.want("POST", "/cashback/orders", "fragile-label", cashbackInput{Service: "fragile", Quantity: 1}, 201)
+	if fragile["premium_discount_kopecks"] != float64(1500) {
+		t.Fatalf("unexpected fragile-label promotion: %v", fragile)
+	}
+	packaging := cashbackInput{Service: "packaging", Quantity: 1}
+	if separate := f.want("POST", "/cashback/orders", "standalone-package", packaging, 201); separate["premium_discount_kopecks"] != float64(0) {
+		t.Fatalf("standalone packaging received the bundle promotion: %v", separate)
+	}
+	bundle := cashbackInput{Service: cashbackShipmentPack, Quantity: 1}
+	packed := f.want("POST", "/cashback/orders", "packed-shipment", bundle, 201)
+	if packed["premium_discount_kopecks"] != float64(1000) {
+		t.Fatalf("shipment with packaging did not receive its promotion: %v", packed)
+	}
+	f.want("POST", fmt.Sprintf("/cashback/orders/%.0f/refund", packed["id"]), "refund-packed-shipment", nil, 200)
+	if replay := f.want("POST", "/cashback/orders", "another-packed-shipment", bundle, 201); replay["premium_discount_kopecks"] != float64(1000) {
+		t.Fatalf("bundle refund did not restore the promotion: %v", replay)
 	}
 	undone := f.want("POST", "/subscription/resume", "", nil, 200)
 	if undone["auto_renew"] != true || undone["pause_effective_at"] != nil || undone["current_period_end"] != paidEnd {

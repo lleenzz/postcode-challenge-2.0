@@ -93,7 +93,7 @@ export default function TariffCheckout({ business = false }: { business?: boolea
                       <small>/ 30 дней</small>
                     </div>
                     <p className="tariff-checkout__plan-meta">
-                      {item.category_limit} из 6 категорий · {item.included_seats}{' '}
+                      {item.category_limit} из 4 категорий · {item.included_seats}{' '}
                       {item.included_seats === 1 ? 'место' : 'мест'}
                     </p>
                   </button>

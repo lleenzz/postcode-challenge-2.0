@@ -17,22 +17,27 @@ import (
 	"postcode-challenge/backend/internal/demand"
 )
 
+// catalogData remains the legacy calculator catalog used by consultation
+// forecasts. The public calculator below has its own current server catalog.
+//
 //go:embed catalog.json
 var catalogData []byte
 
 func Routes(r chi.Router, pool *pgxpool.Pool) error {
-	var catalog []Service
-	if err := json.Unmarshal(catalogData, &catalog); err != nil {
-		return err
-	}
-	catalogHandler := func(w http.ResponseWriter, _ *http.Request) {
-		write(w, 200, map[string]any{"items": catalog, "limit": len(catalog), "offset": 0})
+	catalogHandler := func(w http.ResponseWriter, r *http.Request) {
+		audience := r.URL.Query().Get("audience")
+		if audience != "" && audience != "b2c" && audience != "b2b" {
+			fail(w, 400, "invalid_request", "Invalid calculator audience")
+			return
+		}
+		write(w, 200, map[string]any{"items": PremiumCatalog(audience), "limit": 6, "offset": 0})
 	}
 	calculation := func(w http.ResponseWriter, r *http.Request) {
 		var input struct {
-			Audience   string          `json:"audience"`
-			Quantities map[string]*int `json:"quantities"`
-			Seats      int             `json:"seats"`
+			Audience    string          `json:"audience"`
+			Quantities  map[string]*int `json:"quantities"`
+			PeopleCount int             `json:"people_count"`
+			Seats       int             `json:"seats"` // backwards-compatible alias for the previous public request
 		}
 		media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 		if media != "application/json" {
@@ -42,16 +47,26 @@ func Routes(r chi.Router, pool *pgxpool.Pool) error {
 		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
 		decoder.DisallowUnknownFields()
 		if decoder.Decode(&input) != nil || decoder.Decode(new(any)) != io.EOF || input.Quantities == nil ||
-			(input.Audience != "b2c" && input.Audience != "b2b") || input.Seats < 0 || input.Seats > MaxQuantity ||
-			(input.Audience == "b2c" && input.Seats != 0) {
+			(input.Audience != "b2c" && input.Audience != "b2b") {
 			fail(w, 400, "invalid_request", "Invalid calculation request")
 			return
 		}
+		if input.PeopleCount == 0 {
+			input.PeopleCount = input.Seats
+		}
+		if input.PeopleCount == 0 && input.Audience == "b2c" {
+			input.PeopleCount = 1
+		}
+		if input.PeopleCount < 1 || input.PeopleCount > MaxQuantity {
+			fail(w, 400, "invalid_request", "Invalid people count")
+			return
+		}
+		catalog := PremiumCatalog(input.Audience)
 		quantities := make(map[string]int, len(input.Quantities))
 		for code, quantity := range input.Quantities {
 			valid := false
 			for _, service := range catalog {
-				valid = valid || (service.Code == code && (service.Audience == "" || service.Audience == input.Audience))
+				valid = valid || service.Code == code
 			}
 			if !valid || quantity == nil || *quantity < 0 || *quantity > MaxQuantity {
 				fail(w, 400, "invalid_request", "Invalid service or quantity")
@@ -59,9 +74,9 @@ func Routes(r chi.Router, pool *pgxpool.Pool) error {
 			}
 			quantities[code] = *quantity
 		}
-		plans, err := loadPlans(r.Context(), pool, input.Audience)
-		if err != nil {
-			fail(w, 500, "internal_error", "Could not load plans")
+		if input.Quantities["packaging"] != nil && *input.Quantities["packaging"] > quantities["shipping"] ||
+			input.Quantities["protection"] != nil && *input.Quantities["protection"] > quantities["shipping"] {
+			fail(w, 400, "invalid_request", "Packaging and protection cannot exceed shipments")
 			return
 		}
 		for _, quantity := range quantities {
@@ -70,7 +85,9 @@ func Routes(r chi.Router, pool *pgxpool.Pool) error {
 				break
 			}
 		}
-		write(w, 200, Calculate(catalog, plans, quantities, input.Seats))
+		quote := CalculatePremium(input.Audience, input.PeopleCount, quantities)
+		quote.Hint = PremiumHint(input.Audience, input.PeopleCount, quantities)
+		write(w, 200, quote)
 	}
 	r.Group(func(r chi.Router) {
 		r.Use(auth.RequireRoles(pool, "customer", "company_admin", "company_user", "platform_admin"))

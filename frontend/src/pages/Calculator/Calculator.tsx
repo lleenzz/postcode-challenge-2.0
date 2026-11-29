@@ -47,13 +47,15 @@ interface BonusSaving {
 interface Estimate {
   code: string
   name: string
-  price_minor: number
-  net_minor: number
-  total_minor: number
-  payback_months: number | null
-  break_even_batches: number | null
-  is_assumption: boolean
-  bonuses: BonusSaving[]
+  categories: string[]
+  ordinary_savings_minor: number
+  special_savings_minor: number
+  subscription_price_minor: number
+  net_savings_minor: number
+  limits: {
+    ordinary_limit_minor: number
+    special_limit_minor: number
+  }
 }
 
 interface Quote {
@@ -91,11 +93,12 @@ const B2C_PRESETS: Preset[] = [
     audience: 'b2c',
     description: '1–2 посылки в месяц',
     values: {
-      shipping_discount: 1,
-      packaging_discount: 1,
-      courier_discount: 0,
-      free_redirect: 0,
-      press_discount: 0,
+      shipping: 1,
+      packaging: 0,
+      courier: 0,
+      protection: 0,
+      storage: 0,
+      return: 0,
     },
   },
   {
@@ -104,11 +107,12 @@ const B2C_PRESETS: Preset[] = [
     audience: 'b2c',
     description: 'Для покупок и подарков',
     values: {
-      shipping_discount: 4,
-      packaging_discount: 4,
-      courier_discount: 1,
-      free_redirect: 1,
-      press_discount: 0,
+      shipping: 4,
+      packaging: 2,
+      courier: 1,
+      protection: 0,
+      storage: 0,
+      return: 0,
     },
   },
   {
@@ -117,11 +121,12 @@ const B2C_PRESETS: Preset[] = [
     audience: 'b2c',
     description: 'Частые отправления и курьер',
     values: {
-      shipping_discount: 10,
-      packaging_discount: 8,
-      courier_discount: 3,
-      free_redirect: 2,
-      press_discount: 1,
+      shipping: 10,
+      packaging: 8,
+      courier: 3,
+      protection: 1,
+      storage: 0,
+      return: 0,
     },
   },
 ]
@@ -134,10 +139,12 @@ const B2B_PRESETS: Preset[] = [
     seats: 5,
     description: 'До 15 отправлений в месяц',
     values: {
-      shipping_discount: 15,
-      packaging_discount: 15,
-      courier_discount: 3,
-      po_box_or_fulfillment: 1,
+      shipping: 15,
+      packaging: 5,
+      courier: 2,
+      protection: 0,
+      storage: 0,
+      return: 0,
     },
   },
   {
@@ -147,10 +154,12 @@ const B2B_PRESETS: Preset[] = [
     seats: 5,
     description: 'Регулярные отправки заказов',
     values: {
-      shipping_discount: 45,
-      packaging_discount: 40,
-      courier_discount: 10,
-      po_box_or_fulfillment: 4,
+      shipping: 45,
+      packaging: 8,
+      courier: 4,
+      protection: 0,
+      storage: 0,
+      return: 0,
     },
   },
   {
@@ -160,10 +169,12 @@ const B2B_PRESETS: Preset[] = [
     seats: 8,
     description: 'Крупный объём и команда',
     values: {
-      shipping_discount: 90,
-      packaging_discount: 80,
-      courier_discount: 20,
-      po_box_or_fulfillment: 8,
+      shipping: 90,
+      packaging: 20,
+      courier: 10,
+      protection: 0,
+      storage: 0,
+      return: 0,
     },
   },
 ]
@@ -197,7 +208,8 @@ function normalizePlans(
   rawPlans: Estimate[],
   mergedCatalog: MergedTariff[],
   audience: 'b2c' | 'b2b',
-  seats: number
+  seats: number,
+  recommendedCode: string | null
 ): { plans: NormalizedPlan[]; recommendedSlug: TariffSlug | null } {
   const catalogBySlug = new Map(mergedCatalog.map((item) => [item.slug, item]))
   const bySlug = new Map<TariffSlug, NormalizedPlan>()
@@ -209,26 +221,42 @@ function normalizePlans(
     if (!meta) continue
 
     const isBusiness = slug === 'business'
-    const extraSeats = isBusiness ? Math.max(0, seats - meta.includedSeats) : 0
-    const extraSeatPrice = meta.extraSeatPriceKopecks ?? 0
-    const priceMinor = meta.priceKopecks + extraSeats * extraSeatPrice
-
-    const totalMinor = raw.total_minor
-    const netMinor = totalMinor - priceMinor
+    const priceMinor = raw.subscription_price_minor
+    const totalMinor = raw.ordinary_savings_minor + raw.special_savings_minor
+    const netMinor = raw.net_savings_minor
     const paybackDays =
       totalMinor > 0 && priceMinor <= totalMinor
         ? Math.max(1, Math.round((30 * priceMinor) / totalMinor))
         : null
+    const categories = Array.isArray(raw.categories) ? raw.categories : []
+    const bonuses: BonusSaving[] = [
+      {
+        code: 'ordinary',
+        name: categories.length ? `Обычные скидки: ${categories.join(', ')}` : 'Обычные скидки',
+        amount_minor: raw.ordinary_savings_minor,
+        monthly_cap_minor: raw.limits.ordinary_limit_minor,
+        monthly_count_limit: null,
+        is_assumption: true,
+      },
+      {
+        code: 'special',
+        name: 'Специальные скидки',
+        amount_minor: raw.special_savings_minor,
+        monthly_cap_minor: raw.limits.special_limit_minor,
+        monthly_count_limit: null,
+        is_assumption: true,
+      },
+    ]
 
     bySlug.set(slug, {
       slug,
       preorderCode: meta.preorderCode,
-      name: meta.name,
+      name: raw.name,
       priceMinor,
       totalMinor,
       netMinor,
       paybackDays,
-      bonuses: raw.bonuses,
+      bonuses,
       seats: isBusiness ? seats : meta.includedSeats,
       isBusiness,
     })
@@ -239,21 +267,11 @@ function normalizePlans(
     .map((slug) => bySlug.get(slug))
     .filter((item): item is NormalizedPlan => Boolean(item))
 
-  let best: NormalizedPlan | null = null
-  for (const item of plans) {
-    if (item.netMinor <= 0) continue
-    if (
-      !best ||
-      item.netMinor > best.netMinor ||
-      (item.netMinor === best.netMinor && item.priceMinor < best.priceMinor)
-    ) {
-      best = item
-    }
-  }
+  const recommendedSlug = recommendedCode ? resolveTariffSlug(recommendedCode) : null
 
   return {
     plans,
-    recommendedSlug: best ? best.slug : null,
+    recommendedSlug: recommendedSlug && plans.some((plan) => plan.slug === recommendedSlug) ? recommendedSlug : null,
   }
 }
 
@@ -383,7 +401,7 @@ export default function Calculator({
   ready?: boolean
   onSelect?: (plan: string) => void
 }) {
-  const path = embedded ? '/demand/calc' : '/calc'
+  const path = '/demand/calc'
   const Title = embedded ? 'h2' : 'h1'
 
   const [audience, setAudience] = useState<'b2c' | 'b2b'>('b2c')
@@ -394,8 +412,8 @@ export default function Calculator({
   const deferred = useDeferredValue(quantities)
 
   const catalog = useQuery({
-    queryKey: ['calculator-catalog', path],
-    queryFn: ({ signal }) => request<{ items: Service[] }>(`${path}/catalog`, { signal }),
+    queryKey: ['calculator-catalog', path, audience],
+    queryFn: ({ signal }) => request<{ items: Service[] }>(`${path}/catalog?audience=${audience}`, { signal }),
     retry: false,
   })
 
@@ -405,8 +423,7 @@ export default function Calculator({
     retry: false,
   })
 
-  const services =
-    catalog.data?.items.filter((service) => !service.audience || service.audience === audience) ?? []
+  const services = catalog.data?.items ?? []
 
   const quote = useQuery({
     queryKey: ['calculator-quote', path, audience, seats, deferred],
@@ -418,7 +435,7 @@ export default function Calculator({
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token },
         body: JSON.stringify({
           audience,
-          seats: audience === 'b2b' ? seats : 0,
+          people_count: audience === 'b2b' ? seats : 1,
           quantities: Object.fromEntries(services.map(({ code }) => [code, deferred[code] ?? 0])),
         }),
       })
@@ -434,7 +451,13 @@ export default function Calculator({
 
   const normalized = useMemo(() => {
     if (!quote.data) return null
-    return normalizePlans(quote.data.plans, mergedTariffs, audience, seats)
+    return normalizePlans(
+      Array.isArray(quote.data.plans) ? quote.data.plans : [],
+      mergedTariffs,
+      audience,
+      seats,
+      quote.data.recommended_plan
+    )
   }, [quote.data, mergedTariffs, audience, seats])
 
   const error = catalog.error ?? quote.error
@@ -626,9 +649,6 @@ export default function Calculator({
                     <div key={service.code} className="calculator__service-card">
                       <div className="calculator__service-info">
                         <div className="calculator__service-name">{service.name}</div>
-                        <div className="calculator__service-meta">
-                          <span>{formatMoney(service.price_minor)} за ед.</span>
-                        </div>
                       </div>
 
                       <div className="calculator__stepper">

@@ -54,7 +54,7 @@ func webhookDialer(allowedHost string, resolve func(context.Context, string, str
 				return nil, errors.New("webhook destination resolved to a non-public address")
 			}
 		}
-		var lastErr error = errors.New("webhook destination has no usable address")
+		lastErr := errors.New("webhook destination has no usable address")
 		for _, ip := range addresses {
 			// Dial the validated address directly. HTTP still performs TLS verification for the URL hostname.
 			conn, err := dial(ctx, network, net.JoinHostPort(ip.Unmap().String(), port))

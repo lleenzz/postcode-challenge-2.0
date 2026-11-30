@@ -1,0 +1,31 @@
+name: postpremium-public
+
+services:
+  caddy:
+    image: ${POSTPREMIUM_CADDY_IMAGE:?Set POSTPREMIUM_CADDY_IMAGE to a built release Caddy image}
+    user: "10003:10003"
+    restart: unless-stopped
+    environment:
+      XDG_DATA_HOME: /data
+      XDG_CONFIG_HOME: /config
+    ports:
+      - "0.0.0.0:80:8080"
+      - "0.0.0.0:443:8443"
+    volumes:
+      - ./Caddyfile.public:/etc/caddy/Caddyfile:ro
+      - ./public-caddy-data:/data
+    tmpfs:
+      - /config:uid=10003,gid=10003,mode=0700
+    networks: [web, edge]
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+
+networks:
+  web:
+    external: true
+    name: postpremium-stage0_web
+  edge:
+    external: true
+    name: postpremium-stage0_edge

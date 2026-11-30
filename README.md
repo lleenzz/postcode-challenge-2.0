@@ -93,16 +93,39 @@ lint → test → security → build → deploy. Ветка этапа 0.5 та�
 логе шага `Build release images`.
 
 На сервере `~/postpremium-stage0` содержит исходную выкладку и локальный
-`.env`. Получатель релиза запускает `deploy/deploy.sh` под блокировкой.
+`.env`. Публичный вход «Почты Премиум» работает по адресу
+[https://95.140.148.2](https://95.140.148.2). Порты `80` и `443` обслуживает
+отдельный Caddy из [`deploy/compose.public.yml`](deploy/compose.public.yml)
+с [`deploy/Caddyfile.public`](deploy/Caddyfile.public).
+Оба файла на сервере находятся в `/opt/postpremium-public`.
+
+Перед первым запуском создайте там каталог `public-caddy-data` с владельцем
+`10003:10003` и правами `0700`. Укажите в `/opt/postpremium-public/.env`
+`POSTPREMIUM_CADDY_IMAGE` с тегом уже установленного релизного образа Caddy.
+Запустите из `/opt/postpremium-public` команду
+`docker compose -f compose.public.yml up -d --no-build --pull never`.
+Сервис использует сети уже запущенного проекта `postpremium-stage0`.
+
+Caddy автоматически выпускает сертификат Let's Encrypt для IP и перенаправляет
+HTTP на HTTPS. Для выпуска и продления сертификата порт `80` должен быть
+доступен из интернета. Каталог `public-caddy-data` сохраняет ключи и
+сертификаты при пересоздании контейнера.
+
+```sh
+curl --fail --show-error https://95.140.148.2/readyz
+```
+
+Получатель релиза запускает `deploy/deploy.sh` под блокировкой.
 Скрипт создаёт резервную копию PostgreSQL в `backups/`, загружает образы
-с тегом коммита, применяет миграции и проверяет `/readyz` по HTTPS.
+с тегом коммита, применяет миграции и проверяет `/readyz` по HTTPS через
+локальный Caddy проекта.
 При ошибке запуска или проверки скрипт возвращается к предыдущим образам
 и конфигурации. Схема базы остаётся на применённой версии миграций,
 поэтому миграции должны сохранять обратную совместимость.
 
 Среда GitHub `production` использует переменную `DEPLOY_SSH_TARGET`
-с адресом `user@host` и два секрета: `DEPLOY_SSH_KEY` (отдельный ключ
-выкладки) и `DEPLOY_KNOWN_HOSTS` (проверенный публичный ключ сервера в
+с SSH-адресом сервера, например `morozzz@95.140.148.2`, и два секрета
+`DEPLOY_SSH_KEY` (отдельный ключ выкладки) и `DEPLOY_KNOWN_HOSTS` (проверенный публичный ключ сервера в
 формате known_hosts). Ограничьте среду веткой `main`. Серверный публичный
 ключ выкладки в `authorized_keys` должен иметь префикс
 `restrict,command="/home/morozzz/postpremium-stage0/receive-release.sh /home/morozzz/postpremium-stage0"`.

@@ -77,15 +77,17 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci --prefix frontend
       - run: cd frontend && npx playwright install --with-deps chromium
-      - name: Test personal cabinet through UI
+      - name: Run browser scenarios
         run: |
-          set -eu
+          set -euo pipefail
           trap 'docker compose down --volumes' EXIT
-          for profile in desktop mobile; do
-            docker compose up --build -d --wait --wait-timeout 240
-            ca="$RUNNER_TEMP/caddy-$profile.crt"
+          run_scenarios() {
+            local profile="$1" suite="$2"
+            shift 2
+            docker compose up --no-build -d --wait --wait-timeout 240
+            local ca="$RUNNER_TEMP/caddy-$profile-$suite.crt"
             docker compose exec -T caddy cat /state/data/caddy/pki/authorities/local/root.crt > "$ca"
-            stable=0
+            local stable=0
             for attempt in $(seq 1 30); do
               if curl --fail --silent --max-time 2 --cacert "$ca" https://localhost:8443/readyz > /dev/null &&
                  curl --fail --silent --max-time 2 --cacert "$ca" https://localhost:8443/auth/register > /dev/null; then
@@ -97,11 +99,18 @@ jobs:
               sleep 1
             done
             if [ "$stable" -ne 5 ]; then
-              echo "API and registration route did not stabilize for the $profile profile" >&2
+              echo "API and registration route did not stabilize for $profile/$suite" >&2
               exit 1
             fi
-            npm run test:e2e --prefix frontend -- --project "$profile"
+            npm run test:e2e --prefix frontend -- --project "$profile" --output "test-results/$profile-$suite" "$@"
             docker compose down --volumes
+          }
+          docker compose build
+          for profile in desktop mobile; do
+            # All browser and API clients on this runner share the consultation quota.
+            run_scenarios "$profile" cabinet cabinet.spec.cjs public.spec.cjs
+            run_scenarios "$profile" consultation consultation.spec.cjs
+            run_scenarios "$profile" quality quality.spec.cjs
           done
       - name: Save Playwright failure diagnostics
         if: failure()

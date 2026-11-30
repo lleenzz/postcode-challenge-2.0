@@ -1,5 +1,14 @@
 const { expect, test } = require('@playwright/test')
 
+async function expectConsultationResponse(page, dialog, question) {
+  await dialog.getByLabel('Ваш вопрос').fill(question)
+  const response = page.waitForResponse(response =>
+    new URL(response.url()).pathname === '/api/consultation' && response.request().method() === 'POST',
+  )
+  await dialog.getByRole('button', { name: 'Отправить' }).click()
+  expect((await response).status(), question).toBe(200)
+}
+
 test('чат сохраняет ответ при сворачивании и переходе к источнику', async ({ page, isMobile }) => {
   await page.goto(process.env.CABINET_TEST_URL ?? 'https://localhost:8443')
   const launcher = page.getByRole('button', { name: 'Консультант' })
@@ -125,8 +134,7 @@ test('годовая цена сохраняет выбранные тарифы
     ['Сколько стоят тарифы Старт и Премиум?', /Старт — 29,00.*Премиум — 99,00/s],
     ['А за год?', /Старт — 348,00.*Премиум — 1188,00/s],
   ]) {
-    await dialog.getByLabel('Ваш вопрос').fill(question)
-    await dialog.getByRole('button', { name: 'Отправить' }).click()
+    await expectConsultationResponse(page, dialog, question)
     await expect(dialog.getByText(expected)).toBeVisible({ timeout: 12000 })
     await expect(dialog.getByText(/Семья —/)).toHaveCount(0)
   }
@@ -145,8 +153,7 @@ test('гость переходит из ответа в семейный дос
   await page.goto(base)
   await page.getByRole('button', { name: 'Консультант' }).click()
   const dialog = page.getByRole('dialog', { name: 'Консультант' })
-  await dialog.getByLabel('Ваш вопрос').fill('Как пригласить родственника?')
-  await dialog.getByRole('button', { name: 'Отправить' }).click()
+  await expectConsultationResponse(page, dialog, 'Как пригласить родственника?')
   await dialog.getByRole('link', { name: 'Семейный доступ' }).click()
   await page.getByLabel('E-mail', { exact: true }).fill(email)
   await page.getByLabel('Пароль', { exact: true }).fill(password)

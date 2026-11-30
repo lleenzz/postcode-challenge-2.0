@@ -24,8 +24,8 @@ test('чат сохраняет ответ при сворачивании и п
   await expect(source).toBeVisible()
   await source.click()
   await expect(page).toHaveURL(/\/terms#cancellation$/)
-  await expect(source).toBeVisible()
-  await question.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(page.locator('#cancellation')).toBeInViewport()
   await expect(launcher).toBeFocused()
   await launcher.press('Enter')
   await expect(source).toBeVisible()
@@ -115,4 +115,41 @@ test('чат показывает различия выбранных тариф
   await expect(comparison).toContainText('«Семья» — 169,00 ₽ в месяц')
   await expect(comparison).toContainText(/3 из 4 категорий/i)
   await expect(dialog.getByRole('link', { name: 'Тарифы и льготы' })).toHaveAttribute('href', '/#plans-title')
+})
+
+test('годовая цена сохраняет выбранные тарифы', async ({ page }) => {
+  await page.goto(process.env.CABINET_TEST_URL ?? 'https://localhost:8443')
+  await page.getByRole('button', { name: 'Консультант' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Консультант' })
+  for (const [question, expected] of [
+    ['Сколько стоят тарифы Старт и Премиум?', /Старт — 29,00.*Премиум — 99,00/s],
+    ['А за год?', /Старт — 348,00.*Премиум — 1188,00/s],
+  ]) {
+    await dialog.getByLabel('Ваш вопрос').fill(question)
+    await dialog.getByRole('button', { name: 'Отправить' }).click()
+    await expect(dialog.getByText(expected)).toBeVisible({ timeout: 12000 })
+    await expect(dialog.getByText(/Семья —/)).toHaveCount(0)
+  }
+})
+
+test('гость переходит из ответа в семейный доступ после входа', async ({ page }) => {
+  const base = process.env.CABINET_TEST_URL ?? 'https://localhost:8443'
+  const csrf = await page.request.get(new URL('/api/auth/csrf', base).href)
+  const { token, consentVersion } = await csrf.json()
+  const email = `source-${require('node:crypto').randomUUID()}@example.com`
+  const password = 'fixture-cabinet-password'
+  const registration = await page.request.post(new URL('/api/auth/register', base).href, {
+    headers: { 'X-CSRF-Token': token }, data: { email, password, personalDataConsent: true, consentVersion },
+  })
+  expect(registration.status()).toBe(201)
+  await page.goto(base)
+  await page.getByRole('button', { name: 'Консультант' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Консультант' })
+  await dialog.getByLabel('Ваш вопрос').fill('Как пригласить родственника?')
+  await dialog.getByRole('button', { name: 'Отправить' }).click()
+  await dialog.getByRole('link', { name: 'Семейный доступ' }).click()
+  await page.getByLabel('E-mail', { exact: true }).fill(email)
+  await page.getByLabel('Пароль', { exact: true }).fill(password)
+  await page.getByRole('button', { name: 'Войти', exact: true }).click()
+  await expect(page.getByRole('tab', { name: 'Семейный доступ' })).toHaveAttribute('aria-selected', 'true')
 })

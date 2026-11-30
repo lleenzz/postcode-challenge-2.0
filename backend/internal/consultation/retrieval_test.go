@@ -116,8 +116,8 @@ func TestConsultationChecksSpecificFactAndScope(t *testing.T) {
 		{"Какую часть покупки можно оплатить баллами?", "points", "spend_cap", "answer", "30%"},
 		{"Как поставить подписку на паузу?", "pause", "pause", "answer", "Поставить на паузу"},
 		{"Как возобновить подписку?", "pause", "resume", "answer", "Возобновить"},
-		{"Как работает демооплата?", "payment", "", "insufficient_data", ""},
-		{"Как войти в личный кабинет?", "login", "", "insufficient_data", ""},
+		{"Как работает демооплата?", "payment", "", "answer", "имитируются"},
+		{"Как войти в личный кабинет?", "login", "", "answer", "входа"},
 	} {
 		t.Run(tc.question, func(t *testing.T) {
 			provider := func(context.Context, string) classification {
@@ -158,5 +158,27 @@ func TestTariffQuestionKeepsRequestedInformation(t *testing.T) {
 				t.Fatalf("intent = %q, refusal = %+v, want %q", got.Intent, refusal, tc.want)
 			}
 		})
+	}
+}
+
+func TestPublicFactsCorrectNearbyModelIntents(t *testing.T) {
+	var rules []rule
+	if err := json.Unmarshal(knowledge, &rules); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ question, predicted, detail, fact, source string }{
+		{"Как отменить паузу подписки?", "cancellation", "cancel_steps", "возобновить", subscriptionURL},
+		{"Когда сгорят баллы?", "points", "next_expiry", "шесть календарных месяцев", pointsTermsURL},
+		{"Как действуют льготы?", "benefits", "remaining_benefits", "Льготы действуют", benefitTermsURL},
+		{"Какие условия льгот?", "offer", "", "Льготы действуют", benefitTermsURL},
+		{"Какие условия льгот?", "unclear", "", "Льготы действуют", benefitTermsURL},
+	} {
+		model := func(context.Context, string) classification {
+			return classification{Intent: tc.predicted, Detail: tc.detail}
+		}
+		result := consult(t.Context(), rules, model, request{Context: "public", Question: tc.question})
+		if result.Kind != "answer" || !strings.Contains(strings.ToLower(result.Text), strings.ToLower(tc.fact)) || len(result.Sources) != 1 || result.Sources[0].URL != tc.source {
+			t.Errorf("%s: %+v", tc.question, result)
+		}
 	}
 }

@@ -40,6 +40,7 @@ type rule struct {
 }
 
 type answer struct {
+	Plans     []string `json:"plans,omitempty"`
 	Kind      string   `json:"kind"`
 	Text      string   `json:"text"`
 	Sources   []source `json:"sources"`
@@ -73,13 +74,14 @@ func Routes(r chi.Router, pool *pgxpool.Pool, domain *subscription.Service, prov
 }
 
 type request struct {
-	Question        string `json:"question"`
-	Context         string `json:"context"`
-	Company         int64  `json:"company_id,omitempty"`
-	Previous        string `json:"previous_topic,omitempty"`
-	PreviousService string `json:"previous_service,omitempty"`
-	PreviousAnnual  bool   `json:"previous_annual,omitempty"`
-	PreviousPlan    string `json:"previous_plan,omitempty"`
+	PreviousPlans   []string `json:"previous_plans,omitempty"`
+	Question        string   `json:"question"`
+	Context         string   `json:"context"`
+	Company         int64    `json:"company_id,omitempty"`
+	Previous        string   `json:"previous_topic,omitempty"`
+	PreviousService string   `json:"previous_service,omitempty"`
+	PreviousAnnual  bool     `json:"previous_annual,omitempty"`
+	PreviousPlan    string   `json:"previous_plan,omitempty"`
 }
 
 type requestKey struct{}
@@ -121,9 +123,9 @@ func endpoint(requireCustomer func(http.Handler) http.Handler, resolve func(cont
 			invalid(w, 400, "invalid_request", "Invalid question length")
 			return
 		}
-		if input.Company < 0 || input.Company != 0 && input.Context != "business" ||
-			!validTopic(input.Previous) || input.PreviousAnnual && input.Previous != "calculator" ||
-			input.PreviousPlan != "" && (!input.PreviousAnnual || !validQuotePlan(input.PreviousPlan)) ||
+		if !validPreviousPlans(input) || input.Company < 0 || input.Company != 0 && input.Context != "business" ||
+			!validTopic(input.Previous) || input.PreviousAnnual && input.Previous != "calculator" && input.Previous != "price" ||
+			input.PreviousPlan != "" && ((input.Previous != "price" && !input.PreviousAnnual) || !validQuotePlan(input.PreviousPlan)) ||
 			input.PreviousService != "" && (input.Previous != "calculator" || serviceCode[input.PreviousService] == "") {
 			invalid(w, 400, "invalid_request", "Invalid consultation context")
 			return
@@ -149,6 +151,24 @@ func interpret(ctx context.Context, provider classifyIntent, input request) (cla
 	}
 	q := strings.ToLower(input.Question)
 	var model classification
+	if input.Previous == "price" {
+		followup := strings.Trim(strings.TrimPrefix(q, "а "), " ?!.«»")
+		switch followup {
+		case "за год", "на год", "в год":
+			return classification{Intent: "price", Plan: input.PreviousPlan, Period: "year"}, withoutIDs, nil
+		case "за месяц", "на месяц", "в месяц":
+			return classification{Intent: "price", Plan: input.PreviousPlan, Period: "month"}, withoutIDs, nil
+		}
+		if len(strings.Fields(followup)) == 1 {
+			for code := range comparisonPlans(followup) {
+				period := "month"
+				if input.PreviousAnnual {
+					period = "year"
+				}
+				return classification{Intent: "price", Plan: code, Period: period}, withoutIDs, nil
+			}
+		}
+	}
 	if calculatorContinuation(input, q) {
 		return classification{Intent: "calculator"}, withoutIDs, nil
 	}
@@ -156,7 +176,10 @@ func interpret(ctx context.Context, provider classifyIntent, input request) (cla
 		result := outsideScope()
 		return classification{Intent: "off_topic"}, withoutIDs, &result
 	}
-	external := externalContext(text)
+	if externalContext(text) || outsideProduct(q) {
+		result := outsideScope()
+		return classification{Intent: "off_topic"}, withoutIDs, &result
+	}
 	if periodFollowup.MatchString(q) {
 		switch input.Previous {
 		case "report", "operations", "invoices", "points", "benefits":
@@ -171,20 +194,31 @@ func interpret(ctx context.Context, provider classifyIntent, input request) (cla
 	}
 	model.FromModel = model.Intent != ""
 	if !model.FromModel {
-		if outsideProduct(q) {
-			result := outsideScope()
-			return classification{Intent: "off_topic"}, withoutIDs, &result
-		}
 		model.Intent = localIntent(input, q)
-		if model.Intent == "" && provider != nil && text != "" && !external {
+		if model.Intent == "" && provider != nil && text != "" {
 			model.Intent = "unclear"
 		}
 	}
 
-	if model.Intent == "off_topic" || external {
+	if model.Intent == "off_topic" {
 		model.Intent = "off_topic"
 		result := outsideScope()
 		return model, withoutIDs, &result
+	}
+	if !has(q, " не ", " или ", " вместо ") {
+		switch {
+		case (input.Context == "public" || model.Intent == "benefits" || model.Intent == "account") &&
+			localIntent(input, q) == "benefits_rules":
+			model.Intent, model.Detail = "benefits_rules", ""
+		case has(q, "отменить пауз", "снять пауз") && has(q, "подпис"):
+			model.Intent, model.Detail = "pause", "resume"
+		case (model.Intent == "points" || model.Intent == "points_expiry" || model.Intent == "points_rules") && pointExpiryQuestion(q):
+			if personalQuestion(q) {
+				model.Intent, model.Detail = "points", "next_expiry"
+			} else {
+				model.Intent, model.Detail = "points_rules", "expiry_rule"
+			}
+		}
 	}
 	if model.Intent == "points_expiry" || model.Intent == "points" && missingPointsExpiryDetail(model, q) {
 		model.Detail = "next_expiry"
@@ -208,7 +242,7 @@ func resolveConsultation(rules []rule, model classification, query, scope string
 		return replyTo("clarification", "Уточните, пожалуйста, что вы хотите узнать или сделать в «Почте Премиум»?", "", "", "", "")
 	}
 	fragment := factFragment(model.Intent, model.Detail)
-	if !model.FromModel {
+	if fragment == "" {
 		if intent, localFragment := questionFocus(query); intent == model.Intent {
 			fragment = localFragment
 		}
@@ -237,7 +271,7 @@ func resolveConsultation(rules []rule, model classification, query, scope string
 		if model.Intent == "price" || model.Intent == "plans" || model.Intent == "calculator" {
 			return answer{Kind: "answer", Sources: []source{candidate.source}, Service: model.Service}
 		}
-		if model.Intent == "preorder" && !model.FromModel {
+		if fragment == "" && isProcedure(model.Intent) && (!model.FromModel || localIntent(request{}, query) == model.Intent) {
 			return answer{Kind: "answer", Text: candidate.Text, Sources: []source{candidate.source}}
 		}
 		for _, passage := range strings.SplitAfter(candidate.Text, ". ") {
@@ -254,6 +288,23 @@ func resolveConsultation(rules []rule, model classification, query, scope string
 	return outsideScope()
 }
 
+func validPreviousPlans(input request) bool {
+	if len(input.PreviousPlans) == 0 {
+		return true
+	}
+	if input.Previous != "price" || input.PreviousPlan != "" || len(input.PreviousPlans) > 7 {
+		return false
+	}
+	seen := map[string]bool{}
+	for _, code := range input.PreviousPlans {
+		if !validQuotePlan(code) || seen[code] {
+			return false
+		}
+		seen[code] = true
+	}
+	return true
+}
+
 func validQuotePlan(code string) bool {
 	switch code {
 	case "standard", "pro", "ultra", "start", "premium", "family", "business":
@@ -265,7 +316,7 @@ func validQuotePlan(code string) bool {
 
 func validTopic(topic string) bool {
 	switch topic {
-	case "", "report", "invoices", "operations", "points", "benefits", "calculator":
+	case "", "price", "report", "invoices", "operations", "points", "benefits", "calculator":
 		return true
 	default:
 		return false
@@ -287,10 +338,19 @@ func applicableRules(rules []rule, audience, plan, on string) []rule {
 func accountAnswer(scope string) answer {
 	if scope == "public" {
 		return answer{Kind: "insufficient_data", Text: "Войдите в кабинет, чтобы перейти к данным аккаунта.", Sources: []source{
-			{"login", "demo-v1", "Войти", "/auth/login"},
+			{"login", "demo-v1", "Войти", loginURL},
 		}}
 	}
 	return answer{Kind: "insufficient_data", Text: "Уточните, какие сведения нужны, или откройте кабинет.", Sources: []source{
-		{"cabinet", "demo-v1", "Открыть кабинет", map[string]string{"personal": "/profile", "business": "/business"}[scope]},
+		{"cabinet", "demo-v1", "Открыть кабинет", map[string]string{"personal": profileURL, "business": businessURL}[scope]},
 	}}
+}
+
+func isProcedure(intent string) bool {
+	switch intent {
+	case "preorder", "family", "employees", "signup", "login", "password", "activation", "cancellation", "benefits_rules":
+		return true
+	default:
+		return false
+	}
 }

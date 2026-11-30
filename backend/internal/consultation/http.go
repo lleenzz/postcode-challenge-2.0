@@ -189,6 +189,12 @@ func interpret(ctx context.Context, provider classifyIntent, input request) (cla
 		}
 		return model, withoutIDs, nil
 	}
+	if correction := explicitPriceCorrection(q); correction.Intent != "" {
+		return correction, withoutIDs, nil
+	}
+	if direct := directClassification(input, strings.ToLower(withoutIDs)); direct.Intent != "" {
+		return direct, withoutIDs, nil
+	}
 	if provider != nil && text != "" {
 		model = provider(ctx, text)
 	}
@@ -205,26 +211,11 @@ func interpret(ctx context.Context, provider classifyIntent, input request) (cla
 		result := outsideScope()
 		return model, withoutIDs, &result
 	}
-	if !has(q, " не ", " или ", " вместо ") {
-		switch {
-		case (input.Context == "public" || model.Intent == "benefits" || model.Intent == "account") &&
-			localIntent(input, q) == "benefits_rules":
-			model.Intent, model.Detail = "benefits_rules", ""
-		case has(q, "отменить пауз", "снять пауз") && has(q, "подпис"):
-			model.Intent, model.Detail = "pause", "resume"
-		case (model.Intent == "points" || model.Intent == "points_expiry" || model.Intent == "points_rules") && pointExpiryQuestion(q):
-			if personalQuestion(q) {
-				model.Intent, model.Detail = "points", "next_expiry"
-			} else {
-				model.Intent, model.Detail = "points_rules", "expiry_rule"
-			}
-		}
-	}
 	if model.Intent == "points_expiry" || model.Intent == "points" && missingPointsExpiryDetail(model, q) {
 		model.Detail = "next_expiry"
 	}
 	model.Intent = intentForDetail(model.Intent, model.Detail)
-	return model, withoutIDs + " " + text, nil
+	return model, withoutIDs, nil
 }
 
 func outsideScope() answer {
@@ -247,18 +238,6 @@ func resolveConsultation(rules []rule, model classification, query, scope string
 			fragment = localFragment
 		}
 	}
-	if fragment != "" {
-		var matching []excerpt
-		for _, passage := range model.grounded {
-			if has(strings.ToLower(passage.Text), fragment) {
-				matching = append(matching, passage)
-			}
-		}
-		model.grounded = matching
-	}
-	if result, ok := groundedAnswer(rules, model); ok {
-		return result
-	}
 	id := model.Intent
 	if id == "price" || id == "plans" || id == "duration" {
 		id = "offer"
@@ -271,15 +250,24 @@ func resolveConsultation(rules []rule, model classification, query, scope string
 		if model.Intent == "price" || model.Intent == "plans" || model.Intent == "calculator" {
 			return answer{Kind: "answer", Sources: []source{candidate.source}, Service: model.Service}
 		}
-		if fragment == "" && isProcedure(model.Intent) && (!model.FromModel || localIntent(request{}, query) == model.Intent) {
+		if model.Intent == "duration" {
+			fragment = "30 дней"
+		}
+		if fragment != "" {
+			for _, passage := range strings.SplitAfter(candidate.Text, ". ") {
+				if has(strings.ToLower(passage), fragment) {
+					return answer{Kind: "answer", Text: strings.TrimSpace(passage), Sources: []source{candidate.source}}
+				}
+			}
+			continue
+		}
+		if !model.FromModel || localIntent(request{Context: scope}, query) == model.Intent {
 			return answer{Kind: "answer", Text: candidate.Text, Sources: []source{candidate.source}}
 		}
-		for _, passage := range strings.SplitAfter(candidate.Text, ". ") {
-			if model.Intent == "duration" ||
-				fragment != "" && has(strings.ToLower(passage), fragment) ||
-				fragment == "" && !model.FromModel && passageMatches(query, passage, candidate.Keywords) {
-				return answer{Kind: "answer", Text: strings.TrimSpace(passage), Sources: []source{candidate.source}}
-			}
+	}
+	if fragment == "" {
+		if result, ok := groundedAnswer(rules, model); ok {
+			return result
 		}
 	}
 	if model.Intent != "" {
@@ -344,13 +332,4 @@ func accountAnswer(scope string) answer {
 	return answer{Kind: "insufficient_data", Text: "Уточните, какие сведения нужны, или откройте кабинет.", Sources: []source{
 		{"cabinet", "demo-v1", "Открыть кабинет", map[string]string{"personal": profileURL, "business": businessURL}[scope]},
 	}}
-}
-
-func isProcedure(intent string) bool {
-	switch intent {
-	case "preorder", "family", "employees", "signup", "login", "password", "activation", "cancellation", "benefits_rules":
-		return true
-	default:
-		return false
-	}
 }

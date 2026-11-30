@@ -370,6 +370,11 @@ func (s scenarios) respond(ctx context.Context, rules []rule, provider classifyI
 		if audience == "b2b" && model.Intent == "price" && seats == 0 {
 			result.Text += "\nЭто базовая стоимость. Для точной суммы укажите число сотрудников."
 		}
+		if audience == "b2c" {
+			result.Sources = []source{{"offer", "demo-v1", "Тарифы и льготы", plansURL}}
+		} else {
+			result.Sources = []source{{"offer", "demo-v1", "Тариф «Бизнес»", businessPlanURL}}
+		}
 	}
 	return result, nil
 }
@@ -554,7 +559,10 @@ func (s scenarios) personalReply(ctx context.Context, q string, operation int64,
 		}
 		return replyTo("answer", body, "points", "demo-v1", "Баллы и история заказов", cashbackURL), nil
 	}
-	plan := map[string]string{"standard": "Стандарт", "pro": "Про", "ultra": "Ультра"}[facts.Plan]
+	plan := facts.PlanName
+	if plan == "" {
+		plan = map[string]string{"standard": "Стандарт", "pro": "Про", "ultra": "Ультра"}[facts.Plan]
+	}
 	status := map[string]string{"trial": "пробный период", "active": "активен", "paused": "на паузе", "cancelled": "продление отключено", "expired": "истёк", "pending": "ожидает оплаты"}[facts.Status]
 	body := "У вас нет собственной подписки."
 	if plan != "" {

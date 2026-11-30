@@ -104,7 +104,7 @@ func describeTariffs(plans []calc.Plan, selected map[string]bool, audience strin
 	}
 	title, url := "Тарифы и льготы", plansURL
 	if audience == "b2b" {
-		title, url = "Условия для бизнеса", companyTermsURL
+		title, url = "Тариф «Бизнес»", businessPlanURL
 	}
 	return replyTo("answer", strings.Join(lines, "\n")+"\nЦены и лимиты демонстрационные.", "offer", "demo-v1", title, url)
 }

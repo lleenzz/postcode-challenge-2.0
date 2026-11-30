@@ -215,6 +215,24 @@ func TestConsultationScopeAndContinuation(t *testing.T) {
 	}
 }
 
+func TestExplicitPriceCorrectionKeepsOnlySelectedPlanOrPeriod(t *testing.T) {
+	for _, tc := range []struct {
+		question, plan, period string
+	}{
+		{"сколько заплачу за двенадцать месяцев, не за Семью, а за Старт?", "start", ""},
+		{"сколько заплачу за Премиум не на год, а за месяц?", "", "month"},
+		{"сколько стоит тариф Старт не на месяц, а на 12 месяцев?", "", "year"},
+	} {
+		t.Run(tc.question, func(t *testing.T) {
+			provider := func(context.Context, string) classification { return classification{Intent: "unclear"} }
+			got, _, refusal := interpret(t.Context(), provider, request{Question: tc.question, Context: "personal"})
+			if refusal != nil || got.Intent != "price" || got.Plan != tc.plan || got.Period != tc.period {
+				t.Fatalf("unexpected classification: %+v, refusal: %+v", got, refusal)
+			}
+		})
+	}
+}
+
 func TestClassifierPreservesQuestionContextWithoutExternalNames(t *testing.T) {
 	for question, want := range map[string]string{
 		"Как отключить подписку Spotify?":             "сторонний сервис как отключить подписку",
@@ -251,7 +269,7 @@ func TestSelectPointsExpiryWithoutConfusingBalanceOrRules(t *testing.T) {
 		{"Сколько баллов на моём счету?", "points", "points", ""},
 		{"Как долго действуют баллы?", "points_rules", "points_rules", "expiry_rule"},
 		{"Как долго действуют баллы?", "points", "points_rules", "expiry_rule"},
-		{"Когда истекут мои баллы?", "off_topic", "off_topic", ""},
+		{"Когда истекут мои баллы?", "off_topic", "points", "next_expiry"},
 	} {
 		t.Run(tc.question+"/"+tc.intent, func(t *testing.T) {
 			provider := func(context.Context, string) classification {

@@ -3,6 +3,8 @@ package auth
 import (
 	"bytes"
 	"encoding/json"
+	"io"
+	"mime/quotedprintable"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -90,7 +92,7 @@ func TestNewPasswordReset(t *testing.T) {
 	if reset, err := NewPasswordReset(nil, "", nil); reset != nil || err != nil {
 		t.Fatal("expected password reset to stay disabled without SMTP")
 	}
-	mailer, err := NewResetMailer("smtp.example.com:587", "fixture", "fixture", "account@example.com")
+	mailer, err := NewResetMailer("smtp.example.com:587", "fixture", "fixture", "account@example.com", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,6 +105,33 @@ func TestNewPasswordReset(t *testing.T) {
 	}
 	if bytes.Equal(reset.codeDigest("one@example.com", "012345"), reset.codeDigest("two@example.com", "012345")) {
 		t.Fatal("a reset code must be bound to its email")
+	}
+}
+
+func TestResetEmailIncludesCodeAndLink(t *testing.T) {
+	for _, tc := range []struct{ origin, want string }{
+		{"", "https://pochta-premium.tech/auth/reset-password"},
+		{"https://localhost:8443/", "https://localhost:8443/auth/reset-password"},
+	} {
+		mailer, err := NewResetMailer("smtp.example.com:587", "fixture", "fixture", "account@example.com", tc.origin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		message := resetEmail(mailer.from, "recipient@example.com", "000123", mailer.resetURL)
+		_, encodedBody, ok := bytes.Cut(message, []byte("\r\n\r\n"))
+		if !ok {
+			t.Fatal("missing email body")
+		}
+		body, err := io.ReadAll(quotedprintable.NewReader(bytes.NewReader(encodedBody)))
+		if err != nil || !bytes.Contains(body, []byte("000123")) ||
+			!bytes.Contains(body, []byte("\r\n"+tc.want+"\r\n")) {
+			t.Fatalf("invalid password reset email body: %q, %v", body, err)
+		}
+	}
+	for _, origin := range []string{"http://example.com", "https://example.com/page", "https://example.com?code=000123", "https://user@example.com"} {
+		if _, err := NewResetMailer("smtp.example.com:587", "fixture", "fixture", "account@example.com", origin); err == nil {
+			t.Errorf("accepted invalid origin %q", origin)
+		}
 	}
 }
 

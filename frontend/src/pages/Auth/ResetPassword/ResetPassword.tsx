@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AuthError, authErrorMessage, confirmPasswordReset, validPassword } from "../../../api/auth";
 import Input from "../../../components/Input/Input";
@@ -10,7 +10,8 @@ import "./ResetPassword.scss";
 
 const ResetPassword: React.FC = () => {
     const { search, state } = useLocation();
-    const email = typeof state?.email === "string" ? state.email : "";
+    const initialEmail = typeof state?.email === "string" ? state.email : "";
+    const [email, setEmail] = useState(initialEmail);
     const navigate = useNavigate();
     const queryClient = useQueryClient();
     const [code, setCode] = useState("");
@@ -18,8 +19,6 @@ const ResetPassword: React.FC = () => {
     const [confirmation, setConfirmation] = useState("");
     const [message, setMessage] = useState("");
     const reset = useMutation({gcTime: 0, mutationFn: confirmPasswordReset});
-
-    if (!email) return <Navigate to={`/auth/forgot-password${search}`} replace />;
 
     const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault();
@@ -34,10 +33,11 @@ const ResetPassword: React.FC = () => {
         }
 
         setMessage("");
-        reset.mutate({email, code, password}, {
+        const address = email.trim();
+        reset.mutate({email: address, code, password}, {
             onSuccess: async () => {
                 await queryClient.invalidateQueries({queryKey: ["session"]});
-                navigate(`/auth/login${search}`, {replace: true, state: {passwordReset: true, email}});
+                navigate(`/auth/login${search}`, {replace: true, state: {passwordReset: true, email: address}});
             },
             onSettled: () => reset.reset(),
             onError: (error) => setMessage(error instanceof AuthError && error.status === 400
@@ -51,12 +51,28 @@ const ResetPassword: React.FC = () => {
             <form className="auth-form-inner" onSubmit={handleSubmit}>
                 <h1 className="auth-form-title">Создайте новый пароль</h1>
                 <p className="auth-form-desc auth-reset-notice" id="reset-code-hint" role="status">
-                    Если e-mail {email} привязан к аккаунту, на него придёт шестизначный код.
+                    Введите шестизначный код из письма.
                     Код действует 10 минут. Проверьте папку «Спам», если письма нет во входящих.
                     Запросить код повторно можно через минуту.
                 </p>
 
                 <div className="auth-field-group">
+                    {!initialEmail && (
+                        <Input
+                            label="E-mail"
+                            type="email"
+                            autoComplete="email"
+                            required
+                            disabled={reset.isPending}
+                            variant="filled"
+                            inputSize="lg"
+                            value={email}
+                            onChange={(event) => {
+                                setEmail(event.target.value);
+                                setMessage("");
+                            }}
+                        />
+                    )}
                     <Input
                         label="Код из письма"
                         type="text"

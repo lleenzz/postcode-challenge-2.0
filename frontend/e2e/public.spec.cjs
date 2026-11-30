@@ -37,6 +37,24 @@ test('восстановление пароля с кодом из письма'
   await expect(page.getByLabel('E-mail')).toHaveValue(email)
 })
 
+test('ссылка из письма открывает форму восстановления без истории вкладки', async ({ page }) => {
+  const base = process.env.CABINET_TEST_URL ?? 'https://localhost:8443'
+  const email = 'reset@example.com'
+  const password = 'fixture-new-password'
+  await page.route('**/api/auth/password-reset/confirm', async route => {
+    expect(route.request().headers()['x-csrf-token']).toBeTruthy()
+    expect(route.request().postDataJSON()).toEqual({ email, code: '000123', password })
+    await route.fulfill({ status: 204 })
+  })
+  await page.goto(new URL('/auth/reset-password', base).href)
+  await page.getByLabel('E-mail').fill(email)
+  await page.getByLabel('Код из письма').fill('000123')
+  await page.getByLabel('Новый пароль', { exact: true }).fill(password)
+  await page.getByLabel('Подтвердите пароль').fill(password)
+  await page.getByRole('button', { name: 'Сохранить пароль' }).click()
+  await expect(page.getByRole('status')).toContainText('Пароль изменён')
+})
+
 test('нулевой объём операций скрывает ссылки на подключение', async ({ page }) => {
   const base = process.env.CABINET_TEST_URL ?? 'https://localhost:8443'
   await page.goto(new URL('/calculator/versioned', base).href)

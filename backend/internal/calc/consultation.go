@@ -114,16 +114,31 @@ ORDER BY price_kopecks, code`, audience)
 	for rows.Next() {
 		var plan Plan
 		var base, extra int64
-		var categories int
 		if err := rows.Scan(&plan.Code, &plan.Name, &plan.Price, &plan.SeatsIncluded, &plan.ExtraSeatPrice,
-			&plan.Assumption, &base, &extra, &categories); err != nil {
+			&plan.Assumption, &base, &extra, &plan.CategoryLimit); err != nil {
 			return nil, fmt.Errorf("read consultation tariff: %w", err)
 		}
 		plan.Benefits = []Benefit{
-			{Name: fmt.Sprintf("Обычные скидки в %d из 4 категорий", categories), Cap: &base},
+			{Name: fmt.Sprintf("Обычные скидки в %d из 4 категорий", plan.CategoryLimit), Cap: &base},
 			{Name: "Специальные предложения", Cap: &extra},
 		}
 		plans = append(plans, plan)
 	}
 	return plans, rows.Err()
+}
+
+func ConsultationCategories(ctx context.Context, pool *pgxpool.Pool, audience string) ([]string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	categories, err := catalogPage[tariffCategory](ctx, pool, currentCategories, 100, 0)
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, category := range categories {
+		if audience != "b2b" || category.AvailableToBusiness {
+			names = append(names, category.Name)
+		}
+	}
+	return names, nil
 }

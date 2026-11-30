@@ -84,7 +84,7 @@ func directClassification(input request, q string) classification {
 	intent := localIntent(input, q)
 	switch intent {
 	case "account", "points", "benefits", "benefits_rules", "family", "employees", "signup", "password", "login", "activation", "pause",
-		"payment", "preorder", "duration", "price", "plans", "plan_details":
+		"payment", "preorder", "duration", "price", "plans", "plan_details", "plan_categories":
 		return classification{Intent: intent}
 	case "calculator":
 		if has(q, "подпис", "тариф", "премиум", "калькул") {
@@ -205,6 +205,8 @@ func questionFocus(q string) (intent, fragment string) {
 		return "payment", "имитируются"
 	case has(q, "войти", "зайти") && has(q, "кабинет", "профил"):
 		return "login", "входа"
+	case has(q, "категор") && has(q, "выбор", "выбр", "какие катег") && len(comparisonPlans(q)) == 1:
+		return "plan_categories", ""
 	case has(q, "тариф", "подпис") && has(q, "включает", "включают", "входит", "входят", "состав"):
 		return "plan_details", ""
 	case has(q, "за что платят") && len(comparisonPlans(q)) == 1:

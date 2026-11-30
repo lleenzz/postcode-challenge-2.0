@@ -253,13 +253,34 @@ func (s scenarios) respond(ctx context.Context, rules []rule, provider classifyI
 		}
 		return result, err
 	}
-	if model.Intent == "plan_details" {
+	if model.Intent == "plan_details" || model.Intent == "plan_categories" {
 		if historicalTerms {
 			return replyTo("insufficient_data", "В каталоге доступен только текущий состав тарифов.", "", "", "", ""), nil
 		}
 		plans, err := calc.ConsultationPlans(ctx, s.pool, audience)
 		if err != nil {
 			return answer{}, err
+		}
+		if model.Intent == "plan_categories" {
+			for _, selected := range plans {
+				if !compared[selected.Code] {
+					continue
+				}
+				categories, err := calc.ConsultationCategories(ctx, s.pool, audience)
+				if err != nil {
+					return answer{}, err
+				}
+				if len(categories) == 0 {
+					break
+				}
+				body := fmt.Sprintf("В тарифе «%s» можно выбрать до %d из %d категорий. Доступны %s.",
+					selected.Name, selected.CategoryLimit, len(categories), strings.Join(categories, ", "))
+				if selected.Assumption {
+					body += " Условия демонстрационные."
+				}
+				return replyTo("answer", body, "", "demo-v1", "Категории тарифа «"+selected.Name+"»", "/plans/"+selected.Code+"#tariff-categories"), nil
+			}
+			return replyTo("insufficient_data", "В текущем каталоге нет списка категорий для этого тарифа.", "", "", "", ""), nil
 		}
 		return describeTariffs(plans, compared, audience), nil
 	}

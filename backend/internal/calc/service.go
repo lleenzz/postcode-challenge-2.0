@@ -18,6 +18,7 @@ type Plan struct {
 	Code, Name            string
 	Price, ExtraSeatPrice int64
 	SeatsIncluded         int
+	CategoryLimit         int
 	Assumption            bool
 	Benefits              []Benefit
 }

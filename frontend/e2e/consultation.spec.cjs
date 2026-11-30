@@ -140,6 +140,28 @@ test('годовая цена сохраняет выбранные тарифы
   }
 })
 
+test('чат называет категории Премиума и открывает их на странице тарифа', async ({ page }) => {
+  await page.goto(process.env.CABINET_TEST_URL ?? 'https://localhost:8443')
+  await page.getByRole('button', { name: 'Консультант' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Консультант' })
+  const names = ['Отправления и упаковка', 'Получение и хранение', 'Курьер и доставка', 'Защита и возвраты']
+  const questions = [
+    'Расскажи про категори на выбор из подписки Премиум',
+    'Какие категории можно выбрать в подписке Премиум?',
+  ]
+  for (const [index, question] of questions.entries()) {
+    await expectConsultationResponse(page, dialog, question)
+    const reply = dialog.getByText('В тарифе «Премиум» можно выбрать до 2 из 4 категорий.', { exact: false }).nth(index)
+    for (const name of names) await expect(reply).toContainText(name)
+    await expect(reply).toContainText('Условия демонстрационные.')
+  }
+  const links = dialog.getByRole('link')
+  await expect(links).toHaveCount(2)
+  await expect(links.last()).toHaveAttribute('href', '/plans/premium#tariff-categories')
+  await links.last().click()
+  await expect(page.getByRole('heading', { name: 'Доступные категории и бонусы' })).toBeInViewport()
+})
+
 test('гость переходит из ответа в семейный доступ после входа', async ({ page }) => {
   const base = process.env.CABINET_TEST_URL ?? 'https://localhost:8443'
   const csrf = await page.request.get(new URL('/api/auth/csrf', base).href)

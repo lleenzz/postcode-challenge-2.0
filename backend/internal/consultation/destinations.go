@@ -16,6 +16,7 @@ const (
 	pointsTermsURL       = "/terms#points-rules"
 	benefitTermsURL      = "/terms#benefit-rules"
 	companyTermsURL      = "/terms#company-rules"
+	businessPlanURL      = "/plans/business"
 	profileURL           = "/profile"
 	subscriptionURL      = "/profile/subscription"
 	familyURL            = "/profile/subscription?tab=family"

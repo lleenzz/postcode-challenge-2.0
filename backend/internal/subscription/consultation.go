@@ -10,7 +10,7 @@ import (
 )
 
 type ConsultationFacts struct {
-	Plan, Status            string
+	Plan, PlanName, Status  string
 	End, PointsExpiry       *time.Time
 	Points, SharedRemaining int64
 	Shared                  bool
@@ -37,7 +37,7 @@ func (s *Service) Consultation(ctx context.Context, user int64) (ConsultationFac
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return Result{}, err
 		}
-		facts.Plan, facts.Status, facts.End = sub.Plan, sub.Status, sub.End
+		facts.Plan, facts.PlanName, facts.Status, facts.End = sub.Plan, sub.TariffName, sub.Status, sub.End
 		if sub.Pending {
 			facts.Status = "pending"
 		}

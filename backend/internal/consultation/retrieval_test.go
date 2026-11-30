@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -31,6 +32,7 @@ func TestGroundedAnswerUsesOnlyLocalApplicablePassages(t *testing.T) {
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"intent":"offer","passages":[3,2]}`))}, nil
 	})}
 	model, status := classify(context.Background(), client, classifierURL, safe, passages...)
+	model.FromModel = true
 	result := resolveConsultation(rules[:1], model, safe, "public")
 	if status != "classified" || result.Text != "Списания имитируются." || len(result.Sources) != 1 || result.Sources[0].Version != "v1" {
 		t.Fatalf("unexpected grounding: %s, %+v", status, result)
@@ -97,6 +99,49 @@ func TestGroundingRejectsUnrelatedApplicableRule(t *testing.T) {
 	}
 }
 
+func TestRuleFactsUseSelectorsAndPublicSources(t *testing.T) {
+	candidate := rule{
+		source: source{ID: "sample", URL: "/terms#sample"},
+		Text:   "Условие А действует месяц. Условие Б зависит от тарифа.",
+		Facts: []ruleFact{
+			{Detail: "duration", Match: [][]string{{"срок", "длительност"}}},
+			{Detail: "dependency", Match: [][]string{{"завис"}}},
+		},
+	}
+	for _, tc := range []struct{ question, want string }{
+		{"срок и от чего зависит", candidate.Text},
+		{"срок, зависимость не нужна", "Условие А действует месяц."},
+	} {
+		result, ok := answerRuleFacts([]rule{candidate}, tc.question)
+		if !ok || result.Text != tc.want || len(result.Sources) != 1 || result.Sources[0] != candidate.source {
+			t.Errorf("%q: unexpected result %+v", tc.question, result)
+		}
+	}
+}
+
+func TestRuleFactsDistinguishEndingPauseAndEndingRenewal(t *testing.T) {
+	var rules []rule
+	if err := json.Unmarshal(knowledge, &rules); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		question string
+		sources  []string
+	}{
+		{"Как отменить паузу подписки?", []string{subscriptionURL}},
+		{"Как отменить паузу и выключить продление подписки?", []string{cancellationTermsURL, subscriptionURL}},
+	} {
+		result, err := (scenarios{}).respond(t.Context(), rules, nil, request{Context: "public", Question: tc.question})
+		var urls []string
+		for _, source := range result.Sources {
+			urls = append(urls, source.URL)
+		}
+		if err != nil || result.Kind != "answer" || !strings.Contains(result.Text, "Возобновить") || !slices.Equal(urls, tc.sources) {
+			t.Errorf("%q: unexpected result %+v, %v", tc.question, result, err)
+		}
+	}
+}
+
 func TestConsultationChecksSpecificFactAndScope(t *testing.T) {
 	var rules []rule
 	if err := json.Unmarshal(knowledge, &rules); err != nil {
@@ -146,7 +191,7 @@ func TestTariffQuestionKeepsRequestedInformation(t *testing.T) {
 	for _, tc := range []struct{ question, predicted, want string }{
 		{"какеи виды подписок есть", "plans", "plans"},
 		{"что в себя включает корпоративная подписка?", "plan_details", "plan_details"},
-		{"что в себя включает корпоративная подписка?", "unclear", "unclear"},
+		{"что в себя включает корпоративная подписка?", "unclear", "plan_details"},
 		{"какие есть виды подписок и что каждая из них в себя включает?", "plan_details", "plan_details"},
 		{"во сколько мне обойдется подписка про на год?", "price", "price"},
 	} {
@@ -181,5 +226,49 @@ func TestPublicFactsCorrectNearbyModelIntents(t *testing.T) {
 		if result.Kind != "answer" || !strings.Contains(strings.ToLower(result.Text), strings.ToLower(tc.fact)) || len(result.Sources) != 1 || result.Sources[0].URL != tc.source {
 			t.Errorf("%s: %+v", tc.question, result)
 		}
+	}
+}
+
+func TestKnownFactsAndProceduresSurviveClassifierErrors(t *testing.T) {
+	var rules []rule
+	if err := json.Unmarshal(knowledge, &rules); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		question, predicted, detail, kind, url string
+		facts                                  []string
+	}{
+		{"Какие льготы действуют в подписке?", "offer", "", "answer", benefitTermsURL, []string{"Льготы действуют в пределах периода подписки"}},
+		{"Как пригласить родственника в семейную подписку?", "unclear", "", "answer", familyURL, []string{"Владелец создаёт приглашение", "участник вводит полученный код"}},
+		{"Как добавить сотрудника в компанию?", "employees", "", "answer", employeesURL, []string{"сформируйте приглашение", "номер компании и код"}},
+		{"Что будет с доступом после отмены подписки?", "cancellation", "cancel_steps", "answer", cancellationTermsURL, []string{"доступ сохранится до конца текущего периода"}},
+		{"Сколько можно оплатить баллами?", "off_topic", "", "answer", pointsTermsURL, []string{"до 30% стоимости"}},
+		{"Когда сгорят мои баллы?", "points_rules", "expiry_rule", "insufficient_data", loginURL, []string{"Войдите в кабинет"}},
+		{"Какие условия у семейной подписки?", "offer", "", "answer", offerTermsURL, []string{"Подписка оформляется на 30 дней"}},
+	} {
+		t.Run(tc.question, func(t *testing.T) {
+			provider := func(context.Context, string) classification {
+				model := classification{Intent: tc.predicted, Detail: tc.detail}
+				for _, candidate := range rules {
+					if candidate.ID == tc.predicted {
+						first, _, _ := strings.Cut(candidate.Text, ". ")
+						model.grounded = []excerpt{{Text: first + ".", rule: candidate}}
+						break
+					}
+				}
+				return model
+			}
+			for _, classify := range []classifyIntent{nil, provider} {
+				result, err := (scenarios{}).respond(t.Context(), rules, classify, request{Context: "public", Question: tc.question})
+				if err != nil || result.Kind != tc.kind || len(result.Sources) != 1 || result.Sources[0].URL != tc.url {
+					t.Fatalf("unexpected answer or sources: %+v, %v", result, err)
+				}
+				for _, fact := range tc.facts {
+					if !strings.Contains(result.Text, fact) {
+						t.Errorf("answer %q is missing %q", result.Text, fact)
+					}
+				}
+			}
+		})
 	}
 }

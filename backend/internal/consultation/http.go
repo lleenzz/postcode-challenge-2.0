@@ -31,12 +31,14 @@ type source struct {
 
 type rule struct {
 	source
-	Keywords      []string `json:"keywords"`
-	Text          string   `json:"text"`
-	Audience      string   `json:"audience"`
-	Plan          string   `json:"plan"`
-	EffectiveFrom string   `json:"effective_from"`
-	EffectiveTo   string   `json:"effective_to"`
+	Keywords      []string   `json:"keywords"`
+	IgnorePhrases [][]string `json:"ignore_phrases"`
+	Facts         []ruleFact `json:"facts"`
+	Text          string     `json:"text"`
+	Audience      string     `json:"audience"`
+	Plan          string     `json:"plan"`
+	EffectiveFrom string     `json:"effective_from"`
+	EffectiveTo   string     `json:"effective_to"`
 }
 
 type answer struct {
@@ -56,11 +58,21 @@ func Routes(r chi.Router, pool *pgxpool.Pool, domain *subscription.Service, prov
 	if err := json.Unmarshal(knowledge, &rules); err != nil {
 		return fmt.Errorf("load consultation rules: %w", err)
 	}
+	for _, candidate := range rules {
+		if len(candidate.Facts) > 0 && len(candidate.Facts) != len(ruleSentences(candidate)) {
+			return fmt.Errorf("consultation rule %q has facts without matching sentences", candidate.ID)
+		}
+	}
 	var provider func([]rule) classifyIntent
+	terms, err := loadBasketTerms()
+	if err != nil {
+		return err
+	}
+	service := scenarios{pool: pool, personal: domain, basketTerms: terms}
 	if providerEnabled {
 		provider = newClassifier(log)
+		service.baskets = newBasketClassifier(classifierClient())
 	}
-	service := scenarios{pool: pool, personal: domain}
 	handler := endpoint(auth.RequireCustomer(pool), func(ctx context.Context, input request) (answer, error) {
 		var classify classifyIntent
 		if provider != nil {
@@ -153,6 +165,7 @@ func interpret(ctx context.Context, provider classifyIntent, input request) (cla
 	var model classification
 	if input.Previous == "price" {
 		followup := strings.Trim(strings.TrimPrefix(q, "а "), " ?!.«»")
+		followup = strings.TrimPrefix(followup, "если ")
 		switch followup {
 		case "за год", "на год", "в год":
 			return classification{Intent: "price", Plan: input.PreviousPlan, Period: "year"}, withoutIDs, nil
@@ -176,7 +189,7 @@ func interpret(ctx context.Context, provider classifyIntent, input request) (cla
 		result := outsideScope()
 		return classification{Intent: "off_topic"}, withoutIDs, &result
 	}
-	if externalContext(text) || outsideProduct(q) {
+	if externalContext(text) || outsideProduct(q) || outsideConsultation(q) {
 		result := outsideScope()
 		return classification{Intent: "off_topic"}, withoutIDs, &result
 	}
@@ -188,6 +201,19 @@ func interpret(ctx context.Context, provider classifyIntent, input request) (cla
 			model.Intent = "unclear"
 		}
 		return model, withoutIDs, nil
+	}
+	if correction := explicitPriceCorrection(q); correction.Intent != "" {
+		return correction, withoutIDs, nil
+	}
+	if input.Context == "personal" && operationPattern.MatchString(q) {
+		result := classification{Intent: "operations"}
+		if has(q, "балл", "кэшб") {
+			result.Detail = "cashback_order"
+		}
+		return result, withoutIDs, nil
+	}
+	if direct := directClassification(input, strings.ToLower(withoutIDs)); direct.Intent != "" {
+		return direct, withoutIDs, nil
 	}
 	if provider != nil && text != "" {
 		model = provider(ctx, text)
@@ -205,26 +231,11 @@ func interpret(ctx context.Context, provider classifyIntent, input request) (cla
 		result := outsideScope()
 		return model, withoutIDs, &result
 	}
-	if !has(q, " не ", " или ", " вместо ") {
-		switch {
-		case (input.Context == "public" || model.Intent == "benefits" || model.Intent == "account") &&
-			localIntent(input, q) == "benefits_rules":
-			model.Intent, model.Detail = "benefits_rules", ""
-		case has(q, "отменить пауз", "снять пауз") && has(q, "подпис"):
-			model.Intent, model.Detail = "pause", "resume"
-		case (model.Intent == "points" || model.Intent == "points_expiry" || model.Intent == "points_rules") && pointExpiryQuestion(q):
-			if personalQuestion(q) {
-				model.Intent, model.Detail = "points", "next_expiry"
-			} else {
-				model.Intent, model.Detail = "points_rules", "expiry_rule"
-			}
-		}
-	}
 	if model.Intent == "points_expiry" || model.Intent == "points" && missingPointsExpiryDetail(model, q) {
 		model.Detail = "next_expiry"
 	}
 	model.Intent = intentForDetail(model.Intent, model.Detail)
-	return model, withoutIDs + " " + text, nil
+	return model, withoutIDs, nil
 }
 
 func outsideScope() answer {
@@ -241,27 +252,23 @@ func resolveConsultation(rules []rule, model classification, query, scope string
 	case "unclear":
 		return replyTo("clarification", "Уточните, пожалуйста, что вы хотите узнать или сделать в «Почте Премиум»?", "", "", "", "")
 	}
-	fragment := factFragment(model.Intent, model.Detail)
-	if fragment == "" {
-		if intent, localFragment := questionFocus(query); intent == model.Intent {
-			fragment = localFragment
+	detail := model.Detail
+	if detail == "" {
+		if intent, localDetail := questionFocus(query); intent == model.Intent {
+			detail = localDetail
 		}
-	}
-	if fragment != "" {
-		var matching []excerpt
-		for _, passage := range model.grounded {
-			if has(strings.ToLower(passage.Text), fragment) {
-				matching = append(matching, passage)
-			}
-		}
-		model.grounded = matching
-	}
-	if result, ok := groundedAnswer(rules, model); ok {
-		return result
 	}
 	id := model.Intent
 	if id == "price" || id == "plans" || id == "duration" {
 		id = "offer"
+	}
+	if model.Intent == "duration" {
+		detail = "subscription_term"
+	}
+	if detail == "" {
+		if result, ok := groundedAnswer(rules, model); ok {
+			return result
+		}
 	}
 	for _, candidate := range rules {
 		if candidate.ID != id {
@@ -271,15 +278,17 @@ func resolveConsultation(rules []rule, model classification, query, scope string
 		if model.Intent == "price" || model.Intent == "plans" || model.Intent == "calculator" {
 			return answer{Kind: "answer", Sources: []source{candidate.source}, Service: model.Service}
 		}
-		if fragment == "" && isProcedure(model.Intent) && (!model.FromModel || localIntent(request{}, query) == model.Intent) {
-			return answer{Kind: "answer", Text: candidate.Text, Sources: []source{candidate.source}}
-		}
-		for _, passage := range strings.SplitAfter(candidate.Text, ". ") {
-			if model.Intent == "duration" ||
-				fragment != "" && has(strings.ToLower(passage), fragment) ||
-				fragment == "" && !model.FromModel && passageMatches(query, passage, candidate.Keywords) {
-				return answer{Kind: "answer", Text: strings.TrimSpace(passage), Sources: []source{candidate.source}}
+		if detail != "" {
+			sentences := ruleSentences(candidate)
+			for i, fact := range candidate.Facts {
+				if fact.Detail == detail && i < len(sentences) {
+					return answer{Kind: "answer", Text: strings.TrimSpace(sentences[i]), Sources: []source{candidate.source}}
+				}
 			}
+			continue
+		}
+		if !model.FromModel || localIntent(request{Context: scope}, query) == model.Intent {
+			return answer{Kind: "answer", Text: candidate.Text, Sources: []source{candidate.source}}
 		}
 	}
 	if model.Intent != "" {
@@ -344,13 +353,4 @@ func accountAnswer(scope string) answer {
 	return answer{Kind: "insufficient_data", Text: "Уточните, какие сведения нужны, или откройте кабинет.", Sources: []source{
 		{"cabinet", "demo-v1", "Открыть кабинет", map[string]string{"personal": profileURL, "business": businessURL}[scope]},
 	}}
-}
-
-func isProcedure(intent string) bool {
-	switch intent {
-	case "preorder", "family", "employees", "signup", "login", "password", "activation", "cancellation", "benefits_rules":
-		return true
-	default:
-		return false
-	}
 }

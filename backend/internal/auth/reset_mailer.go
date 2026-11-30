@@ -10,15 +10,17 @@ import (
 	"mime/quotedprintable"
 	"net"
 	"net/smtp"
+	"net/url"
 	"strconv"
+	"strings"
 	"time"
 )
 
 type ResetMailer struct {
-	address, host, port, username, password, from string
+	address, host, port, username, password, from, resetURL string
 }
 
-func NewResetMailer(address, username, password, from string) (*ResetMailer, error) {
+func NewResetMailer(address, username, password, from, publicOrigin string) (*ResetMailer, error) {
 	if address == "" && username == "" && password == "" && from == "" {
 		return nil, nil
 	}
@@ -28,7 +30,17 @@ func NewResetMailer(address, username, password, from string) (*ResetMailer, err
 		username == "" || password == "" || !isEmail(from) {
 		return nil, errors.New("invalid SMTP configuration")
 	}
-	return &ResetMailer{address, host, strconv.FormatUint(number, 10), username, password, from}, nil
+	if publicOrigin == "" {
+		publicOrigin = "https://pochta-premium.tech"
+	}
+	origin, err := url.Parse(publicOrigin)
+	if err != nil || origin.Scheme != "https" || origin.Hostname() == "" || origin.User != nil ||
+		(origin.Path != "" && origin.EscapedPath() != "/") || origin.ForceQuery ||
+		origin.RawQuery != "" || strings.Contains(publicOrigin, "#") {
+		return nil, errors.New("PASSWORD_RESET_ORIGIN must be an HTTPS origin")
+	}
+	return &ResetMailer{address, host, strconv.FormatUint(number, 10), username, password, from,
+		origin.JoinPath("auth", "reset-password").String()}, nil
 }
 
 func (m *ResetMailer) sendCode(ctx context.Context, email, code string) error {
@@ -73,7 +85,7 @@ func (m *ResetMailer) sendCode(ctx context.Context, email, code string) error {
 	if err != nil {
 		return fmt.Errorf("open SMTP message: %w", err)
 	}
-	if _, err := writer.Write(resetEmail(m.from, email, code)); err != nil {
+	if _, err := writer.Write(resetEmail(m.from, email, code, m.resetURL)); err != nil {
 		return fmt.Errorf("write SMTP message: %w", err)
 	}
 	if err := writer.Close(); err != nil {
@@ -83,7 +95,7 @@ func (m *ResetMailer) sendCode(ctx context.Context, email, code string) error {
 	return nil
 }
 
-func resetEmail(from, to, code string) []byte {
+func resetEmail(from, to, code, resetURL string) []byte {
 	var message bytes.Buffer
 	fmt.Fprintf(&message, "From: <%s>\r\nTo: <%s>\r\nSubject: %s\r\nDate: %s\r\n",
 		from, to, mime.BEncoding.Encode("UTF-8", "Код восстановления пароля"), time.Now().UTC().Format(time.RFC1123Z))
@@ -91,6 +103,9 @@ func resetEmail(from, to, code string) []byte {
 		"Content-Transfer-Encoding: quoted-printable\r\n\r\n")
 	body := quotedprintable.NewWriter(&message)
 	_, _ = fmt.Fprintf(body, "Код восстановления пароля для «Почта Премиум»: %s\r\n\r\n", code)
+	credentials := url.Values{"email": {to}, "code": {code}}
+	_, _ = fmt.Fprintf(body, "Чтобы сразу задать новый пароль, откройте ссылку ниже. Если вы уже открыли форму, можно ввести код вручную.\r\n\r\n%s#%s\r\n\r\n",
+		resetURL, credentials.Encode())
 	_, _ = fmt.Fprint(body, "Код действует 10 минут. Если вы не запрашивали смену пароля, проигнорируйте письмо.\r\n")
 	_ = body.Close()
 	return message.Bytes()

@@ -67,9 +67,9 @@ test('чат сравнивает тарифы по объёму услуг из
   expect(csrf.status()).toBe(200)
   const { token } = await csrf.json()
   const readEstimate = async () => {
-    const estimate = await page.request.post(new URL('/api/economy/calculate', base).href, {
+    const estimate = await page.request.post(new URL('/api/demand/calc/subscription', base).href, {
       headers: { 'X-CSRF-Token': token, Connection: 'close' },
-      data: { mode: 'b2c', seats: 1, operations: [{ service: 'shipping', quantity: 5, price_kopecks: 50000 }] },
+      data: { audience: 'b2c', seats: 1, quantities: { shipping: 5 } },
       timeout: 5000,
     })
     expect(estimate.status()).toBe(200)
@@ -81,12 +81,11 @@ test('чат сравнивает тарифы по объёму услуг из
     console.warn('Retrying comparison calculation after the response was aborted.')
     return readEstimate()
   })
-  expect(items).toHaveLength(2)
-  const tariffNames = { start: 'Старт', premium: 'Премиум' }
+  expect(items.length).toBeGreaterThan(1)
   for (const tariff of items) {
     const absolute = Math.abs(tariff.net_savings_kopecks)
     const formatted = `${tariff.net_savings_kopecks < 0 ? '−' : ''}${Math.trunc(absolute / 100)},${String(absolute % 100).padStart(2, '0')} ₽`
-    await expect(result).toContainText(`${tariffNames[tariff.code]} — подписка`)
+    await expect(result).toContainText(`${tariff.name} — подписка`)
     await expect(result).toContainText(`итог после оплаты ${formatted}`)
   }
 })
@@ -137,6 +136,76 @@ test('годовая цена сохраняет выбранные тарифы
     await expectConsultationResponse(page, dialog, question)
     await expect(dialog.getByText(expected)).toBeVisible({ timeout: 12000 })
     await expect(dialog.getByText(/Семья —/)).toHaveCount(0)
+  }
+})
+
+test('чат называет категории Премиума и открывает их на странице тарифа', async ({ page }) => {
+  await page.goto(process.env.CABINET_TEST_URL ?? 'https://localhost:8443')
+  await page.getByRole('button', { name: 'Консультант' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Консультант' })
+  const names = ['Отправления и упаковка', 'Получение и хранение', 'Курьер и доставка', 'Защита и возвраты']
+  const questions = [
+    'Расскажи про категори на выбор из подписки Премиум',
+    'Какие категории можно выбрать в подписке Премиум?',
+  ]
+  for (const [index, question] of questions.entries()) {
+    await expectConsultationResponse(page, dialog, question)
+    const reply = dialog.getByText('В тарифе «Премиум» можно выбрать до 2 из 4 категорий.', { exact: false }).nth(index)
+    for (const name of names) await expect(reply).toContainText(name)
+    await expect(reply).toContainText('Условия демонстрационные.')
+  }
+  const links = dialog.getByRole('link')
+  await expect(links).toHaveCount(2)
+  await expect(links.last()).toHaveAttribute('href', '/plans/premium#tariff-categories')
+  await links.last().click()
+  await expect(page.getByRole('heading', { name: 'Доступные категории и бонусы' })).toBeInViewport()
+})
+
+test('чат показывает оба правила использования баллов с одной ссылкой', async ({ page }) => {
+  await page.goto(process.env.CABINET_TEST_URL ?? 'https://localhost:8443')
+  await page.getByRole('button', { name: 'Консультант' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Консультант' })
+  await expectConsultationResponse(page, dialog, 'Как долго действуют новые баллы и какую часть покупки можно ими оплатить?')
+  const answer = dialog.locator('.consultation-message--answer')
+  await expect(answer).toContainText('шесть календарных месяцев')
+  await expect(answer).toContainText('до 30% стоимости')
+  await expect(answer.getByRole('link')).toHaveAttribute('href', '/terms#points-rules')
+})
+
+test('чат сравнивает тарифы по отправкам и платным услугам при получении', async ({ page }) => {
+  test.setTimeout(60_000)
+  const base = process.env.CABINET_TEST_URL ?? 'https://localhost:8443'
+  await page.goto(base)
+  await page.getByRole('button', { name: 'Консультант' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Консультант' })
+  const csrf = await page.request.get(new URL('/api/auth/csrf', base).href)
+  const { token } = await csrf.json()
+  const cases = [
+    ['Я отправляю 5 посылок и получаю 10 посылок в месяц. Какая подписка мне выгоднее?', { shipping: 5 }],
+    ['В месяц получаю 10 посылок, отправляю 5 посылок и продлеваю хранение на 2 дня. Какой тариф выгоднее?',
+      { shipping: 5, storage_extension: 2 }],
+    ['Какая подписка выгоднее, если ежемесячно получаю 10 посылок, а отправляю 5 посылок?', { shipping: 5 }],
+    ['5 отправок и 10 получений в месяц', { shipping: 5 }],
+    ['В месяц получаю 13 отправлений, а отправляю 7. Какой тариф выгоднее?', { shipping: 7 }],
+  ]
+  for (const [index, [question, quantities]] of cases.entries()) {
+    const expected = await page.request.post(new URL('/api/demand/calc/subscription', base).href, {
+      headers: { 'X-CSRF-Token': token }, data: { audience: 'b2c', seats: 1, quantities },
+    })
+    expect(expected.ok()).toBeTruthy()
+    const quote = await expected.json()
+    await expectConsultationResponse(page, dialog, question)
+    const answer = dialog.locator('.consultation-message--answer').nth(index)
+    await expect(answer).toContainText(`Отправление посылки — ${quantities.shipping}`)
+    if (quantities.storage_extension) await expect(answer).toContainText('Продление хранения (дни) — 2')
+    for (const item of quote.items) {
+      const net = (item.net_savings_kopecks / 100).toFixed(2).replace('-', '−').replace('.', ',')
+      await expect(answer).toContainText(new RegExp(`${item.name} — подписка [^\\n]+итог после оплаты ${net} ₽`))
+    }
+    const best = quote.items.find(item => item.code === quote.recommended_tariff)
+    if (best) await expect(answer).toContainText(`Наибольшая чистая выгода у тарифа «${best.name}»`)
+    else await expect(answer).toContainText('ни один тариф не даёт положительной экономии')
+    await expect(answer.getByRole('link')).toHaveAttribute('href', '/calculator/versioned')
   }
 })
 

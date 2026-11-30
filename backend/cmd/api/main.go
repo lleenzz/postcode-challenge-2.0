@@ -81,7 +81,7 @@ func run(ctx context.Context, log zerolog.Logger, args []string) error {
 	}
 	defer pool.Close()
 
-	mailer, err := auth.NewResetMailer(os.Getenv("SMTP_ADDR"), os.Getenv("SMTP_USERNAME"), os.Getenv("SMTP_PASSWORD"), os.Getenv("SMTP_FROM"))
+	mailer, err := auth.NewResetMailer(os.Getenv("SMTP_ADDR"), os.Getenv("SMTP_USERNAME"), os.Getenv("SMTP_PASSWORD"), os.Getenv("SMTP_FROM"), os.Getenv("PASSWORD_RESET_ORIGIN"))
 	if err != nil {
 		return err
 	}

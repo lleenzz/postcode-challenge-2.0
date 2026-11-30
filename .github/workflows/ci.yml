@@ -216,6 +216,6 @@ jobs:
           trap 'rm -f "$key" "$known"' EXIT
           printf '%s\n' "$SSH_KEY" > "$key"
           printf '%s\n' "$SSH_HOST_KEYS" > "$known"
-          ssh -i "$key" -o IdentitiesOnly=yes -o BatchMode=yes \
+          ssh -T -i "$key" -o IdentitiesOnly=yes -o BatchMode=yes \
             -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known" \
             -- "$SSH_TARGET" < "$RUNNER_TEMP/release.tar"

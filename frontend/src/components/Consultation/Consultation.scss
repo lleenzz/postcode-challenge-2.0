@@ -84,21 +84,45 @@
   padding: 1rem;
 }
 
-.consultation-welcome {
+.consultation-intro {
   display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: 1rem;
-  min-height: 100%;
-  text-align: center;
+  gap: .625rem;
+  margin-bottom: 1rem;
+}
 
-  img {
-    border: 4px solid var(--TWhite);
-    border-radius: 50%;
-    box-shadow: 0 6px 20px rgb(20 31 78 / 12%);
+.consultation-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  padding-left: calc(28px + .5rem);
+}
+
+.consultation-chip {
+  padding: .4375rem .75rem;
+  border: 1px solid color-mix(in srgb, var(--TBlue) 24%, var(--TLightGray));
+  border-radius: 9999px;
+  background: var(--TWhite);
+  color: var(--TBlue);
+  font-size: .8125rem;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: left;
+  transition: var(--transition-base);
+
+  &:hover:not(:disabled) {
+    border-color: var(--TBlue);
+    background: color-mix(in srgb, var(--TBlue) 7%, var(--TWhite));
   }
 
-  p { max-width: 16rem; color: var(--TGrayPurple); }
+  &:focus-visible {
+    outline: 2px solid var(--TBlue);
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    opacity: .55;
+    cursor: not-allowed;
+  }
 }
 
 .consultation-turn {
@@ -184,7 +208,12 @@
   textarea {
     flex: 1;
     min-width: 0;
-    padding: .375rem .5rem;
+    min-height: 2.75rem;
+    max-height: 8.75rem;
+    padding: .625rem .625rem;
+    font-size: 1rem;
+    line-height: 1.5rem;
+    overflow-y: auto;
     outline: none;
     resize: none;
   }

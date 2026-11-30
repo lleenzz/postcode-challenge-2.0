@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import {
   AlertCircle,
   ArrowRight,
+  Calculator as CalculatorIcon,
   CheckCircle2,
   ChevronDown,
   Minus,
@@ -162,12 +163,14 @@ function ResultCard({
   recommended,
   seats,
   categoryNames,
+  familyNote,
   onSelect,
 }: {
   plan: Plan
   recommended: boolean
   seats: number
   categoryNames: Record<string, string>
+  familyNote?: string
   onSelect?: (plan: string) => void
 }) {
   const isPositive = plan.net_savings_kopecks > 0
@@ -187,7 +190,10 @@ function ResultCard({
       className={`calculator__plan-card${recommended ? ' is-recommended' : ''}${isPositive ? ' is-profitable' : ''}`}
     >
       <div className="calculator__plan-header">
-        <h3 className="calculator__plan-name">{plan.name}</h3>
+        <div className="calculator__plan-title-group">
+          <h3 className="calculator__plan-name">{plan.name}</h3>
+          {familyNote && <span className="calculator__plan-audience-note">{familyNote}</span>}
+        </div>
 
         {recommended ? (
           <span className="calculator__badge calculator__badge--recommended">
@@ -297,6 +303,8 @@ export default function Calculator({
     (quantities.fragile ?? 0) > (quantities.shipping ?? 0)
   const deferredInvalid = (deferred.packaging ?? 0) > (deferred.shipping ?? 0) ||
     (deferred.fragile ?? 0) > (deferred.shipping ?? 0)
+  const hasServices = services.some(({ code }) => (quantities[code] ?? 0) > 0)
+  const hasDeferredServices = services.some(({ code }) => (deferred[code] ?? 0) > 0)
 
   const quote = useQuery({
     queryKey: ['calculator-quote', path, audience, seats, deferred],
@@ -313,14 +321,30 @@ export default function Calculator({
         }),
       })
     },
-    enabled: ready && services.length > 0 && !deferredInvalid,
+    enabled: ready && services.length > 0 && !deferredInvalid && hasDeferredServices,
     retry: false,
   })
 
-  const result = ready && !exceedsShipments && deferred === quantities ? quote.data : undefined
-  const error = catalog.error ?? (!exceedsShipments ? quote.error : null)
+  const result = ready && hasServices && !exceedsShipments && deferred === quantities ? quote.data : undefined
+  const error = catalog.error ?? (!exceedsShipments && hasServices ? quote.error : null)
   const presets = audience === 'b2b' ? B2B_PRESETS : B2C_PRESETS
-  const recommendedPlan = result?.items.find(item => item.code === result.recommended_tariff)
+  const isSingleB2C = audience === 'b2c' && seats === 1
+  const recommendedCode = result
+    ? isSingleB2C
+      ? result.items
+          .filter((item) => item.code !== 'family' && item.net_savings_kopecks > 0)
+          .sort((a, b) => b.net_savings_kopecks - a.net_savings_kopecks || a.price_kopecks - b.price_kopecks)[0]?.code
+      : result.recommended_tariff
+    : undefined
+  const recommendedPlan = result?.items.find((item) => item.code === recommendedCode)
+  const displayedPlans = result
+    ? isSingleB2C
+      ? [
+          ...result.items.filter((item) => item.code !== 'family'),
+          ...result.items.filter((item) => item.code === 'family'),
+        ]
+      : result.items
+    : []
 
   const handleAudienceChange = (newAudience: 'b2c' | 'b2b') => {
     setAudience(newAudience)
@@ -473,6 +497,7 @@ export default function Calculator({
                       className="calculator__stepper-input"
                       aria-label="Количество мест"
                       value={seats}
+                      onWheel={(e) => e.currentTarget.blur()}
                       onChange={(e) => {
                         setActivePreset(null)
                         const v = Number(e.target.value)
@@ -523,6 +548,7 @@ export default function Calculator({
                           aria-label={service.name}
                           value={qty === 0 ? '' : qty}
                           placeholder="0"
+                          onWheel={(e) => e.currentTarget.blur()}
                           onChange={(e) => handleQuantityInput(service.code, e.target.value)}
                         />
                         <button
@@ -557,7 +583,19 @@ export default function Calculator({
 
           {/* RIGHT COLUMN: Results & Verdict */}
           <div className="calculator__results-col" role="region" aria-label="Результаты расчёта">
-            {quote.isFetching && (
+            {!hasServices && !exceedsShipments && (
+              <div className="calculator__placeholder-card">
+                <div className="calculator__placeholder-icon">
+                  <CalculatorIcon size={22} aria-hidden="true" />
+                </div>
+                <h2 className="calculator__placeholder-title">Оцените вашу выгоду</h2>
+                <p className="calculator__placeholder-text">
+                  Укажите примерный объём почтовых услуг за месяц или выберите готовый пресет слева — мы сразу покажем чистую выгоду и подходящий тариф
+                </p>
+              </div>
+            )}
+
+            {hasServices && quote.isFetching && (
               <div className="calculator__fetching-indicator" role="status">
                 <div className="calculator__spinner-sm" />
                 <span>Пересчитываем выгоду…</span>
@@ -594,13 +632,14 @@ export default function Calculator({
             {result && (
               <div className="calculator__plans-list">
                 <p>Расходы без подписки: {formatMoney(result.without_subscription_kopecks)}.</p>
-                {result.items.map((plan) => (
+                {displayedPlans.map((plan) => (
                   <ResultCard
                     key={plan.code}
                     plan={plan}
-                    recommended={plan.code === result.recommended_tariff}
+                    recommended={plan.code === recommendedCode}
                     seats={seats}
                     categoryNames={categoryNames}
+                    familyNote={isSingleB2C && plan.code === 'family' ? 'Для семьи до 5 человек' : undefined}
                     onSelect={onSelect}
                   />
                 ))}

@@ -14,6 +14,8 @@
   &__hero-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 9px 18px; border-radius: var(--radius-button); font-size: 14px; font-weight: 600; text-decoration: none; transition: var(--transition-base); &--white { background: var(--post-white); color: var(--post-blue); } &--ghost { border: 1px solid rgba(255,255,255,.28); background: rgba(255,255,255,.12); color: var(--post-white); } &:hover { transform: translateY(-1px); } }
   &__hero-top { position: relative; z-index: 1; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
   &__seats { position: relative; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 22px; padding-top: 16px; border-top: 1px solid rgba(255,255,255,.16); font-size: 13px; color: rgba(255,255,255,.88); span { display: inline-flex; align-items: center; gap: 6px; } strong { color: var(--post-white); } a { color: var(--post-white); font-weight: 600; text-decoration: underline; } }
+  &__hero-categories { position: relative; z-index: 1; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+  &__hero-category { display: inline-flex; align-items: center; padding: 5px 12px; border-radius: var(--radius-badge); background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.24); color: var(--post-white); font-size: 12px; font-weight: 600; }
   &__section-head h2 { font-size: 20px; font-weight: 700; color: var(--post-black); }
   &__section-head p { margin-top: 4px; font-size: 14px; color: var(--metal-dark); }
   &__plan-section { display: flex; flex-direction: column; gap: 16px; }

@@ -65,8 +65,18 @@ export default function Limits() {
   })
 
   useEffect(() => { if (!companyID && available[0]) setCompanyID(String(available[0].id)) }, [available, companyID])
-  useEffect(() => { if (limits.data) setDraft(limits.data) }, [limits.data])
-  function selectCompany(value: string) { setCompanyID(value); if (session) selectConsultationCompany(session.id, available.find(item => String(item.id) === value)) }
+  useEffect(() => { setDraft(limits.data ?? null) }, [limits.data, companyID])
+  function selectCompany(value: string) {
+    setCompanyID(value)
+    setDraft(null)
+    setDepartmentName('')
+    setDepartmentAmount('0')
+    setMemberID('')
+    setMemberDepartment('')
+    setMemberAmount('0')
+    save.reset()
+    if (session) selectConsultationCompany(session.id, available.find(item => String(item.id) === value))
+  }
   function addDepartment() {
     const name = departmentName.trim()
     if (!draft || !name) return
@@ -88,7 +98,14 @@ export default function Limits() {
     <div className="business-benefits">
       {companies.isPending && <EmptyState text="Загружаем компании…" />}
       {companies.isError && <p className="cabinet-data__error" role="alert">{companies.error.message}</p>}
-      {companies.isSuccess && available.length === 0 && <EmptyState text="Создайте компанию, чтобы управлять корпоративными привилегиями и лимитами." />}
+      {companies.isSuccess && available.length === 0 && (
+        <section className="business-benefits__empty">
+          <span className="business-benefits__empty-icon"><Building2 size={20} aria-hidden="true" /></span>
+          <h2>Нет доступных компаний</h2>
+          <p>Создайте компанию или получите роль администратора, чтобы настраивать корпоративные привилегии и лимиты.</p>
+          <Link to="/business/company" className="btn btn-blue sm">Создать компанию</Link>
+        </section>
+      )}
       {available.length > 0 && <div className="business-benefits__selector"><span>Компания</span><Dropdown options={available.map(item => ({ value: String(item.id), label: item.name }))} value={companyID} onChange={selectCompany} /></div>}
       {company && <>
         {subscription.isSuccess && !subscription.data && <p className="business-benefits__notice">Для использования корпоративных привилегий подключите подписку. <Link to="/business/subscription">Перейти к тарифу</Link></p>}
@@ -97,7 +114,7 @@ export default function Limits() {
         {draft && <>
           <div className="business-benefits__metrics" aria-label="Показатели выгоды"><article className="business-benefits__metric"><CircleDollarSign aria-hidden="true" /><span>Экономия по отчёту за месяц</span><strong>{totalSaved === undefined ? '—' : money(totalSaved)}</strong></article><article className="business-benefits__metric"><CircleDollarSign aria-hidden="true" /><span>Использовано бюджета</span><strong>{used === null ? '—' : money(used)}</strong></article><article className="business-benefits__metric"><Building2 aria-hidden="true" /><span>Остаток бюджета компании</span><strong>{budget ? money(budget.company_remaining_minor) : '—'}</strong></article><article className="business-benefits__metric"><Sparkles aria-hidden="true" /><span>Остаток скидки</span><strong>{choice.data ? money(choice.data.remaining_minor) : '—'}</strong></article></div>
           {(usage.isError || choice.isError) && <p className="cabinet-data__error" role="alert">Не удалось загрузить часть данных о привилегиях.</p>}
-          <section className="business-benefits__card"><div className="business-benefits__card-head"><span><Sparkles aria-hidden="true" /></span><div><h2>Категория выгоды</h2><p>Общая категория скидки компании на текущий месяц.</p></div></div><p className="business-benefits__value">{selectedChoice ? `${selectedChoice.name} · ${money(selectedChoice.discount_minor)} за единицу` : 'Категория пока не выбрана.'}</p>{choice.data && <div className="business-benefits__chips">{choice.data.options.map(item => <span key={item.code}>{item.name} · {money(item.discount_minor)} за единицу</span>)}</div>}{choice.data?.is_assumption && <p className="business-benefits__hint">Условия категории являются допущением.</p>}{choice.data && !choice.data.can_choose && <p className="business-benefits__hint">Категория зафиксирована до конца месяца после первого использования.</p>}</section>
+          <section className="business-benefits__card"><div className="business-benefits__card-head"><span><Sparkles aria-hidden="true" /></span><div><h2>Категория выгоды</h2><p>Общая категория скидки компании на текущий месяц.</p></div></div><p className="business-benefits__value">{selectedChoice ? `${selectedChoice.name} · ${money(selectedChoice.discount_minor)} за единицу` : 'Категория пока не выбрана.'}</p>{choice.data && <div className="business-benefits__chips">{choice.data.options.map(item => <span key={item.code}>{item.name} · {money(item.discount_minor)} за единицу</span>)}</div>}{choice.data && !choice.data.can_choose && <p className="business-benefits__hint">Категория зафиксирована до конца месяца после первого использования.</p>}</section>
           <section className="business-benefits__card"><div className="business-benefits__card-head"><span><Settings2 aria-hidden="true" /></span><div><h2>Корпоративные лимиты</h2><p>Настройте месячный пул, лимиты отделов и сотрудников.</p></div></div><div className="business-benefits__form business-benefits__form--pool"><Input label="Общий месячный пул, ₽" type="number" min="0" max="1000000" step="0.01" value={asRubles(draft.monthly_minor)} onChange={event => setDraft({ ...draft, monthly_minor: toMinor(event.target.value) })} /></div><div className="business-benefits__form"><Input label="Название отдела" value={departmentName} maxLength={80} onChange={event => setDepartmentName(event.target.value)} /><Input label="Лимит отдела, ₽" type="number" min="0" max="1000000" step="0.01" value={departmentAmount} onChange={event => setDepartmentAmount(event.target.value)} /><div className="business-benefits__form-action"><Button text="Добавить отдел" variant="btn-outline" size="sm" onClick={addDepartment} disabled={!departmentName.trim()} /></div></div>{draft.departments.length === 0 ? <EmptyState text="Лимиты отделов пока не добавлены." /> : <div className="business-benefits__chips">{draft.departments.map(item => <span key={item.name}>{item.name} · {money(item.monthly_minor)}<button type="button" aria-label={`Удалить отдел ${item.name}`} onClick={() => setDraft({ ...draft, departments: draft.departments.filter(department => department.name !== item.name), employees: draft.employees.map(member => member.department === item.name ? { ...member, department: '' } : member) })}>×</button></span>)}</div>}</section>
           <section className="business-benefits__card"><div className="business-benefits__card-head"><span><Users aria-hidden="true" /></span><div><h2>Индивидуальные лимиты</h2><p>Назначьте сотрудникам отдельные месячные лимиты.</p></div></div><div className="business-benefits__form business-benefits__form--employee"><div><span className="business-benefits__label">Сотрудник</span><Dropdown options={(members.data ?? []).map(item => ({ value: String(item.id), label: item.email }))} value={memberID} placeholder="Выберите сотрудника" onChange={setMemberID} /></div><div><span className="business-benefits__label">Отдел</span><Dropdown options={[{ value: '', label: 'Без отдела' }, ...draft.departments.map(item => ({ value: item.name, label: item.name }))]} value={memberDepartment} onChange={setMemberDepartment} /></div><Input label="Лимит сотрудника, ₽" type="number" min="0" max="1000000" step="0.01" value={memberAmount} onChange={event => setMemberAmount(event.target.value)} /><div className="business-benefits__form-action"><Button text="Добавить лимит" variant="btn-outline" size="sm" onClick={addEmployee} disabled={!memberID} /></div></div>{members.isError && <p className="cabinet-data__error" role="alert">{members.error.message}</p>}{draft.employees.length === 0 ? <EmptyState text="Индивидуальные лимиты пока не настроены." /> : <div className="business-benefits__chips">{draft.employees.map(item => <span key={item.user_id}>{members.data?.find(member => member.id === item.user_id)?.email ?? `Сотрудник №${item.user_id}`} · {money(item.monthly_minor)}<button type="button" aria-label={`Удалить лимит сотрудника ${item.user_id}`} onClick={() => setDraft({ ...draft, employees: draft.employees.filter(employee => employee.user_id !== item.user_id) })}>×</button></span>)}</div>}<div className="business-benefits__save"><Button text="Сохранить лимиты" loading={save.isPending} onClick={() => save.mutate(draft)} />{save.isError && <p className="cabinet-data__error" role="alert">{save.error.message}</p>}</div></section>
         </>}

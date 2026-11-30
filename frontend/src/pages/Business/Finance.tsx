@@ -1,19 +1,21 @@
-import { selectConsultationCompany } from '../../components/Consultation/company'
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Building2 } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { getCsrf, loadSession } from '../../api/auth'
+import { fetchCompanyTariff } from '../../api/economy'
 import { readJson } from '../../api/http'
-import Pagination from '../../components/Pagination/Pagination'
 import Button from '../../components/Button/Button'
+import { selectConsultationCompany } from '../../components/Consultation/company'
 import Dropdown from '../../components/Dropdown/Dropdown'
 import Input from '../../components/Input/Input'
+import Pagination from '../../components/Pagination/Pagination'
 import CabinetSection from '../shared/CabinetSection/CabinetSection'
 import './Finance.scss'
 
 interface Company { id: number; name: string; role: string }
 interface Invoice { id: number; month: string; amount_minor: number; status: 'issued' | 'paid'; has_act: boolean }
 interface Report { user_id: number | null; operations: number; charged_minor: number; saved_minor: number }
-interface Key { id: number; scopes: string[]; revoked_at: string | null }
 
 const base = '/api/business/companies'
 const money = (minor: number) => (minor / 100).toLocaleString('ru-RU', { style: 'currency', currency: 'RUB' })
@@ -36,42 +38,11 @@ async function mutate<T>(path: string, method: string, payload?: object, idempot
     },
     body: payload && JSON.stringify(payload),
   })
+  if (response.status === 409) {
+    throw new Error('Для компании действует активная подписка — выставление отдельного счёта не требуется.')
+  }
   if (!response.ok) throw new Error('Операция не выполнена. Проверьте права доступа и повторите попытку.')
   if (response.status !== 204) return readJson<T>(response)
-}
-
-export function CompanyFinance({ title, admin = false, children }: {
-  title: string
-  admin?: boolean
-  children: (path: string, user: number, canManage: boolean) => ReactNode
-}) {
-  const { data: session } = useQuery({ queryKey: ['session'], queryFn: ({ signal }) => loadSession(signal), retry: false })
-  const [company, setCompanyID] = useState('')
-  const [after, setAfter] = useState(0)
-  const companies = useQuery({
-    queryKey: ['business-companies', session?.id, after],
-    enabled: !!session,
-    queryFn: ({ signal }) => get<Company[]>(`${base}?after=${after}`, signal),
-  })
-  function setCompany(value: string) {
-    setCompanyID(value)
-    if (session) selectConsultationCompany(session.id, companies.data?.find(item => String(item.id) === value))
-  }
-  const next = companies.data?.[19]?.id
-  const visible = companies.data?.filter(item => item.role === 'company_admin' || !admin && item.role === 'company_accountant')
-  return <section className="cabinet-workspace space-y-4">
-    <h1>{title}</h1>
-    {companies.isPending && <p role="status">Загружаем компании…</p>}
-    {companies.isError && <p role="alert">{companies.error.message}</p>}
-    {visible?.length === 0 && <p>На этой странице нет доступных компаний.</p>}
-    <label className="block">Компания <select value={company} onChange={event => setCompany(event.target.value)}>
-      <option value="">Выберите компанию</option>
-      {visible?.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-    </select></label>
-    {after > 0 && <button type="button" onClick={() => { setCompany(''); setAfter(0) }}>К началу списка</button>}
-    {next && <button type="button" onClick={() => { setCompany(''); setAfter(next) }}>Следующие компании</button>}
-    {session && company && children(`${base}/${company}`, session.id, visible?.some(item => String(item.id) === company && item.role === 'company_admin') ?? false)}
-  </section>
 }
 
 function FinanceWorkspace({ initialTab }: { initialTab: 'history' | 'payments' }) {
@@ -92,15 +63,24 @@ function FinanceWorkspace({ initialTab }: { initialTab: 'history' | 'payments' }
     <div className="business-finance">
       {companies.isPending && <p className="business-finance__notice" role="status">Загружаем компании…</p>}
       {companies.isError && <p className="cabinet-data__error" role="alert">{companies.error.message}</p>}
-      {companies.isSuccess && available.length === 0 && <p className="business-finance__notice">Нет доступных компаний для просмотра операций и документов.</p>}
+      {companies.isSuccess && available.length === 0 && (
+        <section className="business-finance__empty">
+          <span className="business-finance__empty-icon"><Building2 size={20} aria-hidden="true" /></span>
+          <h2>Нет доступных компаний</h2>
+          <p>Создайте компанию или получите приглашение от администратора, чтобы просматривать операции, счета и закрывающие документы.</p>
+          <Link to="/business/company" className="btn btn-blue sm">Создать компанию</Link>
+        </section>
+      )}
       {available.length > 0 && <div className="business-finance__selector"><span>Компания</span><Dropdown options={available.map(item => ({ value: String(item.id), label: item.name }))} value={company} placeholder="Выберите компанию" onChange={value => { setCompany(value); if (session) selectConsultationCompany(session.id, available.find(item => String(item.id) === value)) }} /></div>}
       {selected && <>
         <div className="business-finance__tabs" role="tablist" aria-label="Разделы истории и платежей">
           <button type="button" role="tab" aria-selected={tab === 'history'} className={tab === 'history' ? 'is-active' : ''} onClick={() => setTab('history')}>История операций</button>
           <button type="button" role="tab" aria-selected={tab === 'payments'} className={tab === 'payments' ? 'is-active' : ''} onClick={() => setTab('payments')}>Платежи и счета</button>
         </div>
-        {tab === 'history' ? <CompanyReport path={path} user={session!.id} /> : <InvoiceList path={path} user={session!.id} canManage={canManage} />}
-        <ReportsCard path={path} user={session!.id} />
+        {tab === 'history'
+          ? <CompanyReport path={path} user={session!.id} />
+          : <InvoiceList path={path} companyId={selected.id} user={session!.id} canManage={canManage} />}
+        <ReportsCard path={path} />
       </>}
     </div>
   </CabinetSection>
@@ -110,12 +90,17 @@ export function BusinessFinance({ initialTab }: { initialTab: 'history' | 'payme
   return <FinanceWorkspace initialTab={initialTab} />
 }
 
-export function InvoiceList({ path, user, canManage }: { path: string; user: number; canManage: boolean }) {
+export function InvoiceList({ path, companyId, user, canManage }: { path: string; companyId: number; user: number; canManage: boolean }) {
   const client = useQueryClient()
   const [pages, setPages] = useState([0])
   const [paymentKeys] = useState(() => new Map<number, string>())
   const before = pages[pages.length - 1]
   const queryKey = ['corporate-invoices', user, path]
+  const companyTariff = useQuery({
+    queryKey: ['versioned-company-subscription', user, String(companyId)],
+    enabled: canManage,
+    queryFn: ({ signal }) => fetchCompanyTariff(companyId, signal),
+  })
   const invoices = useQuery({
     queryKey: [...queryKey, before],
     queryFn: ({ signal }) => get<Invoice[]>(`${path}/invoices${before ? `?before=${before}` : ''}`, signal),
@@ -133,8 +118,23 @@ export function InvoiceList({ path, user, canManage }: { path: string; user: num
     },
   })
   const next = invoices.data?.[19]?.id
+  const hasActiveVersioned = Boolean(companyTariff.data)
+
   return <section className="business-finance__card" aria-label="Платежи и счета">
-    <div className="business-finance__card-head"><div><h2>Платежи и счета</h2><p>Счета компании, статусы оплаты и финансовые документы.</p></div>{canManage && <Button type="button" text="Выставить счёт" variant="btn-outline" size="sm" disabled={action.isPending} onClick={() => action.mutate(null)} />}</div>
+    <div className="business-finance__card-head">
+      <div>
+        <h2>Платежи и счета</h2>
+        <p>Счета компании, статусы оплаты и финансовые документы.</p>
+      </div>
+      {canManage && !hasActiveVersioned && (
+        <Button type="button" text="Выставить счёт" variant="btn-outline" size="sm" disabled={action.isPending} onClick={() => action.mutate(null)} />
+      )}
+    </div>
+    {hasActiveVersioned && companyTariff.data && (
+      <p className="business-finance__info" role="status">
+        Для компании действует активная подписка «{companyTariff.data.tariff_name}» — оплата уже учтена при подключении тарифа.
+      </p>
+    )}
     {invoices.isPending && <p className="business-finance__notice" role="status">Загружаем счета…</p>}
     {invoices.isError && <p className="cabinet-data__error" role="alert">{invoices.error.message}</p>}
     {action.isError && <p className="cabinet-data__error" role="alert">{action.error.message}</p>}
@@ -160,7 +160,12 @@ export function CompanyReport({ path, user }: { path: string; user: number }) {
       setOffset(0)
     }} /></div>
     {month && report.isPending && <p className="business-finance__notice" role="status">Загружаем историю…</p>}
-    {report.isError && <p className="cabinet-data__error" role="alert">{report.error.message} <button type="button" onClick={() => void report.refetch()}>Повторить</button></p>}
+    {report.isError && (
+      <div className="cabinet-data__error business-finance__error-row" role="alert">
+        <span>{report.error.message}</span>
+        <Button type="button" text="Повторить" variant="btn-outline" size="sm" onClick={() => void report.refetch()} />
+      </div>
+    )}
     {report.data?.length === 0 && <p className="business-finance__notice">В этом месяце операций нет.</p>}
     {!!report.data?.length && <div className="business-finance__table" tabIndex={0} role="region" aria-label="Расход и экономия по сотрудникам"><table>
       <thead><tr><th scope="col">Сотрудник</th><th scope="col">Операции</th><th scope="col">Расход</th><th scope="col">Экономия</th></tr></thead>
@@ -174,54 +179,7 @@ export function CompanyReport({ path, user }: { path: string; user: number }) {
   </section>
 }
 
-function ReportsCard({ path, user }: { path: string; user: number }) {
+function ReportsCard({ path }: { path: string }) {
   const [month, setMonth] = useState(monthNow)
   return <section className="business-finance__reports" aria-label="Отчёты и документы"><div><h2>Отчёты и документы</h2><p>Скачайте отчёт по операциям компании за выбранный месяц.</p></div><div className="business-finance__report-actions"><Input label="Период" type="month" value={month} onChange={event => setMonth(event.target.value)} />{month && <div><a href={`${path}/reports?month=${encodeURIComponent(month)}&format=csv`}>Скачать CSV</a><a href={`${path}/reports?month=${encodeURIComponent(month)}&format=xlsx`}>Скачать XLSX</a></div>}</div></section>
-}
-
-export function CompanyKeys({ path, user }: { path: string; user: number }) {
-  const client = useQueryClient()
-  const [pages, setPages] = useState([0])
-  const [scope, setScope] = useState('reports:read')
-  const [secret, setSecret] = useState('')
-  const before = pages[pages.length - 1]
-  const queryKey = ['corporate-keys', user, path]
-  const keys = useQuery({
-    queryKey: [...queryKey, before],
-    queryFn: ({ signal }) => get<Key[]>(`${path}/keys${before ? `?before=${before}` : ''}`, signal),
-  })
-  const action = useMutation({
-    mutationFn: (id: number | null) => id === null
-      ? mutate<{ token: string }>(`${path}/keys`, 'POST', { scope })
-      : mutate<never>(`${path}/keys/${id}`, 'DELETE'),
-    onSuccess: async result => {
-      if (result) {
-        setSecret(result.token)
-        setPages([0])
-      }
-      await client.invalidateQueries({ queryKey })
-    },
-  })
-  const next = keys.data?.[19]?.id
-  return <div className="space-y-3">
-    <label className="block">Доступ <select value={scope} disabled={action.isPending} onChange={event => setScope(event.target.value)}>
-      <option value="reports:read">Чтение отчётов</option>
-      <option value="invoices:read">Чтение счетов</option>
-      <option value="webhooks:read">Подписанные события</option>
-    </select></label>
-    <button type="button" disabled={action.isPending} onClick={() => { setSecret(''); action.mutate(null) }}>Создать ключ</button>
-    {secret && <p role="status">Сохраните ключ. Он показан один раз. <code>{secret}</code></p>}
-    {keys.isPending && <p role="status">Загружаем ключи…</p>}
-    {keys.isError && <p role="alert">{keys.error.message}</p>}
-    {action.isError && <p role="alert">{action.error.message}</p>}
-    {keys.data?.length === 0 && <p>Ключей пока нет.</p>}
-    <ul>{keys.data?.map(key => <li key={key.id} className="space-x-2">
-      <span>№{key.id} · {key.scopes.join(', ')} {key.revoked_at && '· Отозван'}</span>
-      {!key.revoked_at && <button type="button" disabled={action.isPending} onClick={() => {
-        if (window.confirm(`Отозвать ключ №${key.id}?`)) action.mutate(key.id)
-      }}>Отозвать ключ</button>}
-    </li>)}</ul>
-    <Pagination previous={pages.length > 1 ? () => setPages(pages.slice(0, -1)) : undefined}
-      next={next ? () => setPages([...pages, next]) : undefined} />
-  </div>
 }

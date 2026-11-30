@@ -29,3 +29,4 @@ __pycache__/
 /caddy-local.crt
 /coverage/
 /backend/stage2.cover
+/deploy/public-caddy-data/

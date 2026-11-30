@@ -168,6 +168,12 @@ jobs:
           for route in / /healthz /readyz; do
             curl --cacert ca.crt --fail --silent --show-error "https://localhost:8443$route" > /dev/null
           done
+          POSTPREMIUM_CADDY_IMAGE="postpremium-caddy:$GITHUB_SHA" \
+            docker compose -f "$GITHUB_WORKSPACE/deploy/compose.public.yml" config --quiet
+          docker run --rm --network none \
+            -v "$GITHUB_WORKSPACE/deploy/Caddyfile.public:/etc/caddy/Caddyfile:ro" \
+            "postpremium-caddy:$GITHUB_SHA" \
+            validate --config /etc/caddy/Caddyfile --adapter caddyfile
       - name: Save Docker build cache
         if: steps.docker-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0

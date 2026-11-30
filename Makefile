@@ -9,6 +9,7 @@ lint:
 
 test:
 	cd backend && go test ./... -race -cover
+	bash deploy/test-receive-release.sh
 
 migrate:
 	docker compose run --rm --build migrate

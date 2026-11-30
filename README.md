@@ -74,6 +74,7 @@ unset DEMO_PASSWORD
 | `SMTP_USERNAME` | Логин SMTP с поддержкой AUTH PLAIN поверх TLS. |
 | `SMTP_PASSWORD` | Пароль SMTP. |
 | `SMTP_FROM` | Разрешённый сервером адрес отправителя. |
+| `PASSWORD_RESET_ORIGIN` | HTTPS-адрес сайта для ссылки в письме. По умолчанию `https://pochta-premium.tech`. Для локального стенда укажите `https://localhost:8443`. |
 | `PASSWORD_RESET_SECRET` | Постоянный случайный секрет, например вывод `openssl rand -hex 32`. |
 
 После настройки пересоздайте backend командой `docker compose up -d backend`.

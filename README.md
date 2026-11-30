@@ -93,8 +93,10 @@ lint → test → security → build → deploy. Ветка этапа 0.5 та�
 логе шага `Build release images`.
 
 На сервере `~/postpremium-stage0` содержит исходную выкладку и локальный
-`.env`. Публичный вход «Почты Премиум» работает по адресу
-[https://95.140.148.2](https://95.140.148.2). Порты `80` и `443` обслуживает
+`.env`. Основной адрес «Почты Премиум» —
+[https://pochta-premium.tech](https://pochta-premium.tech). `www.pochta-premium.tech`
+перенаправляет на основной адрес. [https://95.140.148.2](https://95.140.148.2)
+также доступен. Порты `80` и `443` обслуживает
 отдельный Caddy из [`deploy/compose.public.yml`](deploy/compose.public.yml)
 с [`deploy/Caddyfile.public`](deploy/Caddyfile.public).
 Оба файла на сервере находятся в `/opt/postpremium-public`.
@@ -105,14 +107,16 @@ lint → test → security → build → deploy. Ветка этапа 0.5 та�
 Запустите из `/opt/postpremium-public` команду
 `docker compose -f compose.public.yml up -d --no-build --pull never`.
 Сервис использует сети уже запущенного проекта `postpremium-stage0`.
+После замены `Caddyfile.public` повторите команду с `--force-recreate caddy`.
 
-Caddy автоматически выпускает сертификат Let's Encrypt для IP и перенаправляет
-HTTP на HTTPS. Для выпуска и продления сертификата порт `80` должен быть
-доступен из интернета. Каталог `public-caddy-data` сохраняет ключи и
-сертификаты при пересоздании контейнера.
+Caddy автоматически выпускает сертификаты Let's Encrypt для доменных имён и IP
+и перенаправляет HTTP на HTTPS. Записи `A` для основного домена и `www` указывают
+на `95.140.148.2`. Для выпуска и продления сертификатов порт `80` должен быть
+доступен из интернета. Каталог `public-caddy-data` сохраняет ключи и сертификаты
+при пересоздании контейнера.
 
 ```sh
-curl --fail --show-error https://95.140.148.2/readyz
+curl --fail --show-error https://pochta-premium.tech/readyz
 ```
 
 Получатель релиза запускает `deploy/deploy.sh` под блокировкой.

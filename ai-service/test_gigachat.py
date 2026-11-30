@@ -6,11 +6,33 @@ from urllib.error import HTTPError, URLError
 
 from pydantic import ValidationError
 
-from app import ClassifyRequest
-from gigachat import CHAT_URL, OAUTH_URL, GigaChat, Intent
+from app import BasketRequest, ClassifyRequest
+from gigachat import BasketSelection, CHAT_URL, OAUTH_URL, GigaChat, Intent
 
 
 class ProviderTest(unittest.TestCase):
+    def test_basket_uses_catalog_and_quantity_references(self):
+        basket = {
+            "question": "отправляю q1 получаю q2",
+            "services": {1: {"code": "shipping", "name": "Отправление посылки"}},
+            "quantity_count": 2,
+        }
+        with self.assertRaises(ValidationError):
+            BasketRequest(text="отправляю 5", services=list(basket["services"].values()), quantity_count=1)
+
+        def post(url, _headers, data):
+            if url == OAUTH_URL:
+                return {"access_token": "demo-token", "expires_at": int(time.time() + 1800)}
+            messages = json.loads(data)["messages"]
+            self.assertEqual(json.loads(messages[1]["content"])["question"], basket["question"])
+            self.assertIn("обычное получение не относятся к отправке", messages[0]["content"])
+            return {"choices": [{"message": {"content": '{"assignments":[1,0],"monthly":true}'}}]}
+
+        result = GigaChat("demo", "GIGACHAT_API_PERS", post).classify(basket["question"], basket=basket)
+        self.assertEqual(result, BasketSelection(assignments=[1, 0], monthly=True))
+        with self.assertRaises(ValidationError):
+            BasketSelection.model_validate_json('{"assignments":[true,0],"monthly":true}')
+
     def test_schema_and_token_cache(self):
         calls = []
 

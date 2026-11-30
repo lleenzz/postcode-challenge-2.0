@@ -1,0 +1,10 @@
+[
+  {"service": "shipping", "terms": ["отправ", "исходящ"]},
+  {"service": "packaging", "terms": ["упаков", "конверт"]},
+  {"service": "storage_extension", "terms": ["хранен"], "context": ["продл", "платн"], "units": ["день", "дня", "дней", "дни"]},
+  {"service": "courier", "terms": ["курьер", "достав"]},
+  {"service": "fragile", "terms": ["осторожно"]},
+  {"service": "return", "terms": ["возврат"]},
+  {"service": "receiving", "terms": ["получ", "входящ"], "excluded": true},
+  {"service": "seats", "terms": ["сотрудник", "участник", "мест"], "seats": true}
+]

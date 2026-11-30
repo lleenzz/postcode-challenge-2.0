@@ -16,8 +16,10 @@ import (
 )
 
 type scenarios struct {
-	pool     *pgxpool.Pool
-	personal *subscription.Service
+	pool        *pgxpool.Pool
+	personal    *subscription.Service
+	baskets     classifyBasket
+	basketTerms []basketTerm
 }
 
 var serviceCode = map[string]string{
@@ -169,6 +171,9 @@ func ruleContext(input request, now time.Time) (string, string, string) {
 
 func (s scenarios) respond(ctx context.Context, rules []rule, provider classifyIntent, input request) (answer, error) {
 	q := strings.ToLower(input.Question)
+	if result, handled, err := s.compositeBasket(ctx, input, q); handled {
+		return result, err
+	}
 	model, query, response := interpret(ctx, provider, input)
 	if response != nil {
 		return *response, nil
@@ -321,12 +326,7 @@ func (s scenarios) respond(ctx context.Context, rules []rule, provider classifyI
 			if err != nil {
 				return answer{}, err
 			}
-			var lines []string
-			for _, plan := range quote.Plans {
-				lines = append(lines, fmt.Sprintf("%s — подписка %s, итог после оплаты %s.", plan.Name, rub(plan.Price), rub(plan.Net)))
-			}
-			body := "Сравнение за месяц. Цены и лимиты — демодопущения.\n" + strings.Join(lines, "\n") + "\n" + quote.Explanation
-			return replyTo("answer", body, "calculator", "demo-v1", "Калькулятор выгоды", calculatorURL), nil
+			return replyTo("answer", monthlySavings(quote), "calculator", "demo-v1", "Калькулятор выгоды", calculatorURL), nil
 		}
 	}
 	result := resolveConsultation(rules, model, query, input.Context)
@@ -450,6 +450,14 @@ func annualPrices(plans []calc.Estimate, code string) string {
 
 func annualSavings(quote calc.Quote, code string) string {
 	return savingsLines(quote, code, 12) + "\nПрогноз при одинаковом объёме услуг каждый месяц. Цены и лимиты демонстрационные."
+}
+
+func monthlySavings(quote calc.Quote) string {
+	var lines []string
+	for _, plan := range quote.Plans {
+		lines = append(lines, fmt.Sprintf("%s — подписка %s, итог после оплаты %s.", plan.Name, rub(plan.Price), rub(plan.Net)))
+	}
+	return "Сравнение за месяц. Цены и лимиты — демодопущения.\n" + strings.Join(lines, "\n") + "\n" + quote.Explanation
 }
 
 func savingsLines(quote calc.Quote, code string, multiplier int64) string {

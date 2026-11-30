@@ -162,6 +162,42 @@ test('чат называет категории Премиума и откры�
   await expect(page.getByRole('heading', { name: 'Доступные категории и бонусы' })).toBeInViewport()
 })
 
+test('чат сравнивает тарифы по отправкам и платным услугам при получении', async ({ page }) => {
+  test.setTimeout(60_000)
+  const base = process.env.CABINET_TEST_URL ?? 'https://localhost:8443'
+  await page.goto(base)
+  await page.getByRole('button', { name: 'Консультант' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Консультант' })
+  const csrf = await page.request.get(new URL('/api/auth/csrf', base).href)
+  const { token } = await csrf.json()
+  const cases = [
+    ['Я отправляю 5 посылок и получаю 10 посылок в месяц. Какая подписка мне выгоднее?', { shipping: 5 }],
+    ['В месяц получаю 10 посылок, отправляю 5 посылок и продлеваю хранение на 2 дня. Какой тариф выгоднее?',
+      { shipping: 5, storage_extension: 2 }],
+    ['Какая подписка выгоднее, если ежемесячно получаю 10 посылок, а отправляю 5 посылок?', { shipping: 5 }],
+    ['5 отправок и 10 получений в месяц', { shipping: 5 }],
+  ]
+  for (const [index, [question, quantities]] of cases.entries()) {
+    const expected = await page.request.post(new URL('/api/demand/calc/subscription', base).href, {
+      headers: { 'X-CSRF-Token': token }, data: { audience: 'b2c', seats: 1, quantities },
+    })
+    expect(expected.ok()).toBeTruthy()
+    const quote = await expected.json()
+    await expectConsultationResponse(page, dialog, question)
+    const answer = dialog.locator('.consultation-message--answer').nth(index)
+    await expect(answer).toContainText('Отправление посылки — 5')
+    if (quantities.storage_extension) await expect(answer).toContainText('Продление хранения (дни) — 2')
+    for (const item of quote.items) {
+      const net = (item.net_savings_kopecks / 100).toFixed(2).replace('-', '−').replace('.', ',')
+      await expect(answer).toContainText(new RegExp(`${item.name} — подписка [^\\n]+итог после оплаты ${net} ₽`))
+    }
+    const best = quote.items.find(item => item.code === quote.recommended_tariff)
+    if (best) await expect(answer).toContainText(`Наибольшая чистая выгода у тарифа «${best.name}»`)
+    else await expect(answer).toContainText('ни один тариф не даёт положительной экономии')
+    await expect(answer.getByRole('link')).toHaveAttribute('href', '/calculator/versioned')
+  }
+})
+
 test('гость переходит из ответа в семейный доступ после входа', async ({ page }) => {
   const base = process.env.CABINET_TEST_URL ?? 'https://localhost:8443'
   const csrf = await page.request.get(new URL('/api/auth/csrf', base).href)

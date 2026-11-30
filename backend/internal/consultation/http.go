@@ -57,10 +57,15 @@ func Routes(r chi.Router, pool *pgxpool.Pool, domain *subscription.Service, prov
 		return fmt.Errorf("load consultation rules: %w", err)
 	}
 	var provider func([]rule) classifyIntent
+	terms, err := loadBasketTerms()
+	if err != nil {
+		return err
+	}
+	service := scenarios{pool: pool, personal: domain, basketTerms: terms}
 	if providerEnabled {
 		provider = newClassifier(log)
+		service.baskets = newBasketClassifier(classifierClient())
 	}
-	service := scenarios{pool: pool, personal: domain}
 	handler := endpoint(auth.RequireCustomer(pool), func(ctx context.Context, input request) (answer, error) {
 		var classify classifyIntent
 		if provider != nil {

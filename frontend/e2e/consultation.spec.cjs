@@ -166,7 +166,7 @@ test('чат показывает оба правила использовани
   await page.getByRole('button', { name: 'Консультант' }).click()
   const dialog = page.getByRole('dialog', { name: 'Консультант' })
   await expectConsultationResponse(page, dialog, 'Как долго действуют новые баллы и какую часть покупки можно ими оплатить?')
-  const answer = dialog.locator('.consultation-message--answer')
+  const answer = dialog.locator('.consultation-turn .consultation-message--answer')
   await expect(answer).toContainText('шесть календарных месяцев')
   await expect(answer).toContainText('до 30% стоимости')
   await expect(answer.getByRole('link')).toHaveAttribute('href', '/terms#points-rules')
@@ -195,7 +195,7 @@ test('чат сравнивает тарифы по отправкам и пла
     expect(expected.ok()).toBeTruthy()
     const quote = await expected.json()
     await expectConsultationResponse(page, dialog, question)
-    const answer = dialog.locator('.consultation-message--answer').nth(index)
+    const answer = dialog.locator('.consultation-turn .consultation-message--answer').nth(index)
     await expect(answer).toContainText(`Отправление посылки — ${quantities.shipping}`)
     if (quantities.storage_extension) await expect(answer).toContainText('Продление хранения (дни) — 2')
     for (const item of quote.items) {

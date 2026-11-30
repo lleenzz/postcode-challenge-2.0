@@ -233,6 +233,32 @@ func TestExplicitPriceCorrectionKeepsOnlySelectedPlanOrPeriod(t *testing.T) {
 	}
 }
 
+func TestSelectedComparisonPlansScopesNegation(t *testing.T) {
+	for _, tc := range []struct {
+		question string
+		plans    string
+	}{
+		{"сколько заплачу за двенадцать месяцев, не за семью, а за старт?", "start"},
+		{"сколько заплачу за премиум не на год, а за месяц?", "premium"},
+		{"годовая цена старта и премиума, без тарифа «семья»", "start premium"},
+		{"не для подписки премиум, а для семьи: какая цена?", "family"},
+		{"годовая стоимость старта и семьи, премиум пропусти", "start family"},
+	} {
+		t.Run(tc.question, func(t *testing.T) {
+			got := selectedComparisonPlans(tc.question)
+			want := strings.Fields(tc.plans)
+			if len(got) != len(want) {
+				t.Fatalf("selected plans = %v, want %v", got, want)
+			}
+			for _, code := range want {
+				if !got[code] {
+					t.Errorf("selected plans = %v, missing %q", got, code)
+				}
+			}
+		})
+	}
+}
+
 func TestClassifierPreservesQuestionContextWithoutExternalNames(t *testing.T) {
 	for question, want := range map[string]string{
 		"Как отключить подписку Spotify?":             "сторонний сервис как отключить подписку",

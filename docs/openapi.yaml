@@ -399,14 +399,20 @@ paths:
                   type: integer
                   format: int64
                   minimum: 1
-                previous_topic: {type: string, enum: [report, invoices, operations, points, benefits, calculator]}
+                previous_topic: {type: string, enum: [report, invoices, operations, points, benefits, calculator, price]}
+                previous_plans:
+                  type: array
+                  uniqueItems: true
+                  maxItems: 7
+                  items: {type: string, enum: [standard, pro, ultra, start, premium, family, business]}
+                  description: Сравниваемые тарифы из ответа о цене.
                 previous_annual:
                   type: boolean
-                  description: Уточнение объёмов для годового расчёта. Требует previous_topic=calculator.
+                  description: Годовой период предыдущего ответа калькулятора или ответа о цене.
                 previous_plan:
                   type: string
-                  enum: [standard, pro, ultra, business]
-                  description: Тариф из предыдущего уточнения. Требует previous_annual=true.
+                  enum: [standard, pro, ultra, start, premium, family, business]
+                  description: Код тарифа из предыдущего ответа о цене или уточнения годового расчёта.
                 previous_service:
                   description: Услуга из уточняющего вопроса калькулятора, если previous_topic равен calculator.
                   type: string
@@ -422,6 +428,7 @@ paths:
                 properties:
                   kind: {type: string, enum: [answer, clarification, insufficient_data, out_of_scope]}
                   text: {type: string}
+                  plans: {type: array, items: {type: string}}
                   topic: {type: string}
                   service: {type: string, enum: [shipping, packaging, courier, redirect, press, fulfillment]}
                   annual: {type: boolean, description: Чат ожидает объёмы услуг для годового расчёта.}

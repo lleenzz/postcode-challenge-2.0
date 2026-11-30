@@ -200,7 +200,7 @@ func TestConsultationScopeAndContinuation(t *testing.T) {
 		}, "off_topic"},
 		{request{Question: "Где мои 5 посылок?", Previous: "calculator"}, nil, "off_topic"},
 		{request{Question: "Когда сгорят мои баллы?"}, nil, "points"},
-		{request{Question: "Когда сгорят мои баллы?"}, pointsRules, "points_rules"},
+		{request{Question: "Когда сгорят мои баллы?"}, pointsRules, "points"},
 		{request{Question: "Как долго действуют баллы?"}, nil, "points_rules"},
 		{request{Question: "Где мой телефон?", Context: "personal"}, nil, ""},
 		{request{Question: "А за прошлый месяц?", Previous: "report", Context: "business"}, nil, "report"},
@@ -217,8 +217,8 @@ func TestConsultationScopeAndContinuation(t *testing.T) {
 
 func TestClassifierPreservesQuestionContextWithoutExternalNames(t *testing.T) {
 	for question, want := range map[string]string{
-		"Как отключить подписку Spotify?":             "сторонний сервис отключить подписку",
-		"Как отключить подписку «Ultra»?":             "отключить подписку ультра",
+		"Как отключить подписку Spotify?":             "сторонний сервис как отключить подписку",
+		"Как отключить подписку «Ultra»?":             "как отключить подписку ультра",
 		"Сколько баллов нужно для поступления в МГУ?": "сколько баллы поступление в университет",
 		"Какую часть покупки можно оплатить баллами?": "часть покупка оплатить баллами",
 		"Какой остаток на моём банковском счёте?":     "остаток на банковский счёт",
@@ -249,8 +249,8 @@ func TestSelectPointsExpiryWithoutConfusingBalanceOrRules(t *testing.T) {
 		{"До какого числа действуют мои баллы?", "points_expiry", "points", "next_expiry"},
 		{"Покажи баланс, а не дату сгорания баллов", "points", "points", ""},
 		{"Сколько баллов на моём счету?", "points", "points", ""},
-		{"Как долго действуют баллы?", "points_rules", "points_rules", ""},
-		{"Как долго действуют баллы?", "points", "points", ""},
+		{"Как долго действуют баллы?", "points_rules", "points_rules", "expiry_rule"},
+		{"Как долго действуют баллы?", "points", "points_rules", "expiry_rule"},
 		{"Когда истекут мои баллы?", "off_topic", "off_topic", ""},
 	} {
 		t.Run(tc.question+"/"+tc.intent, func(t *testing.T) {
@@ -262,5 +262,21 @@ func TestSelectPointsExpiryWithoutConfusingBalanceOrRules(t *testing.T) {
 				t.Fatalf("got %+v, want %q/%q", got, tc.wantIntent, tc.wantDetail)
 			}
 		})
+	}
+}
+
+func TestPricePeriodContinuation(t *testing.T) {
+	for question, period := range map[string]string{"А за год?": "year", "На месяц": "month"} {
+		model, _, refusal := interpret(t.Context(), nil, request{Question: question, Previous: "price", PreviousPlan: "family"})
+		if refusal != nil || model.Intent != "price" || model.Plan != "family" || model.Period != period {
+			t.Fatalf("%s: %+v, refusal %v", question, model, refusal)
+		}
+	}
+}
+
+func TestPriceContinuationChangesPlanAndKeepsPeriod(t *testing.T) {
+	model, _, refusal := interpret(t.Context(), nil, request{Question: "А семейный?", Previous: "price", PreviousAnnual: true, PreviousPlan: "start"})
+	if refusal != nil || model.Intent != "price" || model.Plan != "family" || model.Period != "year" {
+		t.Fatalf("unexpected continuation: %+v, refusal %v", model, refusal)
 	}
 }

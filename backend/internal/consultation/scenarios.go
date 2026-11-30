@@ -154,7 +154,7 @@ func ruleContext(input request, now time.Time) (string, string, string) {
 			plan = code
 		}
 	}
-	if input.PreviousAnnual && plan == "" && quantityPattern.MatchString(q) {
+	if input.Previous == "calculator" && input.PreviousAnnual && plan == "" && quantityPattern.MatchString(q) {
 		plan = input.PreviousPlan
 		if plan == "business" {
 			audience = "b2b"
@@ -180,7 +180,7 @@ func (s scenarios) respond(ctx context.Context, rules []rule, provider classifyI
 		model.Intent = "compare"
 	}
 	explicitMonthly := monthlyVolumePattern.MatchString(q)
-	continuation := input.PreviousAnnual && calculatorContinuation(input, q)
+	continuation := input.Previous == "calculator" && input.PreviousAnnual && calculatorContinuation(input, q)
 	annual = annual || continuation
 	if continuation {
 		model.Intent = "calculator"
@@ -201,10 +201,10 @@ func (s scenarios) respond(ctx context.Context, rules []rule, provider classifyI
 	if input.Context == "personal" && (model.Intent == "account" || model.Intent == "operations" ||
 		model.Intent == "points" || model.Intent == "benefits") {
 		if model.Intent == "operations" && operation == 0 && !hasPeriod {
-			return replyTo("clarification", "Какую операцию проверить? Укажите её номер или месяц.", "", "", "", ""), nil
+			return replyTo("clarification", "Какую операцию проверить? Укажите её номер или месяц.", "operations", "", "", ""), nil
 		}
 		if model.Period == "year" && model.Detail != "next_expiry" {
-			return replyTo("clarification", "За какой месяц показать данные из истории?", "", "", "", ""), nil
+			return replyTo("clarification", "За какой месяц показать данные из истории?", model.Intent, "", "", ""), nil
 		}
 		if hasPeriod && operation == 0 && model.Intent != "account" && model.Detail != "next_expiry" {
 			return s.personalPeriod(ctx, month, model.Intent == "points")
@@ -214,6 +214,15 @@ func (s scenarios) respond(ctx context.Context, rules []rule, provider classifyI
 	audience, plan, ruleDate := ruleContext(input, now)
 	if model.Intent == "price" && model.Plan == "" && len(compared) > 1 && has(q, "не ") {
 		return replyTo("clarification", "Для какого тарифа посчитать стоимость?", "", "", "", ""), nil
+	}
+	if input.Previous == "price" && model.Intent == "price" && !model.FromModel && model.Period != "" && len(compared) == 0 {
+		for _, code := range input.PreviousPlans {
+			compared[code] = true
+		}
+	}
+	if model.Intent == "price" && len(compared) > 1 && !has(q, "не ") {
+		model.Plan = ""
+		plan = ""
 	}
 	if isCatalogIntent(model.Intent) && model.Plan != "" && model.Intent != "plans" {
 		plan = model.Plan
@@ -259,7 +268,7 @@ func (s scenarios) respond(ctx context.Context, rules []rule, provider classifyI
 			return replyTo("clarification", "Какие два тарифа сравнить?", "", "", "", ""), nil
 		}
 		if compared["business"] {
-			return replyTo("insufficient_data", "«Бизнес» — корпоративный тариф со стоимостью, которая зависит от числа сотрудников. Консультант сравнивает личные тарифы между собой. Условия для компании доступны в разделе корпоративного тарифа.", "", "demo-v1", "Условия для бизнеса", "/terms#company-rules"), nil
+			return replyTo("insufficient_data", "«Бизнес» — корпоративный тариф со стоимостью, которая зависит от числа сотрудников. Консультант сравнивает личные тарифы между собой. Условия для компании доступны в разделе корпоративного тарифа.", "", "demo-v1", "Условия для бизнеса", companyTermsURL), nil
 		}
 		plans, err := calc.ConsultationPlans(ctx, s.pool, "b2c")
 		if err != nil {
@@ -296,7 +305,7 @@ func (s scenarios) respond(ctx context.Context, rules []rule, provider classifyI
 				lines = append(lines, fmt.Sprintf("%s — подписка %s, итог после оплаты %s.", plan.Name, rub(plan.Price), rub(plan.Net)))
 			}
 			body := "Сравнение за месяц. Цены и лимиты — демодопущения.\n" + strings.Join(lines, "\n") + "\n" + quote.Explanation
-			return replyTo("answer", body, "calculator", "demo-v1", "Калькулятор выгоды", "/calculator/versioned"), nil
+			return replyTo("answer", body, "calculator", "demo-v1", "Калькулятор выгоды", calculatorURL), nil
 		}
 	}
 	result := resolveConsultation(rules, model, query, input.Context)
@@ -338,6 +347,21 @@ func (s scenarios) respond(ctx context.Context, rules []rule, provider classifyI
 		if err != nil {
 			return answer{}, err
 		}
+		if model.Intent == "price" {
+			result.Topic = "price"
+			result.Annual = annual
+			result.Plan = plan
+			if len(compared) > 1 {
+				filtered := make([]calc.Estimate, 0, len(compared))
+				for _, item := range quote.Plans {
+					if compared[item.Code] {
+						filtered = append(filtered, item)
+						result.Plans = append(result.Plans, item.Code)
+					}
+				}
+				quote.Plans = filtered
+			}
+		}
 		if annual && model.Intent == "price" {
 			result.Text = annualPrices(quote.Plans, plan)
 		} else {
@@ -352,7 +376,7 @@ func (s scenarios) respond(ctx context.Context, rules []rule, provider classifyI
 
 func (s scenarios) annualComparison(ctx context.Context, question, audience, plan string, monthly, continuing bool) (answer, error) {
 	volumes, seats, valid := quantities(question)
-	result := replyTo("clarification", "", "calculator", "demo-v1", "Калькулятор выгоды", "/calculator/versioned")
+	result := replyTo("clarification", "", "calculator", "demo-v1", "Калькулятор выгоды", calculatorURL)
 	result.Annual, result.Plan = true, plan
 	if !valid {
 		result.Text = "Укажите до 10 000 единиц каждой услуги за месяц."
@@ -482,11 +506,11 @@ func (s scenarios) personalReply(ctx context.Context, q string, operation int64,
 		if err != nil {
 			return answer{}, err
 		}
-		url, title := "/profile/history", "История использования"
+		url, title := historyURL, "История использования"
 		if points {
-			url, title = "/profile/cashback", "Баллы и история заказов"
+			url, title = cashbackURL, "Баллы и история заказов"
 		} else if kind == "extra" {
-			url, title = "/profile/benefits", "Дополнительные льготы"
+			url, title = benefitsURL, "Дополнительные льготы"
 		}
 		if !found {
 			return replyTo("insufficient_data", "Операция недоступна. Проверьте номер и тип операции в кабинете.", "operation", "", title, url), nil
@@ -505,9 +529,9 @@ func (s scenarios) personalReply(ctx context.Context, q string, operation int64,
 		result := replyTo("answer", body, "operation", item.Version, title, url)
 		result.Operation = operation
 		if item.Version == "demo-v1" {
-			rulesURL := "/terms#benefit-rules"
+			rulesURL := benefitTermsURL
 			if points {
-				rulesURL = "/terms#points-rules"
+				rulesURL = pointsTermsURL
 			}
 			result.Sources = append(result.Sources, source{"decision", item.Version, "Правила операции", rulesURL})
 		}
@@ -524,11 +548,11 @@ func (s scenarios) personalReply(ctx context.Context, q string, operation int64,
 		}
 		if model.Detail == "next_expiry" {
 			if facts.PointsExpiry == nil {
-				return replyTo("insufficient_data", "В кабинете нет ближайшей даты сгорания баллов.", "points", "demo-v1", "Баллы и история заказов", "/profile/cashback"), nil
+				return replyTo("insufficient_data", "В кабинете нет ближайшей даты сгорания баллов.", "points", "demo-v1", "Баллы и история заказов", cashbackURL), nil
 			}
 			body = "Ближайшая дата сгорания баллов — " + date(facts.PointsExpiry) + "."
 		}
-		return replyTo("answer", body, "points", "demo-v1", "Баллы и история заказов", "/profile/cashback"), nil
+		return replyTo("answer", body, "points", "demo-v1", "Баллы и история заказов", cashbackURL), nil
 	}
 	plan := map[string]string{"standard": "Стандарт", "pro": "Про", "ultra": "Ультра"}[facts.Plan]
 	status := map[string]string{"trial": "пробный период", "active": "активен", "paused": "на паузе", "cancelled": "продление отключено", "expired": "истёк", "pending": "ожидает оплаты"}[facts.Status]
@@ -540,7 +564,7 @@ func (s scenarios) personalReply(ctx context.Context, q string, operation int64,
 		}
 	}
 	if model.Intent == "account" {
-		return replyTo("answer", body, "account", "demo-v1", "Подписка", "/profile/subscription"), nil
+		return replyTo("answer", body, "account", "demo-v1", "Подписка", subscriptionURL), nil
 	}
 	if facts.Shared {
 		body += " Общий остаток выбранных семейных льгот: " + rub(facts.SharedRemaining) + "."
@@ -557,7 +581,7 @@ func (s scenarios) personalReply(ctx context.Context, q string, operation int64,
 			body += " · доступно " + rub(*benefit.RemainingCap)
 		}
 	}
-	return replyTo("answer", body, "benefits", "demo-v1", "Льготы и лимиты", "/profile/benefits"), nil
+	return replyTo("answer", body, "benefits", "demo-v1", "Льготы и лимиты", benefitsURL), nil
 }
 
 func (s scenarios) personalPeriod(ctx context.Context, month string, points bool) (answer, error) {
@@ -571,10 +595,10 @@ func (s scenarios) personalPeriod(ctx context.Context, month string, points bool
 	}
 	if points {
 		body := fmt.Sprintf("За %s по своим невозвращённым операциям: начислено %s, списано %s в эквиваленте баллов.", month, rub(facts.Earned), rub(facts.Spent))
-		return replyTo("answer", body, "points", "demo-v1", "Баллы и история заказов", "/profile/cashback"), nil
+		return replyTo("answer", body, "points", "demo-v1", "Баллы и история заказов", cashbackURL), nil
 	}
 	body := fmt.Sprintf("За %s: ваших операций %d, экономия %s.", month, facts.Operations, rub(facts.Saved))
-	return replyTo("answer", body, "benefits", "demo-v1", "История использования", "/profile/history"), nil
+	return replyTo("answer", body, "benefits", "demo-v1", "История использования", historyURL), nil
 }
 
 func (s scenarios) business(ctx context.Context, q string, input request, operation int64, model classification) (answer, error) {
@@ -588,7 +612,7 @@ func (s scenarios) business(ctx context.Context, q string, input request, operat
 	}
 
 	if model.Period == "year" && (topic == "report" || topic == "operations" || topic == "invoices") {
-		return replyTo("clarification", "За какой месяц проверить данные выбранной компании?", "", "", "", ""), nil
+		return replyTo("clarification", "За какой месяц проверить данные выбранной компании?", topic, "", "", ""), nil
 	}
 	result, err := corp.Consultation(ctx, s.pool, input.Company, auth.CustomerID(ctx), topic, month, operation)
 	if err != nil {
@@ -600,10 +624,10 @@ func (s scenarios) business(ctx context.Context, q string, input request, operat
 	switch topic {
 	case "invoices":
 		if !result.Found {
-			return replyTo("insufficient_data", "Счёт не найден в выбранной компании.", topic, "", "Счета", "/business/invoices"), nil
+			return replyTo("insufficient_data", "Счёт не найден в выбранной компании.", topic, "", "Счета", invoicesURL), nil
 		}
 		state := map[string]string{"issued": "выставлен", "paid": "оплачен (имитация)"}[result.InvoiceStatus]
-		return replyTo("answer", fmt.Sprintf("Счёт №%d на %s, статус: %s.", result.InvoiceID, rub(result.Charged), state), topic, "demo-v1", "Счета", "/business/invoices"), nil
+		return replyTo("answer", fmt.Sprintf("Счёт №%d на %s, статус: %s.", result.InvoiceID, rub(result.Charged), state), topic, "demo-v1", "Счета", invoicesURL), nil
 	case "limits":
 		body := "Персональный лимит не задан."
 		if result.EmployeeRemaining != nil {
@@ -613,13 +637,13 @@ func (s scenarios) business(ctx context.Context, q string, input request, operat
 			body += " Остаток общего лимита: " + rub(*result.CompanyRemaining) + "."
 		}
 		if result.Role == "company_user" {
-			return replyTo("answer", body, topic, "demo-v1", "Корпоративный кабинет", "/business"), nil
+			return replyTo("answer", body, topic, "demo-v1", "Корпоративный кабинет", businessURL), nil
 		}
-		return replyTo("answer", body, topic, "demo-v1", "Лимиты", "/business/limits"), nil
+		return replyTo("answer", body, topic, "demo-v1", "Лимиты", limitsURL), nil
 	case "report", "operations":
-		url, title := "/business/reports", "Отчёты"
+		url, title := reportsURL, "Отчёты"
 		if result.Role == "company_user" || topic == "operations" {
-			url, title = "/business", "Корпоративный кабинет"
+			url, title = businessURL, "Корпоративный кабинет"
 		}
 		if !result.Found {
 			return replyTo("insufficient_data", "Операция недоступна. Проверьте номер в выбранной компании.", topic, "", title, url), nil
@@ -629,7 +653,7 @@ func (s scenarios) business(ctx context.Context, q string, input request, operat
 			response := replyTo("answer", body, topic, result.Version, title, url)
 			response.Operation = operation
 			if result.Version == "demo-v1" {
-				response.Sources = append(response.Sources, source{"decision", result.Version, "Правила операции", "/terms#company-rules"})
+				response.Sources = append(response.Sources, source{"decision", result.Version, "Правила операции", companyTermsURL})
 			}
 			return response, nil
 		}

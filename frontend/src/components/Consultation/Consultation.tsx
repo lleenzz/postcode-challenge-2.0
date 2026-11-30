@@ -17,6 +17,7 @@ interface Answer {
   topic?: string
   service?: string
   annual?: boolean
+  plans?: string[]
   plan?: string
   operation_id?: number
   sources: { id: string; version: string; title: string; url: string }[]
@@ -52,7 +53,7 @@ function Chat({ scope, company }: { scope: Scope; company?: { id: number; name: 
   const conversation = useRef<HTMLDivElement>(null)
 
   const last = [...turns].reverse().find(turn => turn.scope === scope)?.answer
-  const previousTopic = last?.topic && ['report', 'operations', 'invoices', 'points', 'benefits', 'calculator'].includes(last.topic)
+  const previousTopic = last?.topic && ['price', 'report', 'operations', 'invoices', 'points', 'benefits', 'calculator'].includes(last.topic)
     ? last.topic : undefined
 
   const mutation = useMutation({
@@ -62,7 +63,16 @@ function Chat({ scope, company }: { scope: Scope; company?: { id: number; name: 
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token },
-        body: JSON.stringify({ question: text, context: scope, company_id: company?.id, previous_topic: previousTopic, previous_service: previousTopic === 'calculator' ? last?.service : undefined, previous_annual: previousTopic === 'calculator' ? last?.annual : undefined, previous_plan: previousTopic === 'calculator' ? last?.plan : undefined }),
+        body: JSON.stringify({
+          question: text,
+          context: scope,
+          company_id: company?.id,
+          previous_topic: previousTopic,
+          previous_service: previousTopic === 'calculator' ? last?.service : undefined,
+          previous_annual: previousTopic === 'price' || previousTopic === 'calculator' ? last?.annual : undefined,
+          previous_plans: previousTopic === 'price' ? last?.plans : undefined,
+          previous_plan: previousTopic === 'price' || previousTopic === 'calculator' ? last?.plan : undefined,
+        }),
       })
       if (!response.ok) {
         throw new Error(response.status === 401
@@ -165,7 +175,7 @@ function Chat({ scope, company }: { scope: Scope; company?: { id: number; name: 
                     <p>{answer.text}</p>
                     {answer.sources.length > 0 && (
                       <ul className="consultation-sources">{answer.sources.map(source => (
-                        <li key={source.id}><Link to={source.url}>{source.title}<ArrowUpRight size={14} aria-hidden="true" /></Link></li>
+                        <li key={source.id}><Link to={source.url} onClick={close}>{source.title}<ArrowUpRight size={14} aria-hidden="true" /></Link></li>
                       ))}</ul>
                     )}
                   </div>

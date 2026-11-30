@@ -3,7 +3,7 @@
     "id": "preorder",
     "version": "demo-v1",
     "title": "Предзапись на лендинге",
-    "url": "/#preorder",
+    "destination": "preorder",
     "keywords": ["предзапис", "предзапиш"],
     "text": "Предзапись на лендинге фиксирует интерес к тарифу. Выберите тариф, укажите email или телефон и подтвердите согласие на обработку данных заявки. Согласие на обратную связь отдельно и добровольно. Заявка не создаёт аккаунт, не подключает подписку и не приводит к списаниям. Демо-подписку можно отдельно оформить в личном кабинете.",
     "effective_from": "2026-11-25"
@@ -12,7 +12,7 @@
     "id": "cancellation",
     "version": "demo-v1",
     "title": "Отказ и отмена",
-    "url": "/terms#cancellation",
+    "destination": "cancellationTerms",
     "keywords": [
       "отмен",
       "отключ",
@@ -28,7 +28,7 @@
     "id": "calculator",
     "version": "demo-v1",
     "title": "Калькулятор выгоды",
-    "url": "/calculator/versioned",
+    "destination": "calculator",
     "keywords": [
       "выгод",
       "эконом",
@@ -44,7 +44,7 @@
     "id": "offer",
     "version": "demo-v1",
     "title": "Условия для бизнеса",
-    "url": "/terms#company-rules",
+    "destination": "companyTerms",
     "audience": "b2b",
     "plan": "business",
     "effective_from": "2026-11-25",
@@ -60,7 +60,7 @@
     "id": "offer",
     "version": "demo-v1",
     "title": "Демонстрационная оферта",
-    "url": "/terms#offer",
+    "destination": "offerTerms",
     "audience": "b2c",
     "keywords": [
       "тариф",
@@ -75,7 +75,7 @@
     "id": "signup",
     "version": "demo-v1",
     "title": "Регистрация",
-    "url": "/auth/register",
+    "destination": "signup",
     "keywords": [
       "регистрац",
       "зарегистр"
@@ -87,7 +87,7 @@
     "id": "login",
     "version": "demo-v1",
     "title": "Вход в кабинет",
-    "url": "/auth/login",
+    "destination": "login",
     "keywords": [
       "войти",
       "вход"
@@ -99,7 +99,7 @@
     "id": "password",
     "version": "demo-v1",
     "title": "Восстановление пароля",
-    "url": "/auth/forgot-password",
+    "destination": "password",
     "keywords": [
       "парол",
       "восстанов"
@@ -111,7 +111,7 @@
     "id": "activation",
     "version": "demo-v1",
     "title": "Подключение подписки",
-    "url": "/profile/subscription",
+    "destination": "subscription",
     "keywords": [
       "подключ",
       "оформить"
@@ -123,7 +123,7 @@
     "id": "pause",
     "version": "demo-v1",
     "title": "Управление подпиской",
-    "url": "/profile/subscription",
+    "destination": "subscription",
     "keywords": [
       "пауза",
       "пауз",
@@ -138,20 +138,20 @@
     "id": "family",
     "version": "demo-v1",
     "title": "Семейный доступ",
-    "url": "/profile/benefits",
+    "destination": "family",
     "keywords": [
       "семейн",
       "родствен",
       "поделиться"
     ],
-    "text": "Семейный доступ Ultra находится в разделе «Льготы». Владелец создаёт приглашение, а участник вводит полученный код в блоке семейного доступа.",
+    "text": "Откройте вкладку «Семейный доступ» в разделе «Подписка». Владелец создаёт приглашение, а участник вводит полученный код в блоке семейного доступа.",
     "effective_from": "2026-11-25"
   },
   {
     "id": "employees",
     "version": "demo-v1",
     "title": "Сотрудники компании",
-    "url": "/business/employees",
+    "destination": "employees",
     "audience": "b2b",
     "keywords": [
       "приглас",
@@ -164,7 +164,7 @@
     "id": "payment",
     "version": "demo-v1",
     "title": "Правила демооплаты",
-    "url": "/terms#offer",
+    "destination": "offerTerms",
     "keywords": [
       "демооплат",
       "имитац"
@@ -176,7 +176,7 @@
     "id": "points_rules",
     "version": "demo-v1",
     "title": "Правила начисления и списания баллов",
-    "url": "/terms#points-rules",
+    "destination": "pointsTerms",
     "keywords": [
       "балл",
       "кэшб",
@@ -190,7 +190,7 @@
     "id": "benefits_rules",
     "version": "demo-v1",
     "title": "Правила использования льгот",
-    "url": "/terms#benefits-rules",
+    "destination": "benefitTerms",
     "keywords": [
       "льгот",
       "бонус",

@@ -37,6 +37,10 @@ func TestEndpoint(t *testing.T) {
 		{"personal", `{"context":"personal","question":"Какой остаток баллов?"}`, "", "", 401},
 		{"business", `{"context":"business","question":"Сводка отчёта"}`, "", "", 401},
 		{"unknown field", `{"context":"public","question":"Сводка","unexpected":1}`, "", "", 400},
+		{"duplicate plans", `{"context":"public","question":"А за год?","previous_topic":"price","previous_plans":["start","start"]}`, "", "", 400},
+		{"unrecognized plan", `{"context":"public","question":"А за год?","previous_topic":"price","previous_plans":["missing"]}`, "", "", 400},
+		{"mixed plan fields", `{"context":"public","question":"А за год?","previous_topic":"price","previous_plan":"start","previous_plans":["family"]}`, "", "", 400},
+		{"wrong topic", `{"context":"public","question":"А за год?","previous_topic":"report","previous_plans":["start"]}`, "", "", 400},
 		{"unknown context", `{"context":"admin","question":"Сводка"}`, "", "", 400},
 		{"trailing data", `{"context":"public","question":"Тариф"}{}`, "", "", 400},
 	} {

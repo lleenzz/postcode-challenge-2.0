@@ -27,7 +27,7 @@ func calculatorVolumeOnly(q string) bool {
 }
 
 func outsideProduct(q string) bool {
-	return has(q, "отслед", "трек-номер", "трек номер") ||
+	return has(q, "стоит телефон", "цена телефона", "стоимость телефона") || has(q, "отслед", "трек-номер", "трек номер") ||
 		has(q, "где ", "статус ") && has(q, "посыл", "отправлен") && !has(q, "льгот", "скидк", "выгод")
 }
 
@@ -36,6 +36,7 @@ func isCatalogIntent(intent string) bool {
 }
 
 func localIntent(input request, q string) string {
+	q = strings.ToLower(q)
 	if preorderQuestion.MatchString(q) {
 		return "preorder"
 	}
@@ -63,7 +64,7 @@ func localIntent(input request, q string) string {
 		return "account"
 	case subscription && has(q, "на какой срок", "сколько времени", "долго действует", "срок подписки", "сколько действует"):
 		return "duration"
-	case subscription && has(q, "цен", "стоит", "стоимост", "сколько плачу"):
+	case subscription && has(q, "цен", "стоит", "стоят", "стоимост", "сколько плачу"):
 		return "price"
 	case subscription && has(q, "вид", "вариант", "какие тариф", "какие подпис"):
 		return "plans"
@@ -78,7 +79,7 @@ func localIntent(input request, q string) string {
 		return "benefits"
 	case has(q, "льгот", "бонус") && has(q, "как ", "услов", "правил", "лимит"):
 		return "benefits_rules"
-	case has(q, "семь", "семейн", "родствен") && has(q, "приглас", "подел", "добав"):
+	case has(q, "семь", "семей", "родствен") && has(q, "приглас", "подел", "добав"):
 		return "family"
 	case has(q, "сотрудник") && has(q, "приглас", "добав"):
 		return "employees"
@@ -101,7 +102,8 @@ func personalQuestion(q string) bool {
 }
 
 func pointExpiryQuestion(q string) bool {
-	return has(q, "сгор", "истек", "пропад", "долго действ", "срок") && has(q, "балл", "кэшб")
+	return has(q, "балл", "кэшб") &&
+		(has(q, "сгор", "истек", "пропад", "срок") || has(q, "долго") && has(q, "действ"))
 }
 
 // Recover a missing selector only within the points scenario and only for a

@@ -16,9 +16,13 @@ const Login: React.FC = () => {
 
     const navigate = useNavigate();
     const returnTo = new URLSearchParams(location.search).get("return");
+    const from = location.state?.from;
+    const cabinetPath = typeof from?.pathname === "string" && /^\/(?:profile|business)(?:\/[a-z0-9-]+)*$/.test(from.pathname)
+        ? from.pathname + (typeof from.search === "string" && from.search.startsWith("?") ? from.search : "")
+        : "/profile";
     const destination = returnTo === "calculator" ? "/calculator"
         : returnTo === "subscription" ? "/profile/subscription"
-        : returnTo === "metrics" ? "/admin/demand" : "/profile";
+        : returnTo === "metrics" ? "/admin/demand" : cabinetPath;
     const queryClient = useQueryClient();
     const session = useQuery({queryKey: ["session"], queryFn: ({signal}) => loadSession(signal), retry: false});
     const signIn = useMutation({gcTime: 0, mutationFn: login});

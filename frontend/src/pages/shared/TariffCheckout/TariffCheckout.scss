@@ -71,6 +71,10 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 14px;
 
+    &--single {
+      grid-template-columns: minmax(0, 420px);
+    }
+
     @media (max-width: 900px) {
       grid-template-columns: 1fr;
     }
@@ -157,18 +161,50 @@
 
     select,
     input {
-      min-height: 44px;
-      padding: 9px 12px;
+      min-height: 48px;
+      padding: 10px 14px;
       border-radius: var(--radius-input);
       border: 1px solid var(--metal-warm);
       background: var(--post-white);
       color: var(--post-black);
-      font-size: 14px;
+      font-size: 15px;
+      transition: var(--transition-base);
+
+      &:hover:not(:disabled) {
+        border-color: var(--craft-dark);
+      }
 
       &:focus {
         border-color: var(--post-blue);
+        box-shadow: 0 0 0 3px rgba(25, 40, 220, 0.12);
+      }
+
+      &:disabled {
+        background-color: var(--metal-cold);
+        color: var(--metal-dark);
+        cursor: not-allowed;
       }
     }
+
+    select {
+      appearance: none;
+      width: 100%;
+      padding-right: 40px;
+      cursor: pointer;
+    }
+  }
+
+  &__select-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+
+  &__select-chevron {
+    position: absolute;
+    right: 14px;
+    color: var(--metal-dark);
+    pointer-events: none;
   }
 
   &__block {

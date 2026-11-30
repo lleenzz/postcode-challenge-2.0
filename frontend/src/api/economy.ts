@@ -9,8 +9,12 @@ export interface Tariff {
   name: string
   audience: Mode
   price_kopecks: number
+  base_budget_kopecks?: number
+  extra_budget_kopecks?: number
   included_seats: number
   extra_seat_price_kopecks: number | null
+  extra_seat_base_budget_kopecks?: number | null
+  extra_seat_extra_budget_kopecks?: number | null
   category_limit: number
   is_assumption: boolean
 }
@@ -136,5 +140,10 @@ export async function fetchCompanyTariff(company: number, signal: AbortSignal) {
   const response = await fetch(`/api/subscriptions/company/${company}`, { signal })
   if (response.status === 404) return null
   if (!response.ok) throw new Error('Не удалось проверить подписку компании.')
-  return readJson<{ tariff_name: string; seats: number; current_period_end: string }>(response)
+  return readJson<{
+    tariff_name: string
+    seats: number
+    current_period_end: string
+    selected_categories?: string[]
+  }>(response)
 }

@@ -29,6 +29,25 @@ interface Turn {
   answer: Answer
 }
 
+const INTRO_BY_MODE = {
+  default: {
+    welcome: 'Привет! Я онлайн-консультант «Почта Премиум». Помогу выбрать тариф, рассчитать выгоду, настроить категории скидок или разобраться с семейным доступом. О чём подсказать?',
+    suggestions: [
+      'Какой тариф выбрать?',
+      'Как работают категории скидок?',
+      'Как отменить подписку?',
+    ],
+  },
+  business: {
+    welcome: 'Привет! Я онлайн-консультант «Почта Премиум» для бизнеса. Подскажу по тарифу «Бизнес», добавлению сотрудников, лимитам, счетам и закрывающим документам. С чего начнём?',
+    suggestions: [
+      'Что входит в тариф Бизнес?',
+      'Как добавить сотрудников?',
+      'Как получить счёт и акт?',
+    ],
+  },
+} as const
+
 export default function Consultation() {
   const { pathname } = useLocation()
   const scope: Scope = pathname.startsWith('/profile') ? 'personal' : pathname.startsWith('/business') ? 'business' : 'public'
@@ -52,6 +71,7 @@ function Chat({ scope, company }: { scope: Scope; company?: { id: number; name: 
   const input = useRef<HTMLTextAreaElement>(null)
   const conversation = useRef<HTMLDivElement>(null)
 
+  const intro = scope === 'business' ? INTRO_BY_MODE.business : INTRO_BY_MODE.default
   const last = [...turns].reverse().find(turn => turn.scope === scope)?.answer
   const previousTopic = last?.topic && ['price', 'report', 'operations', 'invoices', 'points', 'benefits', 'calculator'].includes(last.topic)
     ? last.topic : undefined
@@ -83,13 +103,20 @@ function Chat({ scope, company }: { scope: Scope; company?: { id: number; name: 
     },
     onSuccess: (answer, sentQuestion) => {
       setTurns(previous => [...previous, { question: sentQuestion, answer, scope }])
-      setQuestion('')
+      setQuestion(current => current.trim() === sentQuestion ? '' : current)
     },
   })
 
   useEffect(() => {
     if (mode === 'compact') input.current?.focus()
   }, [mode])
+
+  useEffect(() => {
+    const textarea = input.current
+    if (!textarea || mode === 'closed') return
+    textarea.style.height = 'auto'
+    textarea.style.height = `${Math.min(textarea.scrollHeight, 140)}px`
+  }, [question, mode])
 
   useEffect(() => {
     const log = conversation.current
@@ -126,10 +153,21 @@ function Chat({ scope, company }: { scope: Scope; company?: { id: number; name: 
     launcher.current?.focus()
   }
 
+  function send(raw: string) {
+    const text = raw.trim()
+    if (text && !mutation.isPending) mutation.mutate(text)
+  }
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const text = question.trim()
-    if (text && !mutation.isPending) mutation.mutate(text)
+    send(question)
+  }
+
+  function handleComposeKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault()
+      send(question)
+    }
   }
 
   return (
@@ -162,10 +200,28 @@ function Chat({ scope, company }: { scope: Scope; company?: { id: number; name: 
           </header>
           <div ref={conversation} role="log" aria-label="Диалог" aria-live="polite"
             className="consultation-dialog">
-            {turns.length === 0 && <div className="consultation-welcome">
-              <img src={mascot} alt="" width={100} height={100} />
-              <p>Спросите об условиях подписки, отмене или расчёте выгоды.</p>
-            </div>}
+            <div className="consultation-intro">
+              <div className="consultation-reply">
+                <img src={mascot} alt="" width={28} height={28} className="consultation-avatar" />
+                <div className="consultation-message consultation-message--answer">
+                  <p>{intro.welcome}</p>
+                </div>
+              </div>
+              {turns.length === 0 && (
+                <div className="consultation-suggestions" role="group" aria-label="Частые вопросы">
+                  {intro.suggestions.map(suggestion => (
+                    <button key={suggestion} type="button" className="consultation-chip"
+                      disabled={mutation.isPending}
+                      onClick={() => {
+                        send(suggestion)
+                        input.current?.focus()
+                      }}>
+                      {suggestion}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
             {turns.map(({ question, answer }, index) => (
               <div key={index} className="consultation-turn">
                 <p className="consultation-message consultation-message--user">{question}</p>
@@ -187,9 +243,9 @@ function Chat({ scope, company }: { scope: Scope; company?: { id: number; name: 
           {mutation.isError && <p className="consultation-status" role="alert">{mutation.error.message}</p>}
           <form onSubmit={submit} className="consultation-compose">
             <label htmlFor="consultation-question" className="sr-only">Ваш вопрос</label>
-            <textarea ref={input} id="consultation-question" rows={2} maxLength={1000} value={question}
+            <textarea ref={input} id="consultation-question" rows={1} maxLength={1000} value={question}
               readOnly={mutation.isPending} onChange={event => setQuestion(event.target.value)}
-              placeholder="Напишите вопрос…" />
+              onKeyDown={handleComposeKeyDown} placeholder="Напишите вопрос…" />
             <button type="submit" disabled={!question.trim() || mutation.isPending}
               className="consultation-send" aria-label="Отправить" title="Отправить"><Send size={19} aria-hidden="true" /></button>
           </form>

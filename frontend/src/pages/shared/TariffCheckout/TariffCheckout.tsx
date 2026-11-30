@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, Calculator, Check, CheckCircle2, CreditCard, ShieldCheck, Users } from 'lucide-react'
+import { ArrowLeft, Calculator, Check, CheckCircle2, ChevronDown, CreditCard, ShieldCheck, Users } from 'lucide-react'
 import { loadSession } from '../../../api/auth'
 import { loadSubscription } from '../../../api/subscription'
 import {
@@ -68,8 +68,12 @@ export default function TariffCheckout({ business = false }: { business?: boolea
 
       {plan && (
         <div className="tariff-checkout__stack">
-          {!business && available.length > 0 ? (
-            <div className="tariff-checkout__plan-cards" role="radiogroup" aria-label="Доступные тарифы">
+          {available.length > 0 && (
+            <div
+              className={`tariff-checkout__plan-cards${available.length === 1 ? ' tariff-checkout__plan-cards--single' : ''}`}
+              role="radiogroup"
+              aria-label="Доступные тарифы"
+            >
               {available.map((item) => {
                 const slug = resolveTariffSlug(item.code)
                 const meta = slug ? TARIFF_CATALOG[slug] : undefined
@@ -95,23 +99,11 @@ export default function TariffCheckout({ business = false }: { business?: boolea
                     <p className="tariff-checkout__plan-meta">
                       {item.category_limit} из 4 категорий · {item.included_seats}{' '}
                       {item.included_seats === 1 ? 'место' : 'мест'}
+                      {business ? ' + бесплатный бухгалтер' : ''}
                     </p>
                   </button>
                 )
               })}
-            </div>
-          ) : (
-            <div className="tariff-checkout__card tariff-checkout__select-card">
-              <label className="tariff-checkout__field">
-                <span>Тариф</span>
-                <select value={plan.code} onChange={(event) => setSelected(event.target.value)}>
-                  {available.map((item) => (
-                    <option key={item.code} value={item.code}>
-                      {item.name} · {money(item.price_kopecks)}
-                    </option>
-                  ))}
-                </select>
-              </label>
             </div>
           )}
 
@@ -277,25 +269,28 @@ function CheckoutForm({
           )}
           <label className="tariff-checkout__field">
             <span>Компания</span>
-            <select
-              required
-              value={company}
-              disabled={mutation.isPending}
-              onChange={(event) => {
-                const id = event.target.value
-                const minimum = admins.find((item) => String(item.id) === id)?.required_seats ?? 1
-                setCompany(id)
-                setSeats((previous) => Math.max(minimum, Number.isFinite(previous) ? previous : plan.included_seats))
-                setConfirmedPrice(null)
-              }}
-            >
-              <option value="">Выберите компанию</option>
-              {admins.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
+            <div className="tariff-checkout__select-wrap">
+              <select
+                required
+                value={company}
+                disabled={mutation.isPending}
+                onChange={(event) => {
+                  const id = event.target.value
+                  const minimum = admins.find((item) => String(item.id) === id)?.required_seats ?? 1
+                  setCompany(id)
+                  setSeats((previous) => Math.max(minimum, Number.isFinite(previous) ? previous : plan.included_seats))
+                  setConfirmedPrice(null)
+                }}
+              >
+                <option value="">Выберите компанию</option>
+                {admins.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown size={16} className="tariff-checkout__select-chevron" aria-hidden="true" />
+            </div>
           </label>
           {company && currentCompany.isPending && <p role="status">Проверяем подписку компании…</p>}
           {currentCompany.isError && (
@@ -362,6 +357,7 @@ function CheckoutForm({
               required
               value={Number.isFinite(seats) ? seats : ''}
               disabled={mutation.isPending}
+              onWheel={(event) => event.currentTarget.blur()}
               onChange={(event) => {
                 setSeats(event.target.valueAsNumber)
                 setConfirmedPrice(null)

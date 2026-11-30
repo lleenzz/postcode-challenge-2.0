@@ -7,7 +7,7 @@ import Button from '../../../components/Button/Button'
 import Dropdown from '../../../components/Dropdown/Dropdown'
 import CabinetSection from '../../shared/CabinetSection/CabinetSection'
 import { getCsrf, loadSession } from '../../../api/auth'
-import { fetchCompanies, fetchCompanyTariff } from '../../../api/economy'
+import { fetchCategories, fetchCompanies, fetchCompanyTariff, fetchTariffs, type Tariff } from '../../../api/economy'
 import { readJson } from '../../../api/http'
 import { TARIFF_CATALOG, formatRubles } from '../../../data/tariffs'
 import './Overview.scss'
@@ -16,7 +16,6 @@ interface Company { id: number; name: string; role: 'company_admin' | 'company_u
 interface Usage { budget: { company_remaining_minor: number; department_remaining_minor: number | null; employee_remaining_minor: number | null }; catalog: { code: string; name: string; price_minor: number }[] }
 interface CorporateChoice { options: { code: string; name: string; discount_minor: number }[]; selected: string; remaining_minor: number; can_choose: boolean }
 interface Receipt { id: number; charged_minor: number; saved_minor: number }
-interface BusinessPlan { name: string; price_kopecks: number; seats_included: number; extra_seat_price_kopecks: number; is_assumption: boolean }
 
 const base = '/api/business/companies'
 const rubles = new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB' })
@@ -83,27 +82,36 @@ function DemoUsage({ company, user }: { company: string; user: number }) {
       {budget.employee_remaining_minor !== null && <article className="cabinet-data__card business-overview__metric"><span className="business-overview__metric-icon"><Users size={18} aria-hidden="true" /></span><span>Личный лимит</span><strong>{money(budget.employee_remaining_minor)}</strong></article>}
     </div>
     <article className="cabinet-data__card business-overview__operation-card">
-      <div className="business-overview__card-head"><span className="business-overview__card-icon"><PackageCheck size={18} aria-hidden="true" /></span><div><h3>Пробная операция</h3><p>Проверьте применение корпоративной выгоды на демонстрационной операции.</p></div></div>
-      {catalog.length > 0 ? <div className="business-overview__choice-form"><div><span className="business-overview__field-label">Услуга</span><Dropdown options={catalog.map(item => ({ value: item.code, label: item.name }))} value={selected?.code ?? ''} disabled={operation.isPending} onChange={value => { setService(value); setAttempt(undefined); operation.reset() }} className="business-overview__dropdown" />{selected && <span className="business-overview__field-hint">Цена до скидки: {money(selected.price_minor)} · демонстрационные условия.</span>}</div><Button type="button" text="Провести операцию" variant="btn-blue" size="sm" disabled={!selected} loading={operation.isPending} onClick={() => { const request = attempt ?? { service: selected.code, key: crypto.randomUUID() }; setAttempt(request); operation.mutate(request) }} /></div> : <p className="business-overview__hint">В каталоге пока нет доступных услуг.</p>}
+      <div className="business-overview__card-head"><span className="business-overview__card-icon"><PackageCheck size={18} aria-hidden="true" /></span><div><h3>Пробная операция</h3><p>Проверьте расчёт списания и корпоративной скидки по выбранной услуге.</p></div></div>
+      {catalog.length > 0 ? <div className="business-overview__choice-form"><div><span className="business-overview__field-label">Услуга</span><Dropdown options={catalog.map(item => ({ value: item.code, label: item.name }))} value={selected?.code ?? ''} disabled={operation.isPending} onChange={value => { setService(value); setAttempt(undefined); operation.reset() }} className="business-overview__dropdown" />{selected && <span className="business-overview__field-hint">Цена до скидки: {money(selected.price_minor)}.</span>}</div><Button type="button" text="Провести операцию" variant="btn-blue" size="sm" disabled={!selected} loading={operation.isPending} onClick={() => { const request = attempt ?? { service: selected.code, key: crypto.randomUUID() }; setAttempt(request); operation.mutate(request) }} /></div> : <p className="business-overview__hint">В каталоге пока нет доступных услуг.</p>}
       {operation.data && <p className="business-overview__receipt" role="status">Операция №{operation.data.id} · Расход {money(operation.data.charged_minor)} · Экономия {money(operation.data.saved_minor)}</p>}
       {operation.isError && <p className="cabinet-data__error" role="alert">{operation.error.message}</p>}
     </article>
   </>
 }
 
-function PlanCard({ plan, actionTo }: { plan: BusinessPlan; actionTo: string }) {
+function PlanCard({ plan, actionTo }: { plan?: Tariff; actionTo: string }) {
   const catalog = TARIFF_CATALOG.business
+  const priceKopecks = plan?.price_kopecks ?? catalog.defaultPriceKopecks
+  const includedSeats = plan?.included_seats ?? catalog.includedSeats
+  const extraSeatPrice = plan?.extra_seat_price_kopecks ?? catalog.extraSeatPriceKopecks ?? 20000
+  const extraSeatBase = plan?.extra_seat_base_budget_kopecks ?? 11500
+  const extraSeatExtra = plan?.extra_seat_extra_budget_kopecks ?? 18500
+  const baseBudget = plan?.base_budget_kopecks ?? catalog.baseBudgetKopecks
+  const extraBudget = plan?.extra_budget_kopecks ?? catalog.extraBudgetKopecks
+  const totalBudget = baseBudget + extraBudget
+  const categoryLimit = plan?.category_limit ?? catalog.categoryLimit
   const features = [
-    `${plan.seats_included} мест включено`,
-    `Дополнительное место — ${formatRubles(plan.extra_seat_price_kopecks)} / мес.`,
-    ...catalog.landingFeatures,
+    `${includedSeats} рабочих мест включено + бесплатный доступ для бухгалтера`,
+    `Дополнительное место — ${formatRubles(extraSeatPrice)} / мес. (+${formatRubles(extraSeatBase)} к базовому лимиту и +${formatRubles(extraSeatExtra)} к лимиту акций)`,
+    `Лимит выгоды до ${formatRubles(totalBudget)} / мес.: ${formatRubles(baseBudget)} обычные скидки в ${categoryLimit} из ${catalog.totalCategories} категорий + ${formatRubles(extraBudget)} спецпредложения`,
     catalog.fastTrackSummary,
   ]
-  return <article className="business-overview__plan-card"><div className="business-overview__plan-head"><div><span className="business-overview__plan-badge">{catalog.badge}</span><h3>{plan.name}</h3><p>{catalog.overview}</p></div><div className="business-overview__plan-price"><strong>{formatRubles(plan.price_kopecks)}</strong><span>/ мес.</span></div></div><ul>{features.slice(0, 4).map(feature => <li key={feature}><Check size={16} aria-hidden="true" /><span>{feature}</span></li>)}</ul><div className="business-overview__plan-actions"><Link to={actionTo} className="btn btn-blue sm">Выбрать тариф</Link><Link to="/plans/business" className="business-overview__more-link">Подробнее <ArrowRight size={15} aria-hidden="true" /></Link></div>{plan.is_assumption && <small>Цена и условия тарифа — допущение.</small>}</article>
+  return <article className="business-overview__plan-card"><div className="business-overview__plan-head"><div><span className="business-overview__plan-badge">{catalog.badge}</span><h3>{plan?.name ?? catalog.name}</h3><p>{catalog.overview}</p></div><div className="business-overview__plan-price"><strong>{formatRubles(priceKopecks)}</strong><span>/ мес.</span></div></div><ul>{features.map(feature => <li key={feature}><Check size={16} aria-hidden="true" /><span>{feature}</span></li>)}</ul><div className="business-overview__plan-actions"><Link to={actionTo} className="btn btn-blue sm">Выбрать тариф</Link><Link to="/plans/business" className="business-overview__more-link">Подробнее <ArrowRight size={15} aria-hidden="true" /></Link></div></article>
 }
 
-function TariffOffer({ plan, actionTo }: { plan?: BusinessPlan; actionTo: string }) {
-  return <div className="business-overview__empty-state"><section className="business-overview__hero" aria-labelledby="business-connect-title"><span className="business-overview__hero-badge"><Building2 size={14} aria-hidden="true" /> Корпоративная подписка</span><h2 id="business-connect-title">Подключите Почта Премиум для бизнеса</h2><p>Управляйте лимитами сотрудников, объединяйте отправления в партии, получайте скидки на услуги и закрывающие документы в одном кабинете.</p><div className="business-overview__hero-actions"><Link to="/calculator" className="business-overview__hero-button business-overview__hero-button--white"><Calculator size={16} aria-hidden="true" /> Рассчитать выгоду</Link><Link to={actionTo} className="business-overview__hero-button business-overview__hero-button--ghost">Выбрать тариф <ArrowRight size={16} aria-hidden="true" /></Link></div></section>{plan && <section className="business-overview__plan-section"><div className="business-overview__section-head"><h2>Корпоративный тариф</h2><p>Единый тариф для компаний и ИП</p></div><PlanCard plan={plan} actionTo={actionTo} /></section>}</div>
+function TariffOffer({ plan, actionTo }: { plan?: Tariff; actionTo: string }) {
+  return <div className="business-overview__empty-state"><section className="business-overview__hero" aria-labelledby="business-connect-title"><span className="business-overview__hero-badge"><Building2 size={14} aria-hidden="true" /> Корпоративная подписка</span><h2 id="business-connect-title">Подключите Почта Премиум для бизнеса</h2><p>Управляйте лимитами сотрудников, объединяйте отправления в партии, получайте скидки на услуги и закрывающие документы в одном кабинете.</p><div className="business-overview__hero-actions"><Link to="/calculator?mode=b2b" className="business-overview__hero-button business-overview__hero-button--white"><Calculator size={16} aria-hidden="true" /> Рассчитать выгоду</Link><Link to={actionTo} className="business-overview__hero-button business-overview__hero-button--ghost">Выбрать тариф <ArrowRight size={16} aria-hidden="true" /></Link></div></section><section className="business-overview__plan-section"><div className="business-overview__section-head"><h2>Корпоративный тариф</h2><p>Единый тариф для компаний и ИП</p></div><PlanCard plan={plan} actionTo={actionTo} /></section></div>
 }
 
 export default function Overview() {
@@ -113,7 +121,10 @@ export default function Overview() {
   const availableCompanies = (companies.data ?? []).filter(company => company.role !== 'company_accountant')
   const selectedCompany = availableCompanies.find(company => String(company.id) === companyID) ?? availableCompanies[0]
   useEffect(() => { if (!companyID && selectedCompany) setCompanyID(String(selectedCompany.id)) }, [companyID, selectedCompany])
-  const plan = useQuery({ queryKey: ['business-plan'], enabled: Boolean(session), queryFn: ({ signal }) => get<BusinessPlan>('/api/business/plan', signal) })
+  const tariffs = useQuery({ queryKey: ['versioned-tariffs'], enabled: Boolean(session), queryFn: ({ signal }) => fetchTariffs(signal) })
+  const businessPlan = tariffs.data?.items.find(item => item.code === 'business')
+  const categories = useQuery({ queryKey: ['tariff-categories'], enabled: Boolean(session), queryFn: ({ signal }) => fetchCategories(signal) })
+  const categoryNames = Object.fromEntries((categories.data?.items ?? []).map(item => [item.code, item.name]))
   const canManageSubscription = selectedCompany?.role === 'company_admin'
   const subscription = useQuery({
     queryKey: ['versioned-company-subscription', session?.id, String(selectedCompany?.id ?? '')],
@@ -131,7 +142,7 @@ export default function Overview() {
       <div className="business-overview">
         {companies.isPending && <p className="business-overview__loading" role="status">Загружаем корпоративный кабинет…</p>}
         {companies.isError && <div className="cabinet-data__error" role="alert">Не удалось загрузить компании. <Button text="Повторить" variant="btn-outline" size="sm" onClick={() => void companies.refetch()} /></div>}
-        {companies.isSuccess && availableCompanies.length === 0 && <TariffOffer plan={plan.data} actionTo="/business/company" />}
+        {companies.isSuccess && availableCompanies.length === 0 && <TariffOffer plan={businessPlan} actionTo="/business/company" />}
         {companies.isSuccess && selectedCompany && <>
           {availableCompanies.length > 1 && (
             <div className="business-overview__company-selector">
@@ -146,7 +157,7 @@ export default function Overview() {
           {subscription.isLoading && <p className="business-overview__loading" role="status">Проверяем подписку компании…</p>}
           {canManageSubscription && subscription.isError && <div className="cabinet-data__error" role="alert">Не удалось загрузить данные подписки. <Button text="Повторить" variant="btn-outline" size="sm" onClick={() => void subscription.refetch()} /></div>}
           {canManageSubscription && subscription.isSuccess && !activeSubscription && (
-            <TariffOffer plan={plan.data} actionTo="/business/subscription" />
+            <TariffOffer plan={businessPlan} actionTo="/business/subscription" />
           )}
           <div className="business-overview__active-state" key={`${session?.id}:${selectedCompany.id}`}>
             {activeSubscription && (
@@ -162,6 +173,15 @@ export default function Overview() {
                     Управлять подпиской <ArrowRight size={16} aria-hidden="true" />
                   </Link>
                 </div>
+                {Boolean(activeSubscription.selected_categories?.length) && (
+                  <div className="business-overview__hero-categories" aria-label="Выбранные категории выгоды">
+                    {activeSubscription.selected_categories!.map(code => (
+                      <span key={code} className="business-overview__hero-category">
+                        {categoryNames[code] ?? code}
+                      </span>
+                    ))}
+                  </div>
+                )}
                 <div className="business-overview__seats">
                   <span><Users size={16} aria-hidden="true" /> Занято мест: <strong>{occupiedSeats ?? '—'}</strong></span>
                   <span><Users size={16} aria-hidden="true" /> Доступно мест: <strong>{seatsAvailable ?? '—'}</strong></span>

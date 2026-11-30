@@ -28,6 +28,7 @@ const Input: React.FC<InputProps> = ({
                                          onChange,
                                          onFocus,
                                          onBlur,
+                                         onWheel,
                                          disabled,
                                          autoComplete,
                                          id,
@@ -114,6 +115,12 @@ const Input: React.FC<InputProps> = ({
                         value={value}
                         onFocus={handleFocus}
                         onBlur={handleBlur}
+                        onWheel={(e) => {
+                            if (type === "number") {
+                                e.currentTarget.blur();
+                            }
+                            onWheel?.(e);
+                        }}
                         onChange={onChange}
                         autoComplete={autoComplete ?? (isPasswordType ? "new-password" : "off")}
                     />

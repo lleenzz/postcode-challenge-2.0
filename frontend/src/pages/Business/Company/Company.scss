@@ -14,7 +14,7 @@
   &__role { display: inline-flex; padding: 4px 9px; border-radius: var(--radius-badge); background: rgba(25,40,220,.08); color: var(--post-blue); font-size: 12px; font-weight: 700; }
   &__pagination { display: flex; flex-wrap: wrap; gap: 10px; }
   &__empty { padding: 28px 24px; border: 1px dashed var(--metal-warm); border-radius: var(--radius-card); background: var(--metal-cold); h2 { margin-top: 14px; font-size: 20px; font-weight: 700; color: var(--post-black); } p { max-width: 620px; margin-top: 6px; color: var(--metal-dark); } }
-  &__create { max-width: 840px; }
+  &__create { width: 100%; }
   &__form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 20px; > :first-child { grid-column: 1 / -1; } }
   &__form-actions { grid-column: 1 / -1; display: flex; }
   &__success { padding: 12px 14px; margin-top: 16px; border: 1px solid rgba(57,131,78,.25); border-radius: 10px; background: var(--status-green-bg); color: var(--status-green); font-size: 14px; font-weight: 600; }

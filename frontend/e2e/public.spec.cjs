@@ -41,7 +41,7 @@ test('нулевой объём операций скрывает ссылки �
   const base = process.env.CABINET_TEST_URL ?? 'https://localhost:8443'
   await page.goto(new URL('/calculator/versioned', base).href)
   const results = page.getByRole('region', { name: 'Результаты расчёта' })
-  await expect(results.getByText('При этих условиях подписка не окупается.')).toBeVisible()
+  await expect(results.getByText(/Укажите примерный объём почтовых услуг за месяц/)).toBeVisible()
   await expect(results.getByRole('link', { name: 'Подключить' })).toHaveCount(0)
 })
 
@@ -75,6 +75,7 @@ test('публичный калькулятор отображает расчё�
 
   const calculator = page.getByRole('main', { name: 'Калькулятор выгоды' })
   await expect(calculator.getByText('Отправление посылки')).toBeVisible()
+  await calculator.getByRole('button', { name: 'Захожу редко' }).click()
   await expect(calculator.getByRole('region', { name: 'Результаты расчёта' })).toContainText('Старт')
 
   await page.goto(base)

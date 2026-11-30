@@ -102,7 +102,8 @@ func personalQuestion(q string) bool {
 }
 
 func pointExpiryQuestion(q string) bool {
-	return has(q, "сгор", "истек", "пропад", "долго действ", "срок") && has(q, "балл", "кэшб")
+	return has(q, "балл", "кэшб") &&
+		(has(q, "сгор", "истек", "пропад", "срок") || has(q, "долго") && has(q, "действ"))
 }
 
 // Recover a missing selector only within the points scenario and only for a

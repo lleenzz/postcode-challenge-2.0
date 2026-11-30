@@ -169,6 +169,7 @@ func TestPublicFactsCorrectNearbyModelIntents(t *testing.T) {
 	for _, tc := range []struct{ question, predicted, detail, fact, source string }{
 		{"Как отменить паузу подписки?", "cancellation", "cancel_steps", "возобновить", subscriptionURL},
 		{"Когда сгорят баллы?", "points", "next_expiry", "шесть календарных месяцев", pointsTermsURL},
+		{"Как долго вообще действуют баллы после начисления?", "points_rules", "earn", "шесть календарных месяцев", pointsTermsURL},
 		{"Как действуют льготы?", "benefits", "remaining_benefits", "Льготы действуют", benefitTermsURL},
 		{"Какие условия льгот?", "offer", "", "Льготы действуют", benefitTermsURL},
 		{"Какие условия льгот?", "unclear", "", "Льготы действуют", benefitTermsURL},

@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPSHandler, HTTPCookieProcessor, ProxyHandler, Request, build_opener
 from uuid import uuid4
 
-from consultation_evaluation_cases import CASES
+from consultation_evaluation_cases import CASES, HOLDOUT
 
 CLASSIFY_LOG = re.compile(r'POST /(classify(?:-basket)?) HTTP/1\.1" (\d{3})')
 INTENT_ROUTE = "/api/consultation"
@@ -245,7 +245,10 @@ def run(args):
     tariffs = {item["code"]: item for item in guest.require("/api/tariffs")["items"]}
     categories = [item["name"] for item in guest.require("/api/categories")["items"]]
     services = {item["code"]: item["name"] for item in guest.require(CALC_ROUTE)["b2c"]}
-    cases = [case for case in CASES if not args.group or case["group"] in args.group]
+    suite = HOLDOUT if args.suite == "holdout" else CASES
+    cases = [case for case in suite if not args.group or case["group"] in args.group]
+    if not cases:
+        raise ValueError("No scenarios selected")
     constants = {tuple(sorted(case["basket"].items())) for case in cases if "basket" in case}
     quotes = {key: guest.require(CALC_ROUTE, {"audience": "b2c", "seats": 1, "quantities": dict(key)})
               for key in sorted(constants)}
@@ -311,7 +314,8 @@ if __name__ == "__main__":
     parser.add_argument("--mode", choices=MODES, required=True)
     parser.add_argument("--container", help="Isolated AI container name for time-correlated access logs")
     parser.add_argument("--repeat", type=int, default=1)
-    parser.add_argument("--group", action="append", choices=sorted({case["group"] for case in CASES}))
+    parser.add_argument("--suite", choices=("benchmark", "holdout"), default="benchmark")
+    parser.add_argument("--group", action="append", choices=sorted({case["group"] for case in CASES + HOLDOUT}))
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     if urlsplit(args.url).hostname not in {"localhost", "127.0.0.1", "::1"}:

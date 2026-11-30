@@ -29,7 +29,7 @@ class BasketService(BaseModel):
 
 class BasketRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    text: str = Field(min_length=1, max_length=1600, pattern=r"^(?:[а-яё]+|q[1-9][0-9]*|[,.;])(?: (?:[а-яё]+|q[1-9][0-9]*|[,.;]))*$")
+    text: str = Field(min_length=1, max_length=1600, pattern=r"^(?:[а-яё]+|q[1-9][0-9]*|[,.;!?:])(?: (?:[а-яё]+|q[1-9][0-9]*|[,.;!?:]))*$")
     services: list[BasketService] = Field(min_length=1, max_length=32)
     quantity_count: int = Field(ge=1, le=12)
 

@@ -1,9 +1,48 @@
 package consultation
 
 import (
+	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 )
+
+var excludedFactClause = regexp.MustCompile(`(?:^|[,:;.!?]\s*|\sа\s+)\s*(?:не\s+[^,;.!?]+|[^,;.!?]+?\s+не\s+(?:нуж[а-яё]*|интересу[а-яё]*|показыва[а-яё]*|включа[а-яё]*|надо))($|[,;.!?])`)
+
+type ruleFact struct {
+	Detail string     `json:"detail"`
+	Match  [][]string `json:"match"`
+}
+
+func ruleSentences(candidate rule) []string {
+	return strings.SplitAfter(candidate.Text, ". ")
+}
+
+func (fact ruleFact) matches(words []string) bool {
+	return len(fact.Match) > 0 && !slices.ContainsFunc(fact.Match, func(group []string) bool {
+		return !matchesBasketTerms(words, group)
+	})
+}
+
+func answerRuleFacts(rules []rule, query string) (answer, bool) {
+	words := strings.FieldsFunc(excludedFactClause.ReplaceAllString(query, " "), func(r rune) bool { return !unicode.IsLetter(r) })
+	result := answer{Kind: "answer"}
+	var texts []string
+	for _, candidate := range rules {
+		sentences := ruleSentences(candidate)
+		for i, fact := range candidate.Facts {
+			if i >= len(sentences) || !fact.matches(words) {
+				continue
+			}
+			texts = append(texts, strings.TrimSpace(sentences[i]))
+			if !slices.Contains(result.Sources, candidate.source) {
+				result.Sources = append(result.Sources, candidate.source)
+			}
+		}
+	}
+	result.Text = strings.Join(texts, " ")
+	return result, len(texts) > 0
+}
 
 type excerpt struct {
 	Text string `json:"text"`
@@ -14,6 +53,7 @@ type excerpt struct {
 // carries only public sentences. Dates, roles and account state stay in Go.
 func retrieve(rules []rule, query string) []excerpt {
 	ranked := slices.Clone(rules)
+	words := strings.Fields(query)
 	score := func(candidate rule) int {
 		n := 0
 		for _, keyword := range candidate.Keywords {
@@ -21,12 +61,17 @@ func retrieve(rules []rule, query string) []excerpt {
 				n++
 			}
 		}
+		for _, fact := range candidate.Facts {
+			if fact.matches(words) {
+				n += 2
+			}
+		}
 		return n
 	}
 	slices.SortStableFunc(ranked, func(a, b rule) int { return score(b) - score(a) })
 	var result []excerpt
 	for _, candidate := range ranked {
-		for _, part := range strings.SplitAfter(candidate.Text, ". ") {
+		for _, part := range ruleSentences(candidate) {
 			if sentence := strings.TrimSpace(part); sentence != "" {
 				result = append(result, excerpt{Text: sentence, rule: candidate})
 			}

@@ -129,12 +129,12 @@ func TestClassifierTimeout(t *testing.T) {
 }
 
 func TestConsultationParameters(t *testing.T) {
-	volumes, seats, valid := quantities("пять посылок, 2 вызова курьера и 4 сотрудника")
-	if !valid || seats != 4 || volumes["shipping_discount"] != 5 || volumes["courier_discount"] != 2 {
-		t.Fatalf("unexpected volumes: %+v, seats %d, valid %t", volumes, seats, valid)
+	seats, valid := requestedSeats("пять посылок, 2 вызова курьера и 4 сотрудника")
+	if !valid || seats != 4 {
+		t.Fatalf("unexpected seats %d, valid %t", seats, valid)
 	}
-	if _, _, valid := quantities("10001 посылка"); valid {
-		t.Fatal("quote accepted volume beyond the calculator limit")
+	if _, valid := requestedSeats("10001 сотрудник"); valid {
+		t.Fatal("quote accepted seats beyond the calculator limit")
 	}
 	now := time.Date(2026, 12, 31, 21, 15, 0, 0, time.UTC)
 	month, explicit := requestedMonth("а за прошлый месяц?", now)

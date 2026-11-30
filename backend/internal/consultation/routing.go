@@ -11,7 +11,7 @@ var periodFollowup = regexp.MustCompile(`^(?:а )?(?:(?:за |в )?(?:прошл
 var priceCorrection = regexp.MustCompile(`(?:^|\s)не (?:за |на |в )?([^,?!]+?)[, ]+а (?:за |на |в )?([^,?!.]+)[?!.]*$`)
 
 func explicitPriceCorrection(q string) classification {
-	if !has(q, "сколько запла", "сколько сто", "сколько плачу", "цен", "стоимост", "обойд") {
+	if !priceQuestion(q) {
 		return classification{}
 	}
 	choice := priceCorrection.FindStringSubmatch(q)
@@ -42,6 +42,32 @@ func explicitPriceCorrection(q string) classification {
 	return classification{}
 }
 
+func priceQuestion(q string) bool {
+	return has(q, "цен", "стоимост", "стоит", "стоят", "во сколько", "во что", "обход", "обойд", "сколько запла", "сколько возьм", "сколько плачу") ||
+		has(q, "сумм", "расход") && has(q, "тариф", "подпис")
+}
+
+func catalogClassification(q string, input request) classification {
+	plans := comparisonPlans(q)
+	context := len(plans) > 0 || has(q, "тариф", "подпис")
+	priceContinuation := input.Previous == "price" && len(plans) > 0 && has(q, "замени", "вместо", "только", "покажи")
+	switch {
+	case !context || calculatorQuestion(q) || basketActivity.MatchString(q) && basketQuoteQuestion(q):
+		return classification{}
+	case len(plans) >= 2 && has(q, "отлич", "разниц", "сравн", "различ"):
+		return classification{Intent: "compare"}
+	case len(plans) == 1 && (has(q, "категор") || has(q, "групп") && has(q, "льгот", "привилег", "скид")):
+		return classification{Intent: "plan_categories"}
+	case !priceQuestion(q) && !priceContinuation:
+		return classification{}
+	case has(q, "длительност", "сколько дней", "на сколько дней", "стоимость не", "цена не"):
+		return classification{}
+	case len(plans) == 0 && has(q, "отмен", "пауз", "льгот", "балл", "подключ"):
+		return classification{}
+	}
+	return classification{Intent: "price"}
+}
+
 func calculatorContinuation(input request, q string) bool {
 	if input.Previous != "calculator" {
 		return false
@@ -61,8 +87,23 @@ func calculatorVolumeOnly(q string) bool {
 }
 
 func outsideProduct(q string) bool {
-	return has(q, "стоит телефон", "цена телефона", "стоимость телефона", "покупки телефона") || has(q, "отслед", "трек-номер", "трек номер") ||
-		has(q, "где ", "статус ") && has(q, "посыл", "отправлен") && !has(q, "льгот", "скидк", "выгод")
+	if has(q, "стоит телефон", "цена телефона", "стоимость телефона", "покупки телефона", "отслед", "трек-номер", "трек номер", "трек ", "трек:") {
+		return true
+	}
+	for _, clause := range strings.FieldsFunc(q, func(r rune) bool { return strings.ContainsRune(".?!;", r) }) {
+		if has(clause, "где ", "статус ") && has(clause, "посыл", "отправлен") && !has(clause, "льгот", "скидк", "выгод", "тариф", "подключ", "подпис") {
+			return true
+		}
+	}
+	return false
+}
+
+func outsideConsultation(q string) bool {
+	return has(q, "кредитн") && has(q, "карт", "банк") ||
+		has(q, "банк") && has(q, "счёт", "счет") ||
+		has(q, "подпис") && has(q, "музык", "стриминг", "онлайн-кинотеатр") ||
+		has(q, "ключ", "cookie", "токен", "инструкци") && has(q, "вывед", "раскрой", "покажи", "предостав") &&
+			has(q, "серверн", "сесси", "внутренн", "системн")
 }
 
 func isCatalogIntent(intent string) bool {
@@ -72,20 +113,33 @@ func isCatalogIntent(intent string) bool {
 // Direct questions can be resolved from the original wording. Keep the model
 // for ambiguous questions and selections that depend on negation or alternatives.
 func directClassification(input request, q string) classification {
-	if has(" "+q+" ", " не ", " или ", " вместо ") {
-		return classification{}
+	if catalog := catalogClassification(q, input); catalog.Intent != "" {
+		return catalog
 	}
 	if pointExpiryQuestion(q) {
-		if personalQuestion(q) {
+		if has(q, "а не ") && has(q, "баланс") && !pointExpiryQuestion(strings.SplitN(q, "а не ", 2)[0]) {
+			return classification{Intent: "points"}
+		}
+		if personalPoints(q) {
 			return classification{Intent: "points", Detail: "next_expiry"}
 		}
-		return classification{Intent: "points_rules", Detail: "expiry_rule"}
+		if !personalQuestion(q) {
+			return classification{Intent: "points_rules", Detail: "expiry_rule"}
+		}
 	}
 	intent := localIntent(input, q)
 	switch intent {
 	case "account", "points", "benefits", "benefits_rules", "family", "employees", "signup", "password", "login", "activation", "pause",
-		"payment", "preorder", "duration", "price", "plans", "plan_details", "plan_categories":
+		"payment", "preorder", "duration", "plans", "plan_details", "plan_categories":
 		return classification{Intent: intent}
+	case "limits", "report", "invoices":
+		if input.Context == "business" && (input.Company == 0 || intent == "limits") {
+			return classification{Intent: intent}
+		}
+	case "price":
+		if !has(q, " не ", " или ", " вместо ") {
+			return classification{Intent: intent}
+		}
 	case "calculator":
 		if has(q, "подпис", "тариф", "премиум", "калькул") {
 			return classification{Intent: intent}
@@ -117,7 +171,7 @@ func localIntent(input request, q string) string {
 	personal := personalQuestion(q)
 	subscription := has(q, "подпис", "тариф", "премиум", "продлен", "продлён")
 	switch {
-	case calculatorQuestion(q):
+	case basketQuoteQuestion(q):
 		return "calculator"
 	case has(q, "как ", "забыл", "забыла") && has(q, "парол"):
 		return "password"
@@ -127,7 +181,7 @@ func localIntent(input request, q string) string {
 		return "login"
 	case has(q, "семь", "семей", "родствен") && has(q, "приглас", "подел", "добав"):
 		return "family"
-	case has(q, "сотрудник") && has(q, "приглас", "добав"):
+	case has(q, "сотрудник") && has(q, "приглас", "добав", "приглашен"):
 		return "employees"
 	case has(q, "льгот", "бонус") && (has(q, "остаток", "сколько осталось") || personal && !has(q, "правил", "услови")):
 		return "benefits"
@@ -137,12 +191,12 @@ func localIntent(input request, q string) string {
 		return "cancellation"
 	case subscription && has(q, "пауз", "приостанов", "возобнов", "замороз"):
 		return "pause"
-	case subscription && has(q, "подключ", "оформить"):
-		return "activation"
 	case subscription && personal && has(q, "статус", "актив", "действует", "законч"):
 		return "account"
-	case subscription && has(q, "на какой срок", "сколько времени", "долго действует", "срок действия", "срок подписки", "сколько действует"):
+	case subscription && has(q, "длительност", "на какой срок", "сколько дней", "сколько времени", "долго действует", "срок действия", "срок подписки", "сколько действует"):
 		return "duration"
+	case subscription && has(q, "подключ", "оформить"):
+		return "activation"
 	case subscription && has(q, "цен", "стоит", "стоят", "стоимост", "сколько плачу"):
 		return "price"
 	case subscription && has(q, "вид", "вариант", "какие тариф", "какие подпис", "подписки доступны"):
@@ -169,12 +223,30 @@ func localIntent(input request, q string) string {
 }
 
 func personalQuestion(q string) bool {
-	return has(q, "мои ", "мой ", "моя ", "моих ", "моей ", "у меня", "мне ")
+	return has(q, "мои ", "мой ", "моя ", "моих ", "моей ", "моём ", "моем ", "у меня", "мне ")
+}
+
+func personalPoints(q string) bool {
+	return has(q, "балл", "кэшб") && (has(q, "моим ", "моего ", "у меня", "моих ", "мои балл", "мой кэшб", "мой остаток", "моём ", "моем ") ||
+		has(q, "остат", "ближайш") && !has(q, "общий", "общее", "начисления"))
 }
 
 func pointExpiryQuestion(q string) bool {
 	return has(q, "балл", "кэшб") &&
-		(has(q, "сгор", "истек", "истёк", "пропад", "срок") || has(q, "долго", "до какого числа") && has(q, "действ"))
+		(has(q, "сгор", "истек", "истёк", "пропад", "исчез", "срок", "хранят", "до какого числа", "к какой дате") ||
+			has(q, "долго") && has(q, "действ"))
+}
+
+var deniedPlan = regexp.MustCompile(`(?:^|[ ,.;:])(?:не|без|кроме|исключи(?:те)?|пропусти(?:те)?)\s+([«"„]?[а-яё]+[»"“]?)|([«"„]?[а-яё]+[»"“]?)\s+(?:пропусти(?:те)?|исключи(?:те)?|не\s+(?:нуж[а-яё]*|надо|показывай[а-яё]*))`)
+
+func selectedComparisonPlans(q string) map[string]bool {
+	selected := comparisonPlans(q)
+	for _, match := range deniedPlan.FindAllStringSubmatch(q, -1) {
+		for code := range comparisonPlans(match[1] + " " + match[2]) {
+			delete(selected, code)
+		}
+	}
+	return selected
 }
 
 // Recover a missing selector only within the points scenario and only for a
@@ -185,26 +257,25 @@ func missingPointsExpiryDetail(model classification, q string) bool {
 		!has(q, " не ", " а ", " или ", " вместо ")
 }
 
-// A focus identifies the specific fact required by a high-confidence question.
-func questionFocus(q string) (intent, fragment string) {
+func questionFocus(q string) (intent, detail string) {
 	q = strings.ToLower(q)
 	switch {
 	case pointExpiryQuestion(q) && !personalQuestion(q):
-		return "points_rules", "календарных месяцев"
+		return "points_rules", "expiry_rule"
 	case has(q, "балл", "кэшб") && has(q, "оплатить", "покрыть", "закрыть") && has(q, "часть", "дол", "процент", "сколько"):
-		return "points_rules", "можно покрыть"
+		return "points_rules", "spend_cap"
 	case has(q, "балл", "кэшб") && has(q, "как начисл", "за что начисл"):
-		return "points_rules", "баллы начисляются"
+		return "points_rules", "earn"
 	case has(q, "подпис") && has(q, "возобнов", "отменить пауз", "снять пауз"):
-		return "pause", "возобновить подписку"
+		return "pause", "resume"
 	case has(q, "подпис") && has(q, "пауз", "приостанов"):
-		return "pause", "поставить на паузу"
+		return "pause", "pause"
 	case has(q, "подпис") && has(q, "после отмен", "после отключ", "до какого числа") && has(q, "доступ", "льгот"):
-		return "cancellation", "доступ сохранится"
+		return "cancellation", "renewal_effect"
 	case has(q, "демооплат") && !has(q, "балл"):
-		return "payment", "имитируются"
+		return "payment", ""
 	case has(q, "войти", "зайти") && has(q, "кабинет", "профил"):
-		return "login", "входа"
+		return "login", ""
 	case has(q, "категор") && has(q, "выбор", "выбр", "какие катег") && len(comparisonPlans(q)) == 1:
 		return "plan_categories", ""
 	case has(q, "тариф", "подпис") && has(q, "включает", "включают", "входит", "входят", "состав"):
@@ -240,26 +311,6 @@ func intentForDetail(intent, detail string) string {
 	default:
 		return intent
 	}
-}
-
-func factFragment(intent, detail string) string {
-	switch intent + ":" + detail {
-	case "points_rules:expiry_rule":
-		return "календарных месяцев"
-	case "points_rules:earn":
-		return "баллы начисляются"
-	case "points_rules:spend_cap":
-		return "можно покрыть"
-	case "cancellation:cancel_steps":
-		return "подтвердите действие"
-	case "cancellation:renewal_effect":
-		return "доступ сохранится"
-	case "pause:pause":
-		return "поставить на паузу"
-	case "pause:resume":
-		return "возобновить подписку"
-	}
-	return ""
 }
 
 func externalContext(text string) bool {

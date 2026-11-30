@@ -31,12 +31,13 @@ type source struct {
 
 type rule struct {
 	source
-	Keywords      []string `json:"keywords"`
-	Text          string   `json:"text"`
-	Audience      string   `json:"audience"`
-	Plan          string   `json:"plan"`
-	EffectiveFrom string   `json:"effective_from"`
-	EffectiveTo   string   `json:"effective_to"`
+	Keywords      []string   `json:"keywords"`
+	Facts         []ruleFact `json:"facts"`
+	Text          string     `json:"text"`
+	Audience      string     `json:"audience"`
+	Plan          string     `json:"plan"`
+	EffectiveFrom string     `json:"effective_from"`
+	EffectiveTo   string     `json:"effective_to"`
 }
 
 type answer struct {
@@ -55,6 +56,11 @@ func Routes(r chi.Router, pool *pgxpool.Pool, domain *subscription.Service, prov
 	var rules []rule
 	if err := json.Unmarshal(knowledge, &rules); err != nil {
 		return fmt.Errorf("load consultation rules: %w", err)
+	}
+	for _, candidate := range rules {
+		if len(candidate.Facts) > 0 && len(candidate.Facts) != len(ruleSentences(candidate)) {
+			return fmt.Errorf("consultation rule %q has facts without matching sentences", candidate.ID)
+		}
 	}
 	var provider func([]rule) classifyIntent
 	terms, err := loadBasketTerms()
@@ -158,6 +164,7 @@ func interpret(ctx context.Context, provider classifyIntent, input request) (cla
 	var model classification
 	if input.Previous == "price" {
 		followup := strings.Trim(strings.TrimPrefix(q, "а "), " ?!.«»")
+		followup = strings.TrimPrefix(followup, "если ")
 		switch followup {
 		case "за год", "на год", "в год":
 			return classification{Intent: "price", Plan: input.PreviousPlan, Period: "year"}, withoutIDs, nil
@@ -181,7 +188,7 @@ func interpret(ctx context.Context, provider classifyIntent, input request) (cla
 		result := outsideScope()
 		return classification{Intent: "off_topic"}, withoutIDs, &result
 	}
-	if externalContext(text) || outsideProduct(q) {
+	if externalContext(text) || outsideProduct(q) || outsideConsultation(q) {
 		result := outsideScope()
 		return classification{Intent: "off_topic"}, withoutIDs, &result
 	}
@@ -196,6 +203,13 @@ func interpret(ctx context.Context, provider classifyIntent, input request) (cla
 	}
 	if correction := explicitPriceCorrection(q); correction.Intent != "" {
 		return correction, withoutIDs, nil
+	}
+	if input.Context == "personal" && operationPattern.MatchString(q) {
+		result := classification{Intent: "operations"}
+		if has(q, "балл", "кэшб") {
+			result.Detail = "cashback_order"
+		}
+		return result, withoutIDs, nil
 	}
 	if direct := directClassification(input, strings.ToLower(withoutIDs)); direct.Intent != "" {
 		return direct, withoutIDs, nil
@@ -237,15 +251,23 @@ func resolveConsultation(rules []rule, model classification, query, scope string
 	case "unclear":
 		return replyTo("clarification", "Уточните, пожалуйста, что вы хотите узнать или сделать в «Почте Премиум»?", "", "", "", "")
 	}
-	fragment := factFragment(model.Intent, model.Detail)
-	if fragment == "" {
-		if intent, localFragment := questionFocus(query); intent == model.Intent {
-			fragment = localFragment
+	detail := model.Detail
+	if detail == "" {
+		if intent, localDetail := questionFocus(query); intent == model.Intent {
+			detail = localDetail
 		}
 	}
 	id := model.Intent
 	if id == "price" || id == "plans" || id == "duration" {
 		id = "offer"
+	}
+	if model.Intent == "duration" {
+		detail = "subscription_term"
+	}
+	if detail == "" {
+		if result, ok := groundedAnswer(rules, model); ok {
+			return result
+		}
 	}
 	for _, candidate := range rules {
 		if candidate.ID != id {
@@ -255,24 +277,17 @@ func resolveConsultation(rules []rule, model classification, query, scope string
 		if model.Intent == "price" || model.Intent == "plans" || model.Intent == "calculator" {
 			return answer{Kind: "answer", Sources: []source{candidate.source}, Service: model.Service}
 		}
-		if model.Intent == "duration" {
-			fragment = "30 дней"
-		}
-		if fragment != "" {
-			for _, passage := range strings.SplitAfter(candidate.Text, ". ") {
-				if has(strings.ToLower(passage), fragment) {
-					return answer{Kind: "answer", Text: strings.TrimSpace(passage), Sources: []source{candidate.source}}
+		if detail != "" {
+			sentences := ruleSentences(candidate)
+			for i, fact := range candidate.Facts {
+				if fact.Detail == detail && i < len(sentences) {
+					return answer{Kind: "answer", Text: strings.TrimSpace(sentences[i]), Sources: []source{candidate.source}}
 				}
 			}
 			continue
 		}
 		if !model.FromModel || localIntent(request{Context: scope}, query) == model.Intent {
 			return answer{Kind: "answer", Text: candidate.Text, Sources: []source{candidate.source}}
-		}
-	}
-	if fragment == "" {
-		if result, ok := groundedAnswer(rules, model); ok {
-			return result
 		}
 	}
 	if model.Intent != "" {

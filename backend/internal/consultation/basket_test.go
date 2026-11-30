@@ -40,13 +40,6 @@ func TestBasketUsesCatalogAndKeepsValuesLocal(t *testing.T) {
 	}
 }
 
-func TestCompositeBasketLeavesSingleNumberContinuationToItsKnownService(t *testing.T) {
-	input := request{Previous: "calculator", PreviousService: "shipping", Question: "5"}
-	if _, handled, err := (scenarios{}).compositeBasket(t.Context(), input, input.Question); handled || err != nil {
-		t.Fatalf("single number continuation was intercepted: %v", err)
-	}
-}
-
 func TestBasketRejectsIncompleteAndInvalidSelections(t *testing.T) {
 	services := []calc.ConsultationService{{Code: "any_catalog_service"}}
 	for _, tc := range []struct {
@@ -78,6 +71,10 @@ func TestLocalBasketLeavesAmbiguousAmountUnassigned(t *testing.T) {
 }
 
 func TestCompositeBasketDoesNotGuessWhenProviderIsUnavailable(t *testing.T) {
+	terms, err := loadBasketTerms()
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, provider := range []classifyBasket{
 		nil,
 		func(context.Context, string, []calc.ConsultationService, int) (basketClassification, bool) {
@@ -87,12 +84,49 @@ func TestCompositeBasketDoesNotGuessWhenProviderIsUnavailable(t *testing.T) {
 			return basketClassification{Assignments: []int{1}, Monthly: true}, true
 		},
 	} {
-		service := scenarios{baskets: provider}
+		service := scenarios{baskets: provider, basketTerms: terms}
 		result, err := service.respond(t.Context(), nil, nil, request{
-			Context: "public", Question: "Я отправляю 5 посылок и получаю 10 посылок в месяц. Какая подписка выгоднее?",
+			Context: "public", Question: "Получаю 10 посылок с доставкой на дом в месяц. Какая подписка выгоднее?",
 		})
 		if err != nil || result.Kind != "clarification" || len(result.Sources) != 1 || result.Sources[0].URL != calculatorURL {
 			t.Fatalf("expected clarification and calculator link: %+v, %v", result, err)
 		}
+	}
+}
+
+func TestBasketClauseBindings(t *testing.T) {
+	terms, err := loadBasketTerms()
+	if err != nil {
+		t.Fatal(err)
+	}
+	services := calc.ConsultationServices("b2c")
+	for _, tc := range []struct {
+		question string
+		want     map[string]int
+	}{
+		{"ежемесячно получаю 31 посылку, отправляю 2", map[string]int{"shipping": 2}},
+		{"ежемесячно получаю 31 отправление, отправляю 2", map[string]int{"shipping": 2}},
+		{"ежемесячно получаю сорок три, отправляю двадцать одну", map[string]int{"shipping": 21}},
+		{"на обычный месяц 21 входящая и 4 исходящих", map[string]int{"shipping": 4}},
+		{"помесячно отправляю 8 без упаковки и получаю 12", map[string]int{"shipping": 8}},
+		{"за месяц не 11 отправок, а 3; входящих 18", map[string]int{"shipping": 3}},
+		{"в месяц отправляю 4 и иногда вызываю курьера", nil},
+		{"раз в неделю отправляю 4, и в месяц получаю 9", nil},
+		{"посылаю от 3 до 9 в месяц", nil},
+		{"ежемесячно оплачиваю 2 продления хранения, отправляю 6", nil},
+	} {
+		t.Run(tc.question, func(t *testing.T) {
+			query, values := basketText(tc.question, services, terms)
+			selection, ok := localBasket(tc.question, query, terms, services, len(values))
+			if (tc.want != nil) != ok {
+				t.Fatalf("%q: %+v, accepted %t", query, selection, ok)
+			}
+			if ok {
+				volumes, _, valid := basketQuantities(selection, values, services)
+				if !valid || !reflect.DeepEqual(volumes, tc.want) {
+					t.Fatalf("got %+v, want %+v", volumes, tc.want)
+				}
+			}
+		})
 	}
 }

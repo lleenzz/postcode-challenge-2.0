@@ -37,7 +37,10 @@ func (s scenarios) historyForecast(ctx context.Context, plan string, now time.Ti
 
 var proPlanMention = regexp.MustCompile(`(?:^|[^а-яё])(?:(?:тариф[а-яё]*|подписк[а-яё]*|стоит|цен[а-яё]*)\s+про(?:$|[^а-яё])|[«"„]про[»"“]|про\s+(?:и\s+(?:стандарт|ультра|бизнес)|отлич[а-яё]*\s+от)|(?:стандарт|ультра|бизнес)\s+(?:и|от)\s+про(?:$|[^а-яё])|от\s+про[?.!]*$)`)
 
+var productName = regexp.MustCompile(`(?:почта|почты|почте|почту|почтой)[\s«"„]+премиум`)
+
 func comparisonPlans(question string) map[string]bool {
+	question = productName.ReplaceAllString(question, " ")
 	result := make(map[string]bool)
 	if proPlanMention.MatchString(question) {
 		result["pro"] = true
@@ -46,11 +49,11 @@ func comparisonPlans(question string) map[string]bool {
 		return !unicode.IsLetter(r)
 	}) {
 		switch word {
-		case "старт", "старта":
+		case "старт", "старта", "старту", "старте", "стартом":
 			result["start"] = true
-		case "премиум", "премиума":
+		case "премиум", "премиума", "премиуму", "премиуме", "премиумом":
 			result["premium"] = true
-		case "семья", "семьи", "семью", "семейный", "семейного", "семейном":
+		case "семья", "семьи", "семью", "семье", "семьёй", "семьей", "семейный", "семейного", "семейном":
 			result["family"] = true
 		case "стандарт", "стандарта":
 			result["standard"] = true
@@ -63,11 +66,7 @@ func comparisonPlans(question string) map[string]bool {
 	return result
 }
 
-func compareTariffs(plans []calc.Plan, selected map[string]bool) answer {
-	return describeTariffs(plans, selected, "b2c")
-}
-
-func describeTariffs(plans []calc.Plan, selected map[string]bool, audience string) answer {
+func describeTariffs(plans []calc.Plan, selected map[string]bool, audience string, categoryCount int) answer {
 	var lines []string
 	for _, plan := range plans {
 		if len(selected) > 0 && !selected[plan.Code] {
@@ -91,6 +90,9 @@ func describeTariffs(plans []calc.Plan, selected map[string]bool, audience strin
 			benefits = append(benefits, detail)
 		}
 		price := fmt.Sprintf("«%s» — %s в месяц.", plan.Name, rub(plan.Price))
+		if categoryCount > 0 {
+			price += fmt.Sprintf(" Можно выбрать до %d из %d категорий.", plan.CategoryLimit, categoryCount)
+		}
 		if plan.Code == "family" {
 			price += fmt.Sprintf(" Включено %d участников. Дополнительное место — %s в месяц.", plan.SeatsIncluded, rub(plan.ExtraSeatPrice))
 		}

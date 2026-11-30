@@ -119,7 +119,7 @@ ORDER BY price_kopecks, code`, audience)
 			return nil, fmt.Errorf("read consultation tariff: %w", err)
 		}
 		plan.Benefits = []Benefit{
-			{Name: fmt.Sprintf("Обычные скидки в %d из 4 категорий", plan.CategoryLimit), Cap: &base},
+			{Name: "Обычные скидки", Cap: &base},
 			{Name: "Специальные предложения", Cap: &extra},
 		}
 		plans = append(plans, plan)

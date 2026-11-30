@@ -98,6 +98,26 @@ func TestGroundingRejectsUnrelatedApplicableRule(t *testing.T) {
 	}
 }
 
+func TestRuleFactsUseSelectorsAndPublicSources(t *testing.T) {
+	candidate := rule{
+		source: source{ID: "sample", URL: "/terms#sample"},
+		Text:   "Условие А действует месяц. Условие Б зависит от тарифа.",
+		Facts: []ruleFact{
+			{Detail: "duration", Match: [][]string{{"срок", "длительност"}}},
+			{Detail: "dependency", Match: [][]string{{"завис"}}},
+		},
+	}
+	for _, tc := range []struct{ question, want string }{
+		{"срок и от чего зависит", candidate.Text},
+		{"срок, зависимость не нужна", "Условие А действует месяц."},
+	} {
+		result, ok := answerRuleFacts([]rule{candidate}, tc.question)
+		if !ok || result.Text != tc.want || len(result.Sources) != 1 || result.Sources[0] != candidate.source {
+			t.Errorf("%q: unexpected result %+v", tc.question, result)
+		}
+	}
+}
+
 func TestConsultationChecksSpecificFactAndScope(t *testing.T) {
 	var rules []rule
 	if err := json.Unmarshal(knowledge, &rules); err != nil {

@@ -68,7 +68,7 @@ func validNewPassword(password string) bool {
 	}
 	switch strings.ToLower(strings.TrimSpace(password)) {
 	case "123456789012", "1234567890123", "12345678901234", "123456789012345", "1234567890123456",
-		"password1234", "password12345", "password123456", "qwerty123456", "qwertyuiop123", "1q2w3e4r5t6y":
+		"password1234", "password12345", "password123456", "qwerty123456", "qwertyuiop123", "1q2w3e4r5t6y": // gitleaks:allow — public denylist examples.
 		return false
 	}
 	return true

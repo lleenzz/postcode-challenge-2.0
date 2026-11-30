@@ -49,7 +49,7 @@ func registerPasswordResetRoutes(r chi.Router, reset *PasswordReset) {
 			fail(w, http.StatusBadRequest, "invalid_reset_code", "Invalid or expired code")
 			return
 		}
-		if !validPassword(input.Password) {
+		if !validNewPassword(input.Password) {
 			fail(w, http.StatusBadRequest, "invalid_password", "Invalid new password")
 			return
 		}

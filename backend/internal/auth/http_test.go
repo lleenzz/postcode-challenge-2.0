@@ -117,3 +117,23 @@ func TestOptionalSession(t *testing.T) {
 		}
 	}
 }
+
+func TestLoginBackoff(t *testing.T) {
+	var l limiter
+	key := tokenDigest("account")
+	now := time.Now()
+	l.allow("address", key, now)
+	l.loginResult(key, now, false)
+	if l.loginReady(key, now) || !l.loginReady(key, now.Add(time.Second)) {
+		t.Fatal("first failed login must delay the next attempt")
+	}
+	now = now.Add(time.Second)
+	l.loginResult(key, now, false)
+	if l.loginReady(key, now.Add(time.Second)) || !l.loginReady(key, now.Add(2*time.Second)) {
+		t.Fatal("second delay must increase")
+	}
+	l.loginResult(key, now, true)
+	if !l.loginReady(key, now) {
+		t.Fatal("success must clear the delay")
+	}
+}

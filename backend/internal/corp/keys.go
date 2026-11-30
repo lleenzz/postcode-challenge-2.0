@@ -99,6 +99,7 @@ func signature(secret, stamp string, body []byte) string {
 }
 
 func partnerRoutes(r chi.Router, repo repository) {
+	allowKey := auth.NewKeyQuota(120, time.Minute)
 	r.Route("/v1/business", func(r chi.Router) {
 		r.Use(auth.LimitPublic(120, time.Minute))
 		for path, scope := range map[string]string{"/invoices": "invoices:read", "/reports": "reports:read", "/webhook-events": "webhooks:read"} {
@@ -120,6 +121,10 @@ func partnerRoutes(r chi.Router, repo repository) {
 				}
 				if err != nil {
 					staffResult(w, 200, nil, err)
+					return
+				}
+				if !allowKey(hash) {
+					fail(w, 429, "rate_limited", "Try again later")
 					return
 				}
 				cursor, ok := optionalCursor(w, r)

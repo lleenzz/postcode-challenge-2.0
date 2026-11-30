@@ -54,7 +54,7 @@ func webhookRoutes(r chi.Router, repo repository) {
 			staffResult(w, 200, nil, err)
 			return
 		}
-		req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, target.String(), bytes.NewReader(body))
+		req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, target.String(), bytes.NewReader(body)) // #nosec G704 -- fixed HTTPS destination from operator config, never from the HTTP request.
 		if err != nil {
 			staffResult(w, 200, nil, err)
 			return
@@ -64,7 +64,7 @@ func webhookRoutes(r chi.Router, repo repository) {
 		req.Header.Set("X-Webhook-ID", eventID)
 		req.Header.Set("X-Webhook-Timestamp", stamp)
 		req.Header.Set("X-Webhook-Signature", signature(secret, stamp, body))
-		response, err := client.Do(req)
+		response, err := client.Do(req) // #nosec G704 -- fixed configured receiver; redirects disabled.
 		if err != nil {
 			fail(w, 502, "webhook_delivery_failed", "Receiver did not accept the event")
 			return

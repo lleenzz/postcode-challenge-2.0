@@ -19,7 +19,7 @@ const visitCookie = "__Host-postpremium-demand"
 
 var visitPattern = regexp.MustCompile(`^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$`)
 
-func Routes(r chi.Router, pool *pgxpool.Pool) {
+func Routes(r, admin chi.Router, pool *pgxpool.Pool) {
 	s := Service{pool: pool}
 	r.With(auth.LimitPublic(30, time.Minute), auth.ProtectMutation).Post("/demand/visit", s.visit)
 	events := r.With(auth.LimitPublic(60, time.Minute), auth.ProtectMutation)
@@ -28,10 +28,10 @@ func Routes(r chi.Router, pool *pgxpool.Pool) {
 	preorders := r.With(auth.LimitPublic(10, 10*time.Minute), auth.ProtectMutation)
 	preorders.Post("/preorders", s.preorder)
 	preorders.Post("/waitlist", s.preorder)
-	admin := r.With(auth.RequireRoles(pool, "platform_admin"))
-	admin.Get("/admin/demand", s.metrics)
-	admin.Get("/analytics/funnel", s.metrics)
-	admin.Get("/analytics/events/export", s.exportEvents)
+	analytics := r.With(auth.RequireRoles(pool, "platform_admin"))
+	admin.Get("/demand", s.metrics)
+	analytics.Get("/analytics/funnel", s.metrics)
+	analytics.Get("/analytics/events/export", s.exportEvents)
 }
 
 func WithVisit(next http.Handler) http.Handler {

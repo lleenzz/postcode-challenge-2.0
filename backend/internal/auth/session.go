@@ -56,6 +56,8 @@ func (s *Sessions) Login(ctx context.Context, email, password, previousToken str
 	tag, err := s.repository.pool.Exec(ctx, `
 		WITH authenticated AS (
 			SELECT id FROM users WHERE id = $3 AND password_hash = $5 FOR UPDATE
+		), logged AS (
+			INSERT INTO audit_log(actor_id,action) SELECT id,'login' FROM authenticated
 		), retired AS (
 			DELETE FROM sessions WHERE token_hash = $1 AND EXISTS (SELECT 1 FROM authenticated)
 		)
@@ -80,9 +82,11 @@ func (s *Sessions) Current(ctx context.Context, token string) (User, error) {
 	digest := tokenDigest(token)
 	var user User
 	err := s.repository.pool.QueryRow(ctx, `
-		SELECT users.id, users.role
-		FROM sessions JOIN users ON users.id = sessions.user_id
+		UPDATE sessions SET last_seen_at = GREATEST(sessions.last_seen_at, now())
+		FROM users
 		WHERE sessions.token_hash = $1 AND sessions.expires_at > now()
+		AND sessions.last_seen_at > now() - interval '30 minutes' AND users.id = sessions.user_id
+		RETURNING users.id, users.role
 	`, digest[:]).Scan(&user.ID, &user.Role)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, ErrUnauthenticated
@@ -103,6 +107,7 @@ func (s *Sessions) LogoutAll(ctx context.Context, token string) error {
 	result, err := s.repository.pool.Exec(ctx, `
 		DELETE FROM sessions WHERE user_id = (
 			SELECT user_id FROM sessions WHERE token_hash = $1 AND expires_at > now()
+			AND last_seen_at > now() - interval '30 minutes'
 		)
 	`, digest[:])
 	if err != nil {

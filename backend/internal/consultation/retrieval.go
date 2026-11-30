@@ -24,14 +24,37 @@ func (fact ruleFact) matches(words []string) bool {
 	})
 }
 
+// Keep an action that applies to another object from selecting this rule.
+// Remove only the matching phrase so a separate request for the rule remains.
+func (candidate rule) relevantWords(words []string) []string {
+	if len(candidate.IgnorePhrases) == 0 {
+		return words
+	}
+	result := make([]string, 0, len(words))
+	for len(words) > 0 {
+		index := slices.IndexFunc(candidate.IgnorePhrases, func(phrase []string) bool {
+			return len(phrase) > 0 && len(phrase) <= len(words) &&
+				slices.EqualFunc(words[:len(phrase)], phrase, strings.HasPrefix)
+		})
+		if index >= 0 {
+			words = words[len(candidate.IgnorePhrases[index]):]
+			continue
+		}
+		result = append(result, words[0])
+		words = words[1:]
+	}
+	return result
+}
+
 func answerRuleFacts(rules []rule, query string) (answer, bool) {
 	words := strings.FieldsFunc(excludedFactClause.ReplaceAllString(query, " "), func(r rune) bool { return !unicode.IsLetter(r) })
 	result := answer{Kind: "answer"}
 	var texts []string
 	for _, candidate := range rules {
 		sentences := ruleSentences(candidate)
+		queryWords := candidate.relevantWords(words)
 		for i, fact := range candidate.Facts {
-			if i >= len(sentences) || !fact.matches(words) {
+			if i >= len(sentences) || !fact.matches(queryWords) {
 				continue
 			}
 			texts = append(texts, strings.TrimSpace(sentences[i]))
@@ -61,8 +84,9 @@ func retrieve(rules []rule, query string) []excerpt {
 				n++
 			}
 		}
+		queryWords := candidate.relevantWords(words)
 		for _, fact := range candidate.Facts {
-			if fact.matches(words) {
+			if fact.matches(queryWords) {
 				n += 2
 			}
 		}

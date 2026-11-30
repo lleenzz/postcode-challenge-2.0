@@ -32,6 +32,7 @@ type source struct {
 type rule struct {
 	source
 	Keywords      []string   `json:"keywords"`
+	IgnorePhrases [][]string `json:"ignore_phrases"`
 	Facts         []ruleFact `json:"facts"`
 	Text          string     `json:"text"`
 	Audience      string     `json:"audience"`

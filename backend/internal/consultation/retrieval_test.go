@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -114,6 +115,29 @@ func TestRuleFactsUseSelectorsAndPublicSources(t *testing.T) {
 		result, ok := answerRuleFacts([]rule{candidate}, tc.question)
 		if !ok || result.Text != tc.want || len(result.Sources) != 1 || result.Sources[0] != candidate.source {
 			t.Errorf("%q: unexpected result %+v", tc.question, result)
+		}
+	}
+}
+
+func TestRuleFactsDistinguishEndingPauseAndEndingRenewal(t *testing.T) {
+	var rules []rule
+	if err := json.Unmarshal(knowledge, &rules); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		question string
+		sources  []string
+	}{
+		{"Как отменить паузу подписки?", []string{subscriptionURL}},
+		{"Как отменить паузу и выключить продление подписки?", []string{cancellationTermsURL, subscriptionURL}},
+	} {
+		result, err := (scenarios{}).respond(t.Context(), rules, nil, request{Context: "public", Question: tc.question})
+		var urls []string
+		for _, source := range result.Sources {
+			urls = append(urls, source.URL)
+		}
+		if err != nil || result.Kind != "answer" || !strings.Contains(result.Text, "Возобновить") || !slices.Equal(urls, tc.sources) {
+			t.Errorf("%q: unexpected result %+v, %v", tc.question, result, err)
 		}
 	}
 }

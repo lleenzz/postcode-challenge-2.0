@@ -181,11 +181,15 @@ jobs:
       - name: Scan release images
         run: |
           mkdir -p "$RUNNER_TEMP/trivy-cache"
+          scan_failed=0
           for image in backend frontend caddy ai; do
+            echo "::group::Trivy scan for $image"
             docker save -o "$RUNNER_TEMP/scan.tar" "postpremium-$image:$GITHUB_SHA"
-            docker run --rm -v "$RUNNER_TEMP/scan.tar:/scan.tar:ro" -v "$RUNNER_TEMP/trivy-cache:/root/.cache/trivy" aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb image --input /scan.tar --scanners vuln --severity HIGH,CRITICAL --exit-code 1
+            docker run --rm -v "$RUNNER_TEMP/scan.tar:/scan.tar:ro" -v "$RUNNER_TEMP/trivy-cache:/root/.cache/trivy" aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb image --input /scan.tar --scanners vuln --severity HIGH,CRITICAL --exit-code 1 || scan_failed=1
             rm "$RUNNER_TEMP/scan.tar"
+            echo "::endgroup::"
           done
+          exit "$scan_failed"
       - name: Smoke test prebuilt images
         run: |
           mkdir "$RUNNER_TEMP/smoke"

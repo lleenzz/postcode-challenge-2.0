@@ -10,7 +10,7 @@ const (
 	preorderURL          = "/#preorder"
 	loginURL             = "/auth/login"
 	signupURL            = "/auth/register"
-	passwordURL          = "/auth/forgot-password"
+	passwordURL          = "/auth/forgot-password" // #nosec G101 -- public navigation route.
 	cancellationTermsURL = "/terms#cancellation"
 	offerTermsURL        = "/terms#offer"
 	pointsTermsURL       = "/terms#points-rules"

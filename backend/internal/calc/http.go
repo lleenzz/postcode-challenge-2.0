@@ -23,7 +23,7 @@ import (
 //go:embed catalog.json
 var catalogData []byte
 
-func Routes(r chi.Router, pool *pgxpool.Pool) error {
+func Routes(r, admin chi.Router, pool *pgxpool.Pool) error {
 	catalogHandler := func(w http.ResponseWriter, r *http.Request) {
 		audience := r.URL.Query().Get("audience")
 		if audience != "" && audience != "b2c" && audience != "b2b" {
@@ -108,7 +108,7 @@ func Routes(r chi.Router, pool *pgxpool.Pool) error {
 		r.With(auth.ProtectMutation).Post("/demand/calc", calculation)
 		r.With(auth.ProtectMutation).Post("/economy/calculate", economyHandler(pool))
 	})
-	r.With(auth.RequireRoles(pool, "platform_admin")).Get("/admin/economics", economicsHandler(pool))
+	admin.Get("/economics", economicsHandler(pool))
 	return nil
 }
 

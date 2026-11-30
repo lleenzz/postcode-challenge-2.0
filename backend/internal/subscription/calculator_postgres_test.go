@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/go-chi/chi/v5"
+	"postcode-challenge/backend/internal/auth"
 	"postcode-challenge/backend/internal/calc"
 )
 
@@ -14,7 +15,7 @@ func TestCalculatorPostgres(t *testing.T) {
 	f := setup(t)
 	r := chi.NewRouter()
 	Routes(r, f.service)
-	if err := calc.Routes(r, f.service.Pool); err != nil {
+	if err := calc.Routes(r, auth.MountAdmin(r, f.service.Pool), f.service.Pool); err != nil {
 		t.Fatal(err)
 	}
 	f.router = r

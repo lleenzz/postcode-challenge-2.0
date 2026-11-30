@@ -68,6 +68,7 @@ jobs:
           go run ./cmd/api seed
           go run ./cmd/api seed
           AUTH_TEST_DATABASE_URL="$DATABASE_URL" go test -race ./internal/auth -run 'Postgres$'
+          PGHOST=localhost PGUSER=postpremium PGDATABASE=postpremium PGPASSWORD=ci-only sh ../deploy/backup-verify.sh "$RUNNER_TEMP/verified.dump"
           AUTH_TEST_DATABASE_URL="$DATABASE_URL" make -C .. test-stage2
           AUTH_TEST_DATABASE_URL="$DATABASE_URL" go test -race ./internal/demand ./internal/corp ./internal/economy ./internal/calc
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -132,6 +133,18 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
+      - name: Scan tracked source for secrets
+        run: |
+          mkdir "$RUNNER_TEMP/secret-scan"
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/secret-scan"
+          docker run --rm -v "$RUNNER_TEMP/secret-scan:/scan:ro" zricethezav/gitleaks:v8.24.2@sha256:b5918eb91b8d2473cec722f066abb4352e4ffdc4ec9f4283ec143aba9ec9ebc4 dir --redact /scan
+      - run: python3 scripts/check_frontend_licenses.py
+      - name: Check Go dependency licenses
+        working-directory: backend
+        run: go run github.com/google/go-licenses/v2@v2.0.1 check --ignore postcode-challenge/backend ./cmd/api
+      - name: Check Go security rules
+        working-directory: backend
+        run: go run github.com/securego/gosec/v2/cmd/gosec@v2.30.0 ./...
       - run: npm audit --prefix frontend
       - working-directory: backend
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
@@ -165,6 +178,14 @@ jobs:
             export BUILDX_CACHE_TO="$cache_dir"
           fi
           time deploy/build-release.sh "$GITHUB_SHA" "$RUNNER_TEMP/release.tar"
+      - name: Scan release images
+        run: |
+          mkdir -p "$RUNNER_TEMP/trivy-cache"
+          for image in backend frontend caddy ai; do
+            docker save -o "$RUNNER_TEMP/scan.tar" "postpremium-$image:$GITHUB_SHA"
+            docker run --rm -v "$RUNNER_TEMP/scan.tar:/scan.tar:ro" -v "$RUNNER_TEMP/trivy-cache:/root/.cache/trivy" aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb image --input /scan.tar --scanners vuln --severity HIGH,CRITICAL --exit-code 1
+            rm "$RUNNER_TEMP/scan.tar"
+          done
       - name: Smoke test prebuilt images
         run: |
           mkdir "$RUNNER_TEMP/smoke"
@@ -174,7 +195,7 @@ jobs:
           trap 'compose --profile ai down --volumes' EXIT
           CONSULTATION_AI_ENABLED=1 compose --profile ai up --no-build -d --wait --wait-timeout 120
           compose exec -T caddy cat /state/data/caddy/pki/authorities/local/root.crt > ca.crt
-          for route in / /healthz /readyz; do
+          for route in / /healthz /readyz /api/auth/csrf /api/v1/auth/csrf; do
             curl --cacert ca.crt --fail --silent --show-error "https://localhost:8443$route" > /dev/null
           done
           POSTPREMIUM_CADDY_IMAGE="postpremium-caddy:$GITHUB_SHA" \

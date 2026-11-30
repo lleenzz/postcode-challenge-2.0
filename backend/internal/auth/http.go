@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"mime"
 	"net/http"
 	"strings"
@@ -144,7 +145,15 @@ func (h *authHandler) login(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	key := tokenDigest(strings.ToLower(strings.TrimSpace(input.Email)))
+	if !h.limiter.loginReady(key, time.Now()) {
+		fail(w, 429, "rate_limited", "Try again later")
+		return
+	}
 	token, err := h.sessions.Login(r.Context(), input.Email, input.Password, cookieValue(r, sessionCookie))
+	if err == nil || errors.Is(err, ErrUnauthenticated) {
+		h.limiter.loginResult(key, time.Now(), err == nil)
+	}
 	if !sessionOK(w, err) {
 		return
 	}
@@ -209,10 +218,12 @@ func respond(w http.ResponseWriter, status int, body any) {
 }
 
 type limiter struct {
-	mu       sync.Mutex
-	start    time.Time
-	ips      map[string]int
-	accounts map[[32]byte]int
+	mu        sync.Mutex
+	start     time.Time
+	ips       map[string]int
+	accounts  map[[32]byte]int
+	failures  map[[32]byte]loginFailure
+	lastAlert time.Time
 }
 
 func (l *limiter) allow(ip string, email [32]byte, now time.Time) bool {
@@ -222,6 +233,7 @@ func (l *limiter) allow(ip string, email [32]byte, now time.Time) bool {
 		l.start = now
 		l.ips = make(map[string]int)
 		l.accounts = make(map[[32]byte]int)
+		l.failures = make(map[[32]byte]loginFailure)
 	}
 	if l.ips[ip] >= 20 || len(l.ips) >= 10000 || len(l.accounts) >= 10000 {
 		return false
@@ -232,4 +244,32 @@ func (l *limiter) allow(ip string, email [32]byte, now time.Time) bool {
 	}
 	l.accounts[email]++
 	return true
+}
+
+type loginFailure struct {
+	count int
+	until time.Time
+}
+
+func (l *limiter) loginReady(key [32]byte, now time.Time) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return !now.Before(l.failures[key].until)
+}
+
+func (l *limiter) loginResult(key [32]byte, now time.Time, success bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if success {
+		delete(l.failures, key)
+		return
+	}
+	failure := l.failures[key]
+	failure.count++
+	if failure.count >= 3 && now.Sub(l.lastAlert) >= time.Minute {
+		slog.Warn("repeated failed login attempts")
+		l.lastAlert = now
+	}
+	failure.until = now.Add(time.Second << min(failure.count-1, 6))
+	l.failures[key] = failure
 }

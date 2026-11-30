@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 )
 
-const runtimePassword = "/var/lib/postpremium-auth/password"
+const runtimePassword = "/var/lib/postpremium-auth/password" // #nosec G101 -- file path, not its contents.
 
 // Only the migration container has write access. The API reads the same volume.
 func configureRole(ctx context.Context, db *sql.DB) error {

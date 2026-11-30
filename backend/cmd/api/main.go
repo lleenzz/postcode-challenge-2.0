@@ -35,7 +35,7 @@ func main() {
 	defer stop()
 	if err := run(ctx, log, os.Args[1:]); err != nil {
 		// Connection errors can contain credentials or connection parameters.
-		log.Error().Msg(err.Error())
+		log.Error().Msg("API process stopped with an error")
 		os.Exit(1)
 	}
 }
@@ -94,19 +94,21 @@ func run(ctx context.Context, log zerolog.Logger, args []string) error {
 		addr = ":8080"
 	}
 	router := chi.NewRouter()
-	router.Mount("/api/auth", auth.Routes(pool, reset))
-	router.Mount("/api/profile", auth.ProfileRoutes(pool))
-	router.Mount("/api/companies", auth.CompanyRoutes(pool))
-	router.Mount("/api/business", corp.Routes(pool))
+	api := chi.NewRouter()
+	api.Mount("/auth", auth.Routes(pool, reset))
+	api.Mount("/profile", auth.ProfileRoutes(pool))
+	api.Mount("/companies", auth.CompanyRoutes(pool))
+	api.Mount("/business", corp.Routes(pool))
 	domain := subscription.New(pool)
 	domain.Events = demand.RecordSubscription
 	domain.Attribute = demand.Attribute
 	var routesErr error
-	router.Route("/api", func(r chi.Router) {
+	api.Group(func(r chi.Router) {
 		r.Use(demand.WithVisit)
 		subscription.Routes(r, domain)
-		demand.Routes(r, pool)
-		routesErr = calc.Routes(r, pool)
+		admin := auth.MountAdmin(r, pool)
+		demand.Routes(r, admin, pool)
+		routesErr = calc.Routes(r, admin, pool)
 		if routesErr == nil {
 			routesErr = consultation.Routes(r, pool, domain, os.Getenv("CONSULTATION_AI_ENABLED") == "1", log)
 		}
@@ -114,6 +116,9 @@ func run(ctx context.Context, log zerolog.Logger, args []string) error {
 	if routesErr != nil {
 		return fmt.Errorf("initialize API routes: %w", routesErr)
 	}
+	auth.SetAPIRouteErrors(api)
+	router.Mount("/api/v1", api)
+	router.Mount("/api", api)
 	router.Mount("/", health.Router(pool.Ping))
 	jobsCtx, stopJobs := context.WithCancel(ctx)
 	var jobs sync.WaitGroup

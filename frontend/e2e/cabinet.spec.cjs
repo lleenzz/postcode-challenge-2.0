@@ -269,7 +269,15 @@ test('компания: сотрудник, лимит, расход, счёт �
     await page.getByLabel(/КПП/).fill('773601001')
     await page.getByRole('button', { name: 'Создать компанию', exact: true }).click()
     await expect(page.getByRole('status').filter({ hasText: 'подключена' })).toBeVisible()
-    await openCabinetSection(page, 'Сотрудники')
+    await page.getByRole('button', { name: 'Консультант' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Консультант' })
+    await dialog.getByLabel('Ваш вопрос').fill('Как добавить сотрудника в компанию?')
+    await dialog.getByRole('button', { name: 'Отправить' }).click()
+    await expect(dialog.getByText(/сформируйте приглашение и передайте сотруднику номер компании и код/)).toBeVisible()
+    const sources = dialog.getByRole('link')
+    await expect(sources).toHaveCount(1)
+    await sources.click()
+    await expect(page).toHaveURL(/\/business\/employees$/)
     await expect(page.getByRole('heading', { name: 'Сотрудники', exact: true })).toBeVisible()
     await page.getByLabel('Электронная почта').fill(employeeEmail)
     await page.getByRole('button', { name: 'Пригласить сотрудника', exact: true }).click()
@@ -360,7 +368,6 @@ test('компания: сотрудник, лимит, расход, счёт �
     }
 
     const launcher = page.getByRole('button', { name: 'Консультант' })
-    const dialog = page.getByRole('dialog', { name: 'Консультант' })
     await launcher.click()
     await expect(dialog.getByText(name, { exact: false })).toBeVisible()
     await dialog.getByLabel('Ваш вопрос').fill('Сводка отчёта')
@@ -483,6 +490,12 @@ test('Прогноз Семьи и подключение с допместам�
   await expect(confirmation).toBeVisible()
   await confirmation.getByRole('link', { name: 'Вернуться к подписке', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Семья · Действует' })).toBeVisible()
+  await page.getByRole('button', { name: 'Консультант' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Консультант' })
+  await dialog.getByLabel('Ваш вопрос').fill('Моя подписка сейчас действует?')
+  await dialog.getByRole('button', { name: 'Отправить' }).click()
+  await expect(dialog.getByText(/Тариф «Семья», статус: активен/)).toBeVisible()
+  await expect(dialog.getByRole('link')).toHaveAttribute('href', '/profile/subscription')
 })
 
 async function checkVersionedCompany(page, base, company) {
@@ -524,7 +537,7 @@ test('консультант отвечает о составе и годово�
 
   const business = await ask('что в себя включает корпоративная подписка?')
   expect(business.text).toMatch(/Бизнес.*сотрудников.*Дополнительное место.*1760,00/s)
-  expect(business.sources).toContainEqual(expect.objectContaining({ url: '/terms#company-rules' }))
+  expect(business.sources).toEqual([expect.objectContaining({ url: '/plans/business' })])
 
   const details = await ask('какие есть виды подписок и что каждая из них в себя включает?')
   for (const name of ['Старт', 'Премиум', 'Семья']) {
@@ -537,21 +550,19 @@ test('консультант отвечает о составе и годово�
   expect(annual.text).toContain('ежемесячных платежей')
   expect(annual.text).not.toContain('Семья')
 
-  // The model must resolve the negation and pick one of two named plans.
-  if (process.env.CABINET_TEST_LIVE_AI === '1') {
-    const personalExpiry = await ask('когда истекут мои баллы?')
-    expect(personalExpiry.kind).toBe('insufficient_data')
-    expect(personalExpiry.text).toContain('нет ближайшей даты сгорания')
-    const selectedPrice = await ask('сколько заплачу за двенадцать месяцев, не за Семью, а за Старт?')
-    expect(selectedPrice.text).toContain('Старт — 348,00 ₽ за 12 месяцев.')
-    expect(selectedPrice.text).not.toMatch(/Семья|Премиум/)
-    const monthlyPrice = await ask('сколько заплачу за Премиум не на год, а за месяц?')
-    expect(monthlyPrice.text).toContain('Премиум — 99,00 ₽ в месяц.')
-    const selectedBenefits = await ask('за что платят при оформлении Семьи?')
-    expect(selectedBenefits.text).toContain('Включено 5 участников')
-    expect(selectedBenefits.text).not.toContain('«Старт»')
-
-  }
+  const personalExpiry = await ask('когда истекут мои баллы?')
+  expect(personalExpiry.kind).toBe('insufficient_data')
+  expect(personalExpiry.text).toContain('нет ближайшей даты сгорания')
+  const selectedPrice = await ask('сколько заплачу за двенадцать месяцев, не за Семью, а за Старт?')
+  expect(selectedPrice.text).toContain('Старт — 348,00 ₽ за 12 месяцев.')
+  expect(selectedPrice.text).not.toMatch(/Семья|Премиум/)
+  const monthlyPrice = await ask('сколько заплачу за Премиум не на год, а за месяц?')
+  expect(monthlyPrice.text).toContain('Премиум — 99,00 ₽ в месяц.')
+  const selectedBenefits = await ask('за что платят при оформлении Семьи?')
+  expect(selectedBenefits.text).toContain('Включено 5 участников')
+  expect(selectedBenefits.text).not.toContain('«Старт»')
+  await page.goto(new URL(business.sources[0].url, base).href)
+  await expect(page.getByRole('heading', { name: 'Тариф «Бизнес»', exact: true })).toBeVisible()
 })
 
 test('GigaChat различает личную дату, баланс и общие правила', async ({ page }) => {

@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import {
   ArrowLeft,
@@ -48,6 +48,7 @@ const BUSINESS_OFFERS = [
 
 export default function TariffDetail() {
   const { planSlug } = useParams<{ planSlug: string }>()
+  const { hash } = useLocation()
   const resolvedSlug = resolveTariffSlug(planSlug)
 
   const session = useQuery({
@@ -74,12 +75,17 @@ export default function TariffDetail() {
     retry: false,
   })
 
-  useEffect(() => {
-    window.scrollTo({ top: 0, behavior: 'auto' })
-  }, [resolvedSlug])
-
   const mergedTariffs = mergeTariffCatalog(versionedTariffs.data?.items, catalog.data?.items)
   const current = resolvedSlug ? mergedTariffs.find((t) => t.slug === resolvedSlug) : undefined
+  const hasTariff = Boolean(current)
+
+  useEffect(() => {
+    if (hash === '#tariff-categories') {
+      document.getElementById('tariff-categories')?.scrollIntoView()
+    } else {
+      window.scrollTo({ top: 0, behavior: 'auto' })
+    }
+  }, [resolvedSlug, hash, hasTariff])
 
   const categories = categoriesQuery.data?.items ?? FALLBACK_CATEGORIES
   const availableCategories = current?.isBusiness
@@ -248,7 +254,7 @@ export default function TariffDetail() {
               <article className="tariff-detail__panel">
                 <div className="tariff-detail__panel-head">
                   <ShieldCheck size={20} className="tariff-detail__panel-icon" />
-                  <h3>Доступные категории и бонусы</h3>
+                  <h3 id="tariff-categories">Доступные категории и бонусы</h3>
                 </div>
 
                 <div className="tariff-detail__categories-box">

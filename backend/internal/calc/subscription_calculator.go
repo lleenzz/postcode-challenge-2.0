@@ -21,6 +21,49 @@ type subscriptionService struct {
 	Price int64  `json:"price_minor"`
 }
 
+type ConsultationService struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
+}
+
+func ConsultationServices(audience string) []ConsultationService {
+	var result []ConsultationService
+	for _, item := range subscriptionServices(audience) {
+		result = append(result, ConsultationService{Code: item.Code, Name: item.Name})
+	}
+	return result
+}
+
+// ConsultationBasket uses the same accepted services, prices and rules as the public calculator.
+func ConsultationBasket(ctx context.Context, pool *pgxpool.Pool, audience string, quantities map[string]int, seats int) (Quote, bool, error) {
+	input := subscriptionInput{Audience: audience, Seats: seats, Quantities: make(map[string]*int, len(quantities))}
+	for code, quantity := range quantities {
+		input.Quantities[code] = &quantity
+	}
+	basket, valid := input.basket()
+	if !valid {
+		return Quote{}, false, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	tariffs, err := loadSubscriptionTariffs(ctx, pool, audience, seats)
+	if err != nil {
+		return Quote{}, true, err
+	}
+	result := compareSubscription(tariffs, basket, seats)
+	quote := Quote{Explanation: "При указанном объёме ни один тариф не даёт положительной экономии."}
+	for _, item := range result.Items {
+		quote.Plans = append(quote.Plans, Estimate{Code: item.Code, Name: item.Name, Price: item.PriceKopecks,
+			Total: item.Base + item.Extra, Net: item.Net})
+		if item.Code == result.Recommended {
+			code := item.Code
+			quote.Recommended = &code
+			quote.Explanation = "Наибольшая чистая выгода у тарифа «" + item.Name + "»."
+		}
+	}
+	return quote, true, nil
+}
+
 func subscriptionServices(audience string) []subscriptionService {
 	services := []subscriptionService{
 		{"shipping", "Отправление посылки", 40000},

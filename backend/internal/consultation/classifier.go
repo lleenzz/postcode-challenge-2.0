@@ -145,14 +145,7 @@ type classification struct {
 type classifyIntent func(context.Context, string) classification
 
 func newClassifier(log zerolog.Logger) func([]rule) classifyIntent {
-	client := &http.Client{
-		// Allow separate budgets for the cold OAuth exchange and completion.
-		Timeout: 9 * time.Second,
-		CheckRedirect: func(*http.Request, []*http.Request) error {
-			return http.ErrUseLastResponse
-		},
-		Transport: &http.Transport{MaxIdleConnsPerHost: 2, IdleConnTimeout: 30 * time.Second},
-	}
+	client := classifierClient()
 	return func(rules []rule) classifyIntent {
 		return func(ctx context.Context, text string) classification {
 			start := time.Now()
@@ -161,6 +154,17 @@ func newClassifier(log zerolog.Logger) func([]rule) classifyIntent {
 			log.Debug().Str("result", result).Dur("duration", time.Since(start)).Msg("consultation classifier")
 			return intent
 		}
+	}
+}
+
+func classifierClient() *http.Client {
+	return &http.Client{
+		// Allow separate budgets for the cold OAuth exchange and completion.
+		Timeout: 9 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+		Transport: &http.Transport{MaxIdleConnsPerHost: 2, IdleConnTimeout: 30 * time.Second},
 	}
 }
 

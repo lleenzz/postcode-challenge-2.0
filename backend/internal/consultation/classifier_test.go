@@ -129,12 +129,12 @@ func TestClassifierTimeout(t *testing.T) {
 }
 
 func TestConsultationParameters(t *testing.T) {
-	volumes, seats, valid := quantities("пять посылок, 2 вызова курьера и 4 сотрудника")
-	if !valid || seats != 4 || volumes["shipping_discount"] != 5 || volumes["courier_discount"] != 2 {
-		t.Fatalf("unexpected volumes: %+v, seats %d, valid %t", volumes, seats, valid)
+	seats, valid := requestedSeats("пять посылок, 2 вызова курьера и 4 сотрудника")
+	if !valid || seats != 4 {
+		t.Fatalf("unexpected seats %d, valid %t", seats, valid)
 	}
-	if _, _, valid := quantities("10001 посылка"); valid {
-		t.Fatal("quote accepted volume beyond the calculator limit")
+	if _, valid := requestedSeats("10001 сотрудник"); valid {
+		t.Fatal("quote accepted seats beyond the calculator limit")
 	}
 	now := time.Date(2026, 12, 31, 21, 15, 0, 0, time.UTC)
 	month, explicit := requestedMonth("а за прошлый месяц?", now)
@@ -215,6 +215,24 @@ func TestConsultationScopeAndContinuation(t *testing.T) {
 	}
 }
 
+func TestExplicitPriceCorrectionKeepsOnlySelectedPlanOrPeriod(t *testing.T) {
+	for _, tc := range []struct {
+		question, plan, period string
+	}{
+		{"сколько заплачу за двенадцать месяцев, не за Семью, а за Старт?", "start", ""},
+		{"сколько заплачу за Премиум не на год, а за месяц?", "", "month"},
+		{"сколько стоит тариф Старт не на месяц, а на 12 месяцев?", "", "year"},
+	} {
+		t.Run(tc.question, func(t *testing.T) {
+			provider := func(context.Context, string) classification { return classification{Intent: "unclear"} }
+			got, _, refusal := interpret(t.Context(), provider, request{Question: tc.question, Context: "personal"})
+			if refusal != nil || got.Intent != "price" || got.Plan != tc.plan || got.Period != tc.period {
+				t.Fatalf("unexpected classification: %+v, refusal: %+v", got, refusal)
+			}
+		})
+	}
+}
+
 func TestClassifierPreservesQuestionContextWithoutExternalNames(t *testing.T) {
 	for question, want := range map[string]string{
 		"Как отключить подписку Spotify?":             "сторонний сервис как отключить подписку",
@@ -251,7 +269,7 @@ func TestSelectPointsExpiryWithoutConfusingBalanceOrRules(t *testing.T) {
 		{"Сколько баллов на моём счету?", "points", "points", ""},
 		{"Как долго действуют баллы?", "points_rules", "points_rules", "expiry_rule"},
 		{"Как долго действуют баллы?", "points", "points_rules", "expiry_rule"},
-		{"Когда истекут мои баллы?", "off_topic", "off_topic", ""},
+		{"Когда истекут мои баллы?", "off_topic", "points", "next_expiry"},
 	} {
 		t.Run(tc.question+"/"+tc.intent, func(t *testing.T) {
 			provider := func(context.Context, string) classification {

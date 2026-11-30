@@ -16,9 +16,9 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"postcode-challenge/backend/internal/auth"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"postcode-challenge/backend/internal/auth"
 )
 
 func TestNormalizePreorder(t *testing.T) {

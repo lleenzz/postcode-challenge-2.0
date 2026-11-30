@@ -2,12 +2,15 @@ package corp
 
 import (
 	"bytes"
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -20,10 +23,15 @@ func webhookRoutes(r chi.Router, repo repository) {
 	secret := os.Getenv("CORP_WEBHOOK_SECRET")
 	configured := parseErr == nil && target.Scheme == "https" && target.Hostname() != "" &&
 		target.User == nil && target.Fragment == "" && len(secret) >= 32
+	allowedHost := ""
+	if target != nil {
+		allowedHost = target.Hostname()
+	}
+	dialer := &net.Dialer{}
 	client := &http.Client{
 		Timeout:       2 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		Transport:     &http.Transport{},
+		Transport:     &http.Transport{DialContext: webhookDialer(allowedHost, net.DefaultResolver.LookupNetIP, dialer.DialContext)},
 	}
 	r.Post("/invoices/{invoiceID}/webhook", func(w http.ResponseWriter, r *http.Request) {
 		id, ok := positiveID(chi.URLParam(r, "invoiceID"))
@@ -61,9 +69,7 @@ func webhookRoutes(r chi.Router, repo repository) {
 		}
 		stamp := strconv.FormatInt(time.Now().Unix(), 10)
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("X-Webhook-ID", eventID)
-		req.Header.Set("X-Webhook-Timestamp", stamp)
-		req.Header.Set("X-Webhook-Signature", signature(secret, stamp, body))
+		setWebhookHeaders(req.Header, secret, stamp, eventID, body)
 		response, err := client.Do(req) // #nosec G704 -- fixed configured receiver; redirects disabled.
 		if err != nil {
 			fail(w, 502, "webhook_delivery_failed", "Receiver did not accept the event")
@@ -76,4 +82,13 @@ func webhookRoutes(r chi.Router, repo repository) {
 		}
 		w.WriteHeader(204)
 	})
+}
+
+func setWebhookHeaders(headers http.Header, secret, stamp, eventID string, body []byte) {
+	nonce := rand.Text()
+	headers.Set("X-Webhook-ID", eventID)
+	headers.Set("X-Webhook-Timestamp", stamp)
+	headers.Set("X-Webhook-Nonce", nonce)
+	headers.Set("X-Webhook-Signature", signature(secret, stamp, body))
+	headers.Set("X-Webhook-Signature-V2", signature(secret, strings.Join([]string{stamp, nonce, eventID}, "."), body))
 }

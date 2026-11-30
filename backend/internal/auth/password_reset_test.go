@@ -124,7 +124,7 @@ func TestResetEmailIncludesCodeAndLink(t *testing.T) {
 		}
 		body, err := io.ReadAll(quotedprintable.NewReader(bytes.NewReader(encodedBody)))
 		if err != nil || !bytes.Contains(body, []byte("000123")) ||
-			!bytes.Contains(body, []byte("\r\n"+tc.want+"\r\n")) {
+			!bytes.Contains(body, []byte("\r\n"+tc.want+"#code=000123&email=recipient%40example.com\r\n")) {
 			t.Fatalf("invalid password reset email body: %q, %v", body, err)
 		}
 	}

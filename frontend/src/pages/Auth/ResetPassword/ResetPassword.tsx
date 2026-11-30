@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useLayoutEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AuthError, authErrorMessage, confirmPasswordReset, validPassword } from "../../../api/auth";
@@ -9,16 +9,26 @@ import { AlertCircle } from "lucide-react";
 import "./ResetPassword.scss";
 
 const ResetPassword: React.FC = () => {
-    const { search, state } = useLocation();
+    const { pathname, search, hash, state } = useLocation();
     const initialEmail = typeof state?.email === "string" ? state.email : "";
-    const [email, setEmail] = useState(initialEmail);
     const navigate = useNavigate();
+    const [linkCredentials] = useState(() => {
+        const values = new URLSearchParams(hash.slice(1));
+        const email = values.get("email");
+        const code = values.get("code");
+        return email && code && /^[0-9]{6}$/.test(code) ? { email, code } : null;
+    });
+    const [email, setEmail] = useState(linkCredentials?.email ?? initialEmail);
     const queryClient = useQueryClient();
-    const [code, setCode] = useState("");
+    const [code, setCode] = useState(linkCredentials?.code ?? "");
     const [password, setPassword] = useState("");
     const [confirmation, setConfirmation] = useState("");
     const [message, setMessage] = useState("");
     const reset = useMutation({gcTime: 0, mutationFn: confirmPasswordReset});
+
+    useLayoutEffect(() => {
+        if (hash) void navigate({ pathname, search }, { replace: true, state });
+    }, [hash, navigate, pathname, search, state]);
 
     const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault();
@@ -41,7 +51,9 @@ const ResetPassword: React.FC = () => {
             },
             onSettled: () => reset.reset(),
             onError: (error) => setMessage(error instanceof AuthError && error.status === 400
-                ? "Код неверный или истёк. Проверьте его либо запросите новый."
+                ? linkCredentials
+                    ? "Ссылка недействительна или устарела. Запросите новый код."
+                    : "Код неверный или истёк. Проверьте его либо запросите новый."
                 : authErrorMessage(error, "Не удалось изменить пароль. Попробуйте позже.")),
         });
     };
@@ -51,13 +63,13 @@ const ResetPassword: React.FC = () => {
             <form className="auth-form-inner" onSubmit={handleSubmit}>
                 <h1 className="auth-form-title">Создайте новый пароль</h1>
                 <p className="auth-form-desc auth-reset-notice" id="reset-code-hint" role="status">
-                    Введите шестизначный код из письма.
+                    {linkCredentials ? "Задайте новый пароль для своего аккаунта." : "Введите шестизначный код из письма."}
                     Код действует 10 минут. Проверьте папку «Спам», если письма нет во входящих.
                     Запросить код повторно можно через минуту.
                 </p>
 
                 <div className="auth-field-group">
-                    {!initialEmail && (
+                    {!initialEmail && !linkCredentials && (
                         <Input
                             label="E-mail"
                             type="email"
@@ -73,7 +85,7 @@ const ResetPassword: React.FC = () => {
                             }}
                         />
                     )}
-                    <Input
+                    {!linkCredentials && <Input
                         label="Код из письма"
                         type="text"
                         inputMode="numeric"
@@ -90,7 +102,7 @@ const ResetPassword: React.FC = () => {
                             setCode(event.target.value);
                             setMessage("");
                         }}
-                    />
+                    />}
                     <Input
                         label="Новый пароль"
                         type="password"

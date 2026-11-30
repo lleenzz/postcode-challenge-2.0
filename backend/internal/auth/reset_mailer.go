@@ -103,7 +103,9 @@ func resetEmail(from, to, code, resetURL string) []byte {
 		"Content-Transfer-Encoding: quoted-printable\r\n\r\n")
 	body := quotedprintable.NewWriter(&message)
 	_, _ = fmt.Fprintf(body, "Код восстановления пароля для «Почта Премиум»: %s\r\n\r\n", code)
-	_, _ = fmt.Fprintf(body, "Откройте форму восстановления и введите код из этого письма:\r\n%s\r\n\r\n", resetURL)
+	credentials := url.Values{"email": {to}, "code": {code}}
+	_, _ = fmt.Fprintf(body, "Чтобы сразу задать новый пароль, откройте ссылку ниже. Если вы уже открыли форму, можно ввести код вручную.\r\n\r\n%s#%s\r\n\r\n",
+		resetURL, credentials.Encode())
 	_, _ = fmt.Fprint(body, "Код действует 10 минут. Если вы не запрашивали смену пароля, проигнорируйте письмо.\r\n")
 	_ = body.Close()
 	return message.Bytes()

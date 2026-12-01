@@ -10,7 +10,9 @@ COPY . .
 RUN npm run build
 
 FROM caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
-RUN rm /usr/bin/caddy
+# Require the Alpine OpenSSL fix for CVE-2026-124709.
+RUN apk add --no-cache 'libcrypto3>=3.5.9-r2' 'libssl3>=3.5.9-r2' \
+    && rm /usr/bin/caddy
 COPY --from=caddy-build /out/caddy /usr/local/bin/caddy
 ENTRYPOINT ["/usr/local/bin/caddy"]
 CMD ["run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]

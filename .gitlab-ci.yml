@@ -136,7 +136,7 @@ build:release:
         export RELEASE_IMAGE_REPOSITORY="postpremium-ci-$CI_JOB_ID"
       fi
       bash deploy/build-release.sh "$CI_COMMIT_SHA" "$CI_PROJECT_DIR/release.tar"
-      bash deploy/check-release.sh "$CI_PROJECT_DIR/release.tar" "$RELEASE_IMAGE_REPOSITORY" "$CI_COMMIT_SHA"
+      bash deploy/check-release.sh "$CI_PROJECT_DIR/release.tar"
       if [ "${CI_COMMIT_BRANCH:-}" = main ]; then
         # A temporary Docker config must still use the runner's rootless daemon.
         if [ -n "${DOCKER_CONTEXT:-}" ] || [ -z "${DOCKER_HOST:-}" ]; then

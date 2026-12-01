@@ -145,36 +145,8 @@ jobs:
             export BUILDX_CACHE_TO="$cache_dir"
           fi
           time deploy/build-release.sh "$GITHUB_SHA" "$RUNNER_TEMP/release.tar"
-      - name: Scan release images
-        run: |
-          mkdir -p "$RUNNER_TEMP/trivy-cache"
-          scan_failed=0
-          for image in backend frontend caddy ai; do
-            echo "::group::Trivy scan for $image"
-            docker save -o "$RUNNER_TEMP/scan.tar" "postpremium-$image:$GITHUB_SHA"
-            docker run --rm -v "$RUNNER_TEMP/scan.tar:/scan.tar:ro" -v "$RUNNER_TEMP/trivy-cache:/root/.cache/trivy" aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb image --input /scan.tar --scanners vuln --severity HIGH,CRITICAL --exit-code 1 || scan_failed=1
-            rm "$RUNNER_TEMP/scan.tar"
-            echo "::endgroup::"
-          done
-          exit "$scan_failed"
-      - name: Smoke test prebuilt images
-        run: |
-          mkdir "$RUNNER_TEMP/smoke"
-          tar -xf "$RUNNER_TEMP/release.tar" -C "$RUNNER_TEMP/smoke"
-          cd "$RUNNER_TEMP/smoke"
-          compose() { docker compose -f docker-compose.yml -f compose.release.yml "$@"; }
-          trap 'compose --profile ai down --volumes' EXIT
-          CONSULTATION_AI_ENABLED=1 compose --profile ai up --no-build -d --wait --wait-timeout 120
-          compose exec -T caddy cat /state/data/caddy/pki/authorities/local/root.crt > ca.crt
-          for route in / /healthz /readyz /api/auth/csrf /api/v1/auth/csrf; do
-            curl --cacert ca.crt --fail --silent --show-error "https://localhost:8443$route" > /dev/null
-          done
-          POSTPREMIUM_CADDY_IMAGE="postpremium-caddy:$GITHUB_SHA" \
-            docker compose -f "$GITHUB_WORKSPACE/deploy/compose.public.yml" config --quiet
-          docker run --rm --network none \
-            -v "$GITHUB_WORKSPACE/deploy/Caddyfile.public:/etc/caddy/Caddyfile:ro" \
-            "postpremium-caddy:$GITHUB_SHA" \
-            validate --config /etc/caddy/Caddyfile --adapter caddyfile
+      - name: Scan and smoke test release archive
+        run: bash deploy/check-release.sh "$RUNNER_TEMP/release.tar"
       - name: Save Docker build cache
         if: steps.docker-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0

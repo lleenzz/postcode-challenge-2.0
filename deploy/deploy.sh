@@ -3,6 +3,7 @@ set -euo pipefail
 
 root=${1:?existing deployment directory required}
 release=${2:?release directory required}
+mode=${3:-archive}
 sha=$(<"$release/commit")
 [[ $sha =~ ^[0-9a-f]{40}$ ]] || exit 2
 umask 077
@@ -40,7 +41,11 @@ backup=$(mktemp "$root/backups/$(date -u +%Y%m%dT%H%M%SZ)-$sha.XXXXXX")
 compose "$previous" "$previous_override" exec -T postgres \
   sh -c 'exec pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB"' > "$backup"
 
-docker image load --input "$release/images.tar.gz"
+case "$mode" in
+  archive) docker image load --input "$release/images.tar.gz" ;;
+  registry) compose "$release" compose.release.yml pull ;;
+  *) exit 2 ;;
+esac
 if compose "$release" compose.release.yml up --no-build --pull never -d --wait --wait-timeout 120 &&
    probe "$release" compose.release.yml; then
   ln -sfn -- "$release" "$root/current.next"

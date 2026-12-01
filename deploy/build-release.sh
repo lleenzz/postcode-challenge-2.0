@@ -11,7 +11,7 @@ trap 'rm -rf -- "$stage"' EXIT
 
 build_image() {
   local name=$1 context=$2
-  local -a options=(--platform linux/amd64 --tag "postpremium-$name:$sha")
+  local -a options=(--platform linux/amd64 --tag "$(image "$name")")
   if [[ -n ${BUILDX_CACHE_FROM:-}${BUILDX_CACHE_TO:-} ]]; then
     if [[ -n ${BUILDX_CACHE_FROM:-} && -f "$BUILDX_CACHE_FROM/$name/index.json" ]]; then
       options+=(--cache-from "type=local,src=$BUILDX_CACHE_FROM/$name")
@@ -23,6 +23,15 @@ build_image() {
     docker buildx build --load "${options[@]}" "$root/$context"
   else
     docker build "${options[@]}" "$root/$context"
+  fi
+}
+
+image() {
+  local name=$1
+  if [[ -n ${RELEASE_IMAGE_REPOSITORY:-} ]]; then
+    printf '%s/%s:%s\n' "$RELEASE_IMAGE_REPOSITORY" "$name" "$sha"
+  else
+    printf 'postpremium-%s:%s\n' "$name" "$sha"
   fi
 }
 
@@ -38,17 +47,21 @@ printf '%s\n' "$sha" > "$stage/commit"
 cat > "$stage/compose.release.yml" <<YAML
 services:
   migrate:
-    image: postpremium-backend:$sha
+    image: $(image backend)
   frontend:
-    image: postpremium-frontend:$sha
+    image: $(image frontend)
   caddy:
-    image: postpremium-caddy:$sha
+    image: $(image caddy)
 YAML
 sed -e '1d' \
-  -e "/^  backend:$/a\    image: postpremium-backend:$sha" \
-  -e "s|^    build: ./ai-service$|    image: postpremium-ai:$sha|" \
+  -e "/^  backend:$/a\    image: $(image backend)" \
+  -e "s|^    build: ./ai-service$|    image: $(image ai)|" \
   -e 's/CONSULTATION_AI_ENABLED: "1"/CONSULTATION_AI_ENABLED: ${CONSULTATION_AI_ENABLED:-0}/' \
   "$root/docker-compose.ai.yml" >> "$stage/compose.release.yml"
-docker image save "postpremium-backend:$sha" "postpremium-frontend:$sha" "postpremium-caddy:$sha" "postpremium-ai:$sha" |
-  gzip -1 > "$stage/images.tar.gz"
-tar -C "$stage" -cf "$output" commit docker-compose.yml compose.release.yml deploy images.tar.gz
+files=(commit docker-compose.yml compose.release.yml deploy)
+if [[ -z ${RELEASE_IMAGE_REPOSITORY:-} ]]; then
+  docker image save "$(image backend)" "$(image frontend)" "$(image caddy)" "$(image ai)" |
+    gzip -1 > "$stage/images.tar.gz"
+  files+=(images.tar.gz)
+fi
+tar -C "$stage" -cf "$output" "${files[@]}"

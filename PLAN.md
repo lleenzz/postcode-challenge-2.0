@@ -80,7 +80,7 @@ docker-compose.yml  Makefile  README.md  AGENTS.md  PLAN.md  SUBSCRIPTIONS.md
 - [x] Удалять временный архив образов после выкладки, в том числе при обрыве передачи или ошибке скрипта. Проверять эти сценарии через `make test`.
 - [ ] Проверить сценарий автоматического отката при отказе `/readyz` и правила защиты ветки `main`.
 
-GitLab и Container Registry отложены по согласованию. Пункты ниже сохраняют требования к последующему переходу и ещё не подтверждённым проверкам.
+GitLab CI и Container Registry подключены в конфигурации репозитория. Подключение проекта, runners и первый деплой на собственном GitLab проверяются отдельно. Порядок переключения описан в README.
 
 ### Схема пайплайна (GitLab CI)
 
@@ -97,38 +97,34 @@ MR (merge_request_event)          main (push / merge)
 
 ### Стадии и задания
 
-- [ ] **lint**: `golangci-lint`, `gofmt -l`, `eslint`, `tsc --noEmit`
+- [x] **lint**: `golangci-lint`, `gofmt -l`, `go vet`, `eslint`, `tsc --noEmit`
 - [ ] **test** (параллельные job-ы, каждый блокирует следующую стадию):
-  - `test:backend-unit`: `go test ./... -race -cover` (калькулятор, автомат подписки, бонусы, платёж-идемпотентность, auth/RBAC)
-  - `test:backend-integration`: Go-тесты с сервисом `postgres:16` в CI, прогон миграций вверх/вниз
-  - `test:frontend`: `vitest run` (калькулятор, формы, подписочные экраны)
-  - `test:e2e` (smoke): Playwright против поднятого compose; на MR — только критичный путь, полный набор — на `main`
-  - `test:ai` (если включён профиль): `pytest` для `ai-service`
-- [ ] **security**: `govulncheck`, `gosec`, `npm audit`/`osv-scanner`, `gitleaks`, `trivy` по собранным образам, проверка лицензий
-- [ ] **build**: сборка Docker-образов `backend`, `frontend`, (`ai-service`); теги `:<commit-sha>` и `:latest` (только для `main`); push в **GitLab Container Registry** (своя инфраструктура, не зарубежное облако)
-- [ ] **deploy**: только для `main`, окружение `production` (`environment:` в GitLab, видна история деплоев)
+  - [x] `test:backend-unit`: `go test ./... -race -cover` и тесты скриптов деплоя
+  - [x] `test:backend-postgres`: миграции вверх/вниз, повторный seed, интеграционные тесты подписок, auth и corp
+  - [ ] `test:frontend`: модульные тесты фронтенда
+  - [x] `test:e2e`: критичные сценарии личного и корпоративного кабинетов в MR, полный набор в `main`
+  - [x] `test:consultation-provider`: `unittest` для `ai-service`
+- [x] **security**: `govulncheck`, `gosec`, `npm audit`, `gitleaks`, проверка лицензий. Сканирование образов Trivy выполняется в `build` до публикации.
+- [x] **build**: сборка, проверочный запуск Compose и публикация образов `backend`, `frontend`, `caddy`, `ai` в GitLab Container Registry из `main`. Тег релиза — полный SHA, тег `latest` получает актуальный коммит.
+- [x] **deploy**: задание для защищённой `main` и окружения `production`, включаемое переменной проекта после настройки сервера.
 
 ### Связь репозитория и сервера
 
-Выбрать один способ (по умолчанию — вариант A):
-
-- **A. Деплой по SSH:** job `deploy` подключается к серверу по ключу и выполняет `docker compose pull && docker compose up -d` с нужным `IMAGE_TAG`. SSH-ключ деплоя только на чтение/запуск, в защищённой переменной GitLab, ограничен командой через `authorized_keys` (`command=`).
-- **B. GitLab Runner на сервере** (shell/docker executor с тегом `prod`): job `deploy` выполняется прямо на сервере, SSH не нужен.
+Выбран деплой по SSH. Ключ GitLab ограничивается вызовом `receive-release.sh … registry` в `authorized_keys`. Сервер скачивает образы по SHA через deploy token с правом `read_registry`.
 
 Шаги деплоя (скрипт `deploy/deploy.sh`):
-- [ ] Бэкап БД перед миграциями
-- [ ] `docker compose pull` образов по `sha`
-- [ ] Миграции goose (отдельная DB-роль)
-- [ ] `docker compose up -d` без простоя (`--wait`, healthcheck)
-- [ ] Проверка `/readyz`; при провале — **автоматический откат** на предыдущий тег
-- [ ] Запись в журнал деплоев (sha, время, автор)
+- [x] Бэкап БД перед миграциями
+- [x] `docker compose pull` образов по SHA
+- [x] Миграции goose отдельным контейнером и ожидание healthcheck (`docker compose up -d --wait`)
+- [x] Проверка `/readyz`, автоматический откат на предыдущий релиз и запись в журнал. Скриптовый тест проверяет ошибку pull и откат при отказе `/readyz`.
+- [ ] Подтвердить обновление и откат на GitLab production-окружении.
 
 ### Правила репозитория
 
 - [ ] Защищённая ветка `main`: прямой push запрещён, merge только через MR
 - [ ] Merge разрешён **только при зелёном пайплайне** (Pipelines must succeed)
 - [ ] Минимум 1 approve (если работаем командой), squash-merge, Conventional Commits
-- [ ] `workflow:rules`: пайплайн на `merge_request_event` и на `main`; дубли для веток с открытым MR отключены
+- [x] `workflow:rules`: пайплайн на `merge_request_event` в `main` и при push в `main`
 - [ ] Кэш зависимостей (`GOMODCACHE`, `node_modules`/`pnpm store`) и артефакты отчётов (coverage, junit)
 - [ ] Секреты (SSH-ключ, пароли БД, токены AI-провайдеров) — в защищённых и замаскированных CI/CD-переменных, только для `main`/protected environments
 - [ ] Опционально: ручное подтверждение деплоя (`when: manual`) для production

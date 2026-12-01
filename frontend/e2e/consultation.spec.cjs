@@ -9,6 +9,40 @@ async function expectConsultationResponse(page, dialog, question) {
   expect((await response).status(), question).toBe(200)
 }
 
+test('чат переносит отправленный вопрос в диалог и возвращает черновик при ошибке', async ({ page }) => {
+  const text = 'Как отменить подписку?'
+  let releaseResponse
+  const responseGate = new Promise(resolve => { releaseResponse = resolve })
+  await page.route('**/api/consultation', async route => {
+    await responseGate
+    await route.fulfill({ status: 503 })
+  }, { times: 1 })
+
+  await page.goto(process.env.CABINET_TEST_URL ?? 'https://localhost:8443')
+  await page.getByRole('button', { name: 'Консультант' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Консультант' })
+  const input = dialog.getByLabel('Ваш вопрос')
+  const sentQuestion = dialog.getByRole('log').locator('.consultation-message--user')
+  const send = dialog.getByRole('button', { name: 'Отправить' })
+  try {
+    await input.fill(text)
+    await input.press('Enter')
+    await expect(input).toHaveValue('')
+    await expect(sentQuestion).toHaveText(text)
+    await expect(dialog.getByRole('status')).toHaveText('Ищем ответ…')
+    await expect(send).toBeDisabled()
+  } finally {
+    releaseResponse()
+  }
+  await expect(dialog.getByRole('alert')).toHaveText('Не удалось получить ответ. Попробуйте ещё раз.')
+  await expect(input).toHaveValue(text)
+  await expect(sentQuestion).toHaveCount(0)
+  await send.click()
+  await expect(dialog.getByRole('link', { name: 'Отказ и отмена' })).toBeVisible()
+  await expect(sentQuestion).toHaveCount(1)
+  await expect(input).toHaveValue('')
+})
+
 test('чат сохраняет ответ при сворачивании и переходе к источнику', async ({ page, isMobile }) => {
   await page.goto(process.env.CABINET_TEST_URL ?? 'https://localhost:8443')
   const launcher = page.getByRole('button', { name: 'Консультант' })

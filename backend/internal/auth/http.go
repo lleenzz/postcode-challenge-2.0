@@ -217,6 +217,8 @@ func respond(w http.ResponseWriter, status int, body any) {
 	_ = json.NewEncoder(w).Encode(body)
 }
 
+const maxRateLimitKeys = 10_000
+
 type limiter struct {
 	mu        sync.Mutex
 	start     time.Time
@@ -235,11 +237,14 @@ func (l *limiter) allow(ip string, email [32]byte, now time.Time) bool {
 		l.accounts = make(map[[32]byte]int)
 		l.failures = make(map[[32]byte]loginFailure)
 	}
-	if l.ips[ip] >= 20 || len(l.ips) >= 10000 || len(l.accounts) >= 10000 {
+	ipCount, knownIP := l.ips[ip]
+	accountCount, knownAccount := l.accounts[email]
+	if ipCount >= 20 || (!knownIP && len(l.ips) >= maxRateLimitKeys) ||
+		(!knownAccount && len(l.accounts) >= maxRateLimitKeys) {
 		return false
 	}
 	l.ips[ip]++
-	if l.accounts[email] >= 5 {
+	if accountCount >= 5 {
 		return false
 	}
 	l.accounts[email]++

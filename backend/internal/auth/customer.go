@@ -72,7 +72,8 @@ func (l *limiter) allowAddress(key string, now time.Time, max int, window time.D
 		l.start = now
 		l.ips = make(map[string]int)
 	}
-	if l.ips[key] >= max || len(l.ips) >= 10000 {
+	count, known := l.ips[key]
+	if count >= max || (!known && len(l.ips) >= maxRateLimitKeys) {
 		return false
 	}
 	l.ips[key]++

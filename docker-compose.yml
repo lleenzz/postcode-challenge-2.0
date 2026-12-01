@@ -14,7 +14,9 @@ x-db-env: &db-env
 services:
   postgres:
     <<: *hardening
-    image: postgres:16.14-alpine3.23@sha256:42b8b8b29c8a4e933d88943e5b03001a78794905cf786e6e7634e9f2abd5a0d3
+    restart: unless-stopped
+    image: postpremium-postgres:local
+    build: ./deploy/postgres
     user: "70:70"
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-postpremium}
@@ -32,6 +34,7 @@ services:
 
   migrate:
     <<: *hardening
+    restart: "no"
     image: postpremium-backend:local
     build: ./backend
     command: ["migrate"]
@@ -48,6 +51,7 @@ services:
 
   backend:
     <<: *hardening
+    restart: unless-stopped
     image: postpremium-backend:local
     build: ./backend
     environment:
@@ -79,12 +83,14 @@ services:
 
   frontend:
     <<: *hardening
+    restart: unless-stopped
     build: ./frontend
     networks: [web]
     read_only: true
 
   caddy:
     <<: *hardening
+    restart: unless-stopped
     build: ./deploy
     user: "10003:10003"
     environment:

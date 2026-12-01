@@ -4,6 +4,10 @@ set -euo pipefail
 root=${1:?existing deployment directory required}
 release=${2:?release directory required}
 mode=${3:-archive}
+case "$mode" in
+  archive|registry) ;;
+  *) exit 2 ;;
+esac
 sha=$(<"$release/commit")
 [[ $sha =~ ^[0-9a-f]{40}$ ]] || exit 2
 umask 077
@@ -29,6 +33,27 @@ probe() {
   return 1
 }
 
+backup_database() (
+  local backup_dir="$root/backups" dump backup expired
+  local -a backups
+  export LC_ALL=C
+  shopt -s nullglob
+  mkdir -p -- "$backup_dir"
+  dump=$(mktemp "$backup_dir/.partial-$(date -u +%Y%m%dT%H%M%S.%NZ)-$sha.XXXXXXXX")
+  trap 'rm -f -- "$dump"' EXIT
+  trap 'exit 1' HUP INT TERM
+  compose "$previous" "$previous_override" exec -T postgres \
+    sh -c 'exec pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB"' > "$dump"
+  backup="$backup_dir/deploy-${dump##*/.partial-}.dump"
+  ln -- "$dump" "$backup"
+
+  backups=("$backup_dir"/deploy-*.dump)
+  expired=$(( ${#backups[@]} - 7 ))
+  if (( expired > 0 )); then
+    rm -- "${backups[@]:0:expired}"
+  fi
+)
+
 previous=$root
 previous_override=compose.prebuilt.yml
 if [[ -L "$root/current" ]]; then
@@ -36,15 +61,11 @@ if [[ -L "$root/current" ]]; then
   previous_override=compose.release.yml
 fi
 
-mkdir -p "$root/backups"
-backup=$(mktemp "$root/backups/$(date -u +%Y%m%dT%H%M%SZ)-$sha.XXXXXX")
-compose "$previous" "$previous_override" exec -T postgres \
-  sh -c 'exec pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB"' > "$backup"
+backup_database
 
 case "$mode" in
   archive) docker image load --input "$release/images.tar.gz" ;;
   registry) compose "$release" compose.release.yml pull ;;
-  *) exit 2 ;;
 esac
 if compose "$release" compose.release.yml up --no-build --pull never -d --wait --wait-timeout 120 &&
    probe "$release" compose.release.yml; then

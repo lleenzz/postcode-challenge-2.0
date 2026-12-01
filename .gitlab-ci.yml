@@ -45,7 +45,7 @@ test:backend-postgres:
   stage: test
   image: golang:1.26.11
   services:
-    - name: postgres:16.14-alpine3.23@sha256:42b8b8b29c8a4e933d88943e5b03001a78794905cf786e6e7634e9f2abd5a0d3
+    - name: postgres:16.16-alpine3.24@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
       alias: database
   variables:
     POSTGRES_DB: postpremium_ci
@@ -136,7 +136,7 @@ build:release:
         export RELEASE_IMAGE_REPOSITORY="postpremium-ci-$CI_JOB_ID"
       fi
       bash deploy/build-release.sh "$CI_COMMIT_SHA" "$CI_PROJECT_DIR/release.tar"
-      bash deploy/check-release.sh "$CI_PROJECT_DIR/release.tar" "$RELEASE_IMAGE_REPOSITORY" "$CI_COMMIT_SHA"
+      bash deploy/check-release.sh "$CI_PROJECT_DIR/release.tar"
       if [ "${CI_COMMIT_BRANCH:-}" = main ]; then
         # A temporary Docker config must still use the runner's rootless daemon.
         if [ -n "${DOCKER_CONTEXT:-}" ] || [ -z "${DOCKER_HOST:-}" ]; then
@@ -147,12 +147,12 @@ build:release:
         DOCKER_CONFIG=$(mktemp -d)
         trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
         printf '%s' "$CI_REGISTRY_PASSWORD" | docker login --username "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
-        for component in backend frontend caddy ai; do
+        for component in backend frontend caddy ai postgres; do
           docker push "$RELEASE_IMAGE_REPOSITORY/$component:$CI_COMMIT_SHA"
         done
         main_sha=$(git ls-remote origin refs/heads/main | cut -f1)
         if [ "$main_sha" = "$CI_COMMIT_SHA" ]; then
-          for component in backend frontend caddy ai; do
+          for component in backend frontend caddy ai postgres; do
             image="$RELEASE_IMAGE_REPOSITORY/$component"
             docker tag "$image:$CI_COMMIT_SHA" "$image:latest"
             docker push "$image:latest"

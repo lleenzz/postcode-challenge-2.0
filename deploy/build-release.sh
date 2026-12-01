@@ -39,6 +39,7 @@ build_image backend backend
 build_image frontend frontend
 build_image caddy deploy
 build_image ai ai-service
+build_image postgres deploy/postgres
 
 mkdir "$stage/deploy"
 cp "$root/docker-compose.yml" "$stage/"
@@ -46,6 +47,8 @@ cp "$root/deploy/Caddyfile" "$root/deploy/deploy.sh" "$stage/deploy/"
 printf '%s\n' "$sha" > "$stage/commit"
 cat > "$stage/compose.release.yml" <<YAML
 services:
+  postgres:
+    image: $(image postgres)
   migrate:
     image: $(image backend)
   frontend:
@@ -60,7 +63,8 @@ sed -e '1d' \
   "$root/docker-compose.ai.yml" >> "$stage/compose.release.yml"
 files=(commit docker-compose.yml compose.release.yml deploy)
 if [[ -z ${RELEASE_IMAGE_REPOSITORY:-} ]]; then
-  docker image save "$(image backend)" "$(image frontend)" "$(image caddy)" "$(image ai)" |
+  docker image save --platform linux/amd64 \
+    "$(image backend)" "$(image frontend)" "$(image caddy)" "$(image ai)" "$(image postgres)" |
     gzip -1 > "$stage/images.tar.gz"
   files+=(images.tar.gz)
 fi

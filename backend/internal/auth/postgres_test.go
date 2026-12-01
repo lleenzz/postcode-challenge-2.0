@@ -79,6 +79,17 @@ func TestRegisterPostgres(t *testing.T) {
 	if current, err := sessions.Current(ctx, second); err != nil || current != (User{ID: id, Role: "customer"}) {
 		t.Fatalf("current session returned %v, %v", current, err)
 	}
+	digest := tokenDigest(other)
+	if _, err := pool.Exec(ctx, `UPDATE sessions SET created_at=now()-interval '1 hour',
+		last_seen_at=now()-interval '31 minutes' WHERE token_hash=$1`, digest[:]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sessions.Current(ctx, other); !errors.Is(err, ErrUnauthenticated) {
+		t.Fatalf("idle session returned %v", err)
+	}
+	if err := sessions.LogoutAll(ctx, other); !errors.Is(err, ErrUnauthenticated) {
+		t.Fatalf("idle session could revoke active sessions: %v", err)
+	}
 	if err := sessions.LogoutAll(ctx, second); err != nil {
 		t.Fatal(err)
 	}

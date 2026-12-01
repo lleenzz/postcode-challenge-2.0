@@ -18,6 +18,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"postcode-challenge/backend/internal/auth"
 )
 
 func TestNormalizePreorder(t *testing.T) {
@@ -53,7 +54,7 @@ func TestSummarize(t *testing.T) {
 
 func TestPublicMutationGuards(t *testing.T) {
 	router := chi.NewRouter()
-	Routes(router, nil)
+	Routes(router, auth.MountAdmin(router, nil), nil)
 	token := rand.Text()
 	request := func(body, origin string, csrf bool) int {
 		r := httptest.NewRequest(http.MethodPost, "https://example.invalid/preorders", strings.NewReader(body))
@@ -110,7 +111,7 @@ func TestDemandPostgres(t *testing.T) {
 	}
 	defer db.Close()
 	router := chi.NewRouter()
-	Routes(router, db)
+	Routes(router, auth.MountAdmin(router, db), db)
 	token := rand.Text()
 	var idCookie *http.Cookie
 	session := rand.Text()

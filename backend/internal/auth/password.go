@@ -17,13 +17,13 @@ const (
 	passwordThreads   = 1
 	passwordSaltBytes = 16
 	passwordHashBytes = 32
-	passwordPrefix    = "$argon2id$v=19$m=19456,t=2,p=1$"
+	passwordPrefix    = "$argon2id$v=19$m=19456,t=2,p=1$" // #nosec G101 -- public Argon2id parameters.
 )
 
 var ErrInvalidPassword = errors.New("password must contain at least 12 characters and at most 256 bytes")
 
 func hashPassword(password string) (string, error) {
-	if !validPassword(password) {
+	if !validNewPassword(password) {
 		return "", ErrInvalidPassword
 	}
 	salt := make([]byte, passwordSaltBytes)
@@ -59,6 +59,19 @@ func verifyPassword(password, encoded string) bool {
 
 func validPassword(password string) bool {
 	return len(password) <= 256 && utf8.ValidString(password) && utf8.RuneCountInString(password) >= 12
+}
+
+// Keep the local blocklist on password creation only so existing users can sign in.
+func validNewPassword(password string) bool {
+	if !validPassword(password) {
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(password)) {
+	case "123456789012", "1234567890123", "12345678901234", "123456789012345", "1234567890123456",
+		"password1234", "password12345", "password123456", "qwerty123456", "qwertyuiop123", "1q2w3e4r5t6y": // gitleaks:allow — public denylist examples.
+		return false
+	}
+	return true
 }
 
 func passwordDigest(password string, salt []byte) []byte {

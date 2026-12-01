@@ -69,3 +69,11 @@ func TestRegister(t *testing.T) {
 		})
 	}
 }
+
+func TestBlockedPasswordsApplyOnlyToNewCredentials(t *testing.T) {
+	for _, password := range []string{"Password123456", "123456789012"} {
+		if !validPassword(password) || validNewPassword(password) {
+			t.Fatal("blocklist must apply only when setting a password")
+		}
+	}
+}

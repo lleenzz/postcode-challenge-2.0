@@ -1,6 +1,7 @@
 openapi: 3.1.0
 info:
   title: Почта Премиум API
+  description: Все пути с префиксом /api/ также доступны с версионированным префиксом /api/v1/.
   version: 0.1.0
 servers:
   - url: https://95.140.148.2
@@ -544,7 +545,7 @@ paths:
     post:
       operationId: login
       summary: Проверить пароль, создать серверную сессию и установить cookie
-      description: При исчерпании общего лимита параллельных операций с паролями возвращает 429 с Retry-After 1.
+      description: Сессия действует до 24 часов и завершается после 30 минут бездействия. Задержка между неудачными попытками входа увеличивается. При исчерпании общего лимита параллельных операций с паролями возвращает 429 с Retry-After 1.
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
       requestBody:
@@ -1108,6 +1109,7 @@ paths:
         schema: {type: integer, format: int64, minimum: 1}
     post:
       summary: Send a signed paid-invoice event to the configured receiver
+      description: Delivery requires a public HTTPS destination. The receiver can validate X-Webhook-Signature-V2 and reject reused delivery nonces. X-Webhook-ID remains stable across repeat sends.
       parameters:
         - $ref: '#/components/parameters/MutationCSRF'
       responses:

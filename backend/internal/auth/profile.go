@@ -70,7 +70,7 @@ func ProfileRoutes(pool *pgxpool.Pool) http.Handler {
 			fail(w, 429, "rate_limited", "Try again later")
 			return
 		}
-		if !validPassword(input.Next) {
+		if !validNewPassword(input.Next) {
 			fail(w, 400, "invalid_password", "Invalid new password")
 			return
 		}

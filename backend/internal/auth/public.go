@@ -4,6 +4,8 @@ import (
 	"net"
 	"net/http"
 	"time"
+
+	"github.com/go-chi/chi/v5"
 )
 
 func ProtectMutation(next http.Handler) http.Handler {
@@ -31,4 +33,21 @@ func clientIP(r *http.Request) string {
 	}
 	addr, _, _ := net.SplitHostPort(r.RemoteAddr)
 	return addr
+}
+
+// NewKeyQuota shares a quota across all endpoints accepting the same verified key.
+func NewKeyQuota(max int, window time.Duration) func([32]byte) bool {
+	var limits limiter
+	return func(digest [32]byte) bool {
+		return limits.allowAddress(string(digest[:]), time.Now(), max, window)
+	}
+}
+
+func SetAPIRouteErrors(r chi.Router) {
+	r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
+		fail(w, http.StatusNotFound, "not_found", "API route not found")
+	})
+	r.MethodNotAllowed(func(w http.ResponseWriter, _ *http.Request) {
+		fail(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method not allowed")
+	})
 }

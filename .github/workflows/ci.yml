@@ -79,40 +79,7 @@ jobs:
       - run: npm ci --prefix frontend
       - run: cd frontend && npx playwright install --with-deps chromium
       - name: Run browser scenarios
-        run: |
-          set -euo pipefail
-          trap 'docker compose down --volumes' EXIT
-          run_scenarios() {
-            local profile="$1" suite="$2"
-            shift 2
-            docker compose up --no-build -d --wait --wait-timeout 240
-            local ca="$RUNNER_TEMP/caddy-$profile-$suite.crt"
-            docker compose exec -T caddy cat /state/data/caddy/pki/authorities/local/root.crt > "$ca"
-            local stable=0
-            for attempt in $(seq 1 30); do
-              if curl --fail --silent --max-time 2 --cacert "$ca" https://localhost:8443/readyz > /dev/null &&
-                 curl --fail --silent --max-time 2 --cacert "$ca" https://localhost:8443/auth/register > /dev/null; then
-                stable=$((stable + 1))
-                if [ "$stable" -eq 5 ]; then break; fi
-              else
-                stable=0
-              fi
-              sleep 1
-            done
-            if [ "$stable" -ne 5 ]; then
-              echo "API and registration route did not stabilize for $profile/$suite" >&2
-              exit 1
-            fi
-            npm run test:e2e --prefix frontend -- --project "$profile" --output "test-results/$profile-$suite" "$@"
-            docker compose down --volumes
-          }
-          docker compose build
-          for profile in desktop mobile; do
-            # All browser and API clients on this runner share the consultation quota.
-            run_scenarios "$profile" cabinet cabinet.spec.cjs public.spec.cjs
-            run_scenarios "$profile" consultation consultation.spec.cjs
-            run_scenarios "$profile" quality quality.spec.cjs
-          done
+        run: bash deploy/test-e2e.sh full
       - name: Save Playwright failure diagnostics
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -225,7 +192,7 @@ jobs:
 
   deploy:
     needs: build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.GITHUB_PRODUCTION_DEPLOY != 'disabled'
     runs-on: ubuntu-24.04
     environment: production
     concurrency:

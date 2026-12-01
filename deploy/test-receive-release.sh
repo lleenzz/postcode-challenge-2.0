@@ -10,7 +10,11 @@ touch "$workdir/bundle/commit" "$workdir/bundle/docker-compose.yml" \
   "$workdir/bundle/compose.release.yml" "$workdir/bundle/deploy/Caddyfile"
 cat > "$workdir/bundle/deploy/deploy.sh" <<'DEPLOY'
 set -eu
-test -s "$2/images.tar.gz"
+case "$3" in
+  archive) test -s "$2/images.tar.gz" ;;
+  registry) test ! -e "$2/images.tar.gz" ;;
+  *) exit 2 ;;
+esac
 touch "$1/deploy-called"
 test ! -e "$1/fail-deploy"
 DEPLOY
@@ -20,6 +24,11 @@ tar --blocking-factor=1 -cf "$workdir/release.tar" -C "$workdir/bundle" \
 
 bash "$receiver" "$workdir/success" < "$workdir/release.tar"
 test -f "$workdir/success/deploy-called"
+
+tar -cf "$workdir/registry.tar" -C "$workdir/bundle" \
+  commit docker-compose.yml compose.release.yml deploy/Caddyfile deploy/deploy.sh
+bash "$receiver" "$workdir/registry" registry < "$workdir/registry.tar"
+test -f "$workdir/registry/deploy-called"
 
 mkdir "$workdir/failed-deploy"
 touch "$workdir/failed-deploy/fail-deploy"

@@ -48,7 +48,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Subscription'}
         '202':
-          description: Личный тестовый платёж в обработке
+          description: Личный тестовый платёж в обработке. Если через 5 минут результат остаётся неизвестным, фоновый обработчик завершает платёж с кодом payment_timeout и освобождает возможность новой покупки.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Subscription'}
@@ -1461,7 +1461,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Subscription'
         '202':
-          description: Awaiting mock settlement
+          description: Личный тестовый платёж в обработке. Если через 5 минут результат остаётся неизвестным, фоновый обработчик завершает платёж с кодом payment_timeout и освобождает возможность новой покупки.
           content:
             application/json:
               schema:

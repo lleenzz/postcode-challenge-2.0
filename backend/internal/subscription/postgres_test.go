@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -283,7 +284,7 @@ func TestPaymentProcessingPostgres(t *testing.T) {
 		hours int
 	}{
 		{"tok_fail_card_declined", false, 402, "expired", 0}, {"tok_pending", false, 202, "active", 0},
-		{"tok_pending_then_fail", false, 202, "expired", 0}, {"tok_timeout", false, 202, "pending", 2},
+		{"tok_pending_then_fail", false, 202, "expired", 0}, {"tok_timeout", false, 202, "expired", 2},
 		{"tok_fail_once_then_success", true, 201, "active", 1}, {"tok_fail_insufficient_funds", true, 201, "expired", 25},
 	} {
 		t.Run(tc.token, func(t *testing.T) {
@@ -301,6 +302,85 @@ func TestPaymentProcessingPostgres(t *testing.T) {
 				t.Fatal(got)
 			}
 		})
+	}
+}
+
+func TestPendingCheckoutDeadlinePostgres(t *testing.T) {
+	for _, path := range []string{"/subscription", "/subscriptions/checkout"} {
+		t.Run(path[1:], func(t *testing.T) {
+			f := setup(t)
+			var pending, replacement any = f.purchase("tok_timeout", false), f.purchase("tok_success", false)
+			if path == "/subscriptions/checkout" {
+				versionedFixtureConsent(t, f)
+				p := versionedPurchase{Plan: "family", Version: 2, Seats: 7, Categories: []string{"shipping_packaging"},
+					Token: "tok_timeout", Accepted: true, Terms: VersionedTerms, PersonalDataConsent: true,
+					ConsentVersion: CheckoutConsentVersion, Price: 24700}
+				pending = p
+				p.Token = "tok_success"
+				replacement = p
+			}
+
+			receipt := f.want("POST", path, "timeout", pending, 202)
+			f.now = f.now.Add(4*time.Minute + 59*time.Second)
+			f.tick()
+			if got := f.want("GET", "/subscription", "", nil, 200)["status"]; got != "pending" {
+				t.Fatalf("status before deadline = %v", got)
+			}
+			f.want("POST", path, "still-pending", replacement, 409)
+
+			f.now = f.now.Add(time.Second)
+			f.tick()
+			f.tick()
+			if got := f.want("GET", "/subscription", "", nil, 200)["status"]; got != "expired" {
+				t.Fatalf("status at deadline = %v", got)
+			}
+			items := f.want("GET", "/subscription/payments", "", nil, 200)["items"].([]any)
+			if len(items) != 1 {
+				t.Fatalf("expected a single payment, got %v", items)
+			}
+			payment := items[0].(map[string]any)
+			if payment["status"] != "fail" || payment["decline_code"] != "payment_timeout" || payment["attempts"] != float64(2) {
+				t.Fatalf("timed-out payment: %v", payment)
+			}
+			if replay := f.want("POST", path, "timeout", pending, 202); receipt["id"] != replay["id"] {
+				t.Fatalf("replayed receipt changed: %v / %v", receipt, replay)
+			}
+			f.want("POST", path, "replacement", replacement, 201)
+		})
+	}
+}
+
+func TestProcessDueContinuesAfterTransactionFailurePostgres(t *testing.T) {
+	first, next := setup(t), setup(t)
+	first.want("POST", "/subscription", "first", first.purchase("tok_pending", false), 202)
+	next.want("POST", "/subscription", "next", next.purchase("tok_pending", false), 202)
+	processingErr := errors.New("fixture subscription event failure")
+	record := first.service.Events
+	first.service.Events = func(ctx context.Context, tx pgx.Tx, user int64, event string) error {
+		if user == first.user && event == "subscribe" {
+			return processingErr
+		}
+		return record(ctx, tx, user, event)
+	}
+	for range 2 {
+		err := first.service.ProcessDue(t.Context())
+		var failures *DueFailures
+		if !errors.As(err, &failures) || failures.Count != 1 || !errors.Is(err, processingErr) {
+			t.Fatalf("expected one reported transaction failure, got %v", err)
+		}
+		if first.want("GET", "/subscription", "", nil, 200)["status"] != "pending" ||
+			next.want("GET", "/subscription", "", nil, 200)["status"] != "active" {
+			t.Fatal("processing must skip the failed transaction and commit the next subscription")
+		}
+	}
+	first.service.Events = record
+	first.tick()
+	if first.want("GET", "/subscription", "", nil, 200)["status"] != "active" {
+		t.Fatal("worker did not retry the failed transaction")
+	}
+	items := next.want("GET", "/subscription/payments", "", nil, 200)["items"].([]any)
+	if len(items) != 1 || items[0].(map[string]any)["attempts"] != float64(2) {
+		t.Fatalf("successful payment was processed again: %v", items)
 	}
 }
 

@@ -9,11 +9,26 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"postcode-challenge/backend/internal/economy"
+	"postcode-challenge/backend/internal/payment"
 )
+
+const pendingCheckoutTimeout = 5 * time.Minute
+
+// DueFailures reports failed transactions after the worker finishes scanning.
+type DueFailures struct {
+	Count int
+	cause error
+}
+
+func (e *DueFailures) Error() string {
+	return fmt.Sprintf("failed to process %d due subscriptions", e.Count)
+}
+func (e *DueFailures) Unwrap() error { return e.cause }
 
 // ProcessDue uses a bounded scan and rechecks each row under the same user lock as HTTP.
 func (s *Service) ProcessDue(ctx context.Context) error {
 	var cursor int64
+	var failures DueFailures
 	for {
 		scanCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		rows, err := s.Pool.Query(scanCtx, `SELECT id,user_id FROM subscriptions WHERE user_id IS NOT NULL AND id>$1 AND
@@ -21,12 +36,12 @@ func (s *Service) ProcessDue(ctx context.Context) error {
 			ORDER BY id LIMIT 100`, cursor, s.Now().UTC())
 		if err != nil {
 			cancel()
-			return err
+			return fmt.Errorf("scan due subscriptions: %w", err)
 		}
 		batch, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct{ ID, User int64 }])
 		cancel()
 		if err != nil {
-			return err
+			return fmt.Errorf("read due subscription batch: %w", err)
 		}
 		for _, item := range batch {
 			cursor = item.ID
@@ -56,10 +71,19 @@ func (s *Service) ProcessDue(ctx context.Context) error {
 				return Result{}, nil
 			})
 			if err != nil {
-				return err
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				if failures.Count == 0 {
+					failures.cause = err
+				}
+				failures.Count++
 			}
 		}
 		if len(batch) < 100 {
+			if failures.Count > 0 {
+				return &failures
+			}
 			return nil
 		}
 	}
@@ -70,6 +94,7 @@ func (s *Service) chargeDue(ctx context.Context, tx pgx.Tx, user int64, sub *sub
 	var attempt int
 	var price int64
 	var next *time.Time
+	var created time.Time
 	var retries []int32
 	if err := tx.QueryRow(ctx, "SELECT retry_hours FROM subscription_policy").Scan(&retries); err != nil {
 		return err
@@ -90,8 +115,8 @@ func (s *Service) chargeDue(ctx context.Context, tx pgx.Tx, user int64, sub *sub
 		}
 		key = fmt.Sprintf("%s:%d:%s", purpose, sub.ID, sub.End.UTC().Format(time.RFC3339Nano))
 	}
-	err := tx.QueryRow(ctx, `SELECT idempotency_key,status,attempts,price_minor_snapshot,next_attempt FROM payments_mock
-		WHERE subscription_id=$1 AND user_id=$2 AND (idempotency_key=$3 OR ($4 AND status='pending')) FOR UPDATE`, sub.ID, user, key, sub.Pending).Scan(&key, &status, &attempt, &price, &next)
+	err := tx.QueryRow(ctx, `SELECT idempotency_key,status,attempts,price_minor_snapshot,next_attempt,created_at FROM payments_mock
+		WHERE subscription_id=$1 AND user_id=$2 AND (idempotency_key=$3 OR ($4 AND status='pending')) FOR UPDATE`, sub.ID, user, key, sub.Pending).Scan(&key, &status, &attempt, &price, &next, &created)
 	if errors.Is(err, pgx.ErrNoRows) && !sub.Pending {
 		if sub.Version > 0 {
 			price, err = sub.Price, nil
@@ -102,11 +127,16 @@ func (s *Service) chargeDue(ctx context.Context, tx pgx.Tx, user int64, sub *sub
 	if err != nil {
 		return err
 	}
-	if next != nil && now.Before(*next) || status == "success" {
+	deadline := created.Add(pendingCheckoutTimeout)
+	timedOut := sub.Pending && status == "pending" && !now.Before(deadline)
+	if status == "success" || !timedOut && next != nil && now.Before(*next) {
 		return nil
 	}
-	attempt++
-	result := s.Gateway(attempt).Charge(ctx, price, "RUB", token, key)
+	result := payment.Result{Status: "fail", Decline: "payment_timeout"}
+	if !timedOut {
+		attempt++
+		result = s.Gateway(attempt).Charge(ctx, price, "RUB", token, key)
+	}
 	next = nil
 	if result.Status == "fail" && !sub.Pending && sub.Status != "paused" && attempt <= len(retries) {
 		at := now.Add(time.Duration(retries[attempt-1]) * time.Hour)
@@ -114,6 +144,9 @@ func (s *Service) chargeDue(ctx context.Context, tx pgx.Tx, user int64, sub *sub
 	}
 	if result.Status == "pending" {
 		at := now.Add(time.Minute)
+		if sub.Pending && deadline.Before(at) {
+			at = deadline
+		}
 		next = &at
 	}
 	hash := sha256.Sum256([]byte(key))

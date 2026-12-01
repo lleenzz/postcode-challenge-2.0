@@ -60,7 +60,12 @@ func run(ctx context.Context, log zerolog.Logger, args []string) error {
 		defer pool.Close()
 		domain := subscription.New(pool)
 		domain.Events = demand.RecordSubscription
-		return domain.ProcessDue(ctx)
+		err = domain.ProcessDue(ctx)
+		var failures *subscription.DueFailures
+		if errors.As(err, &failures) {
+			log.Error().Int("failed_subscriptions", failures.Count).Msg("due subscription transactions failed")
+		}
+		return err
 	}
 	if len(args) != 0 {
 		if len(args) != 1 {
@@ -137,7 +142,12 @@ func run(ctx context.Context, log zerolog.Logger, args []string) error {
 				return
 			case now := <-ticker.C:
 				if err := domain.ProcessDue(jobsCtx); err != nil && jobsCtx.Err() == nil {
-					log.Error().Msg("subscription processing failed")
+					var failures *subscription.DueFailures
+					if errors.As(err, &failures) {
+						log.Error().Int("failed_subscriptions", failures.Count).Msg("due subscription transactions failed")
+					} else {
+						log.Error().Msg("subscription processing failed")
+					}
 				}
 				if err := demand.PurgeExpiredPreorders(jobsCtx, pool, now); err != nil && jobsCtx.Err() == nil {
 					log.Error().Msg("preorder cleanup failed")

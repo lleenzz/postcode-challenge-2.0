@@ -6,7 +6,7 @@ import { ArrowUpRight, Maximize2, Send, X } from 'lucide-react'
 import { getCsrf, loadSession } from '../../api/auth'
 import { readJson } from '../../api/http'
 import { useConsultationCompany } from './company'
-import mascot from './mascot.png'
+import consultantAvatar from './consultant-avatar.png'
 import './Consultation.scss'
 
 type Scope = 'public' | 'personal' | 'business'
@@ -174,16 +174,18 @@ function Chat({ scope, company }: { scope: Scope; company?: { id: number; name: 
     <>
       <button ref={launcher} type="button" aria-label="Консультант" aria-expanded={mode !== 'closed'}
         aria-controls={mode === 'closed' ? undefined : 'consultation-chat'}
-        className="consultation-launcher fixed bottom-5 right-5 z-40 grid size-14 place-items-center overflow-hidden rounded-full shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-post-blue"
+        className="consultation-launcher fixed bottom-5 right-5 z-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-post-blue"
         onClick={() => mode === 'closed' ? setMode('compact') : close()}>
-        <img src={mascot} alt="" width={56} height={56} className="size-full object-cover" />
+        <img src={consultantAvatar} alt="" width={56} height={56} />
       </button>
       {mode !== 'closed' && (
         <section id="consultation-chat" role="dialog" aria-modal={mobile || undefined} aria-labelledby="consultation-title"
           className={`consultation-panel${mode === 'expanded' ? ' consultation-panel--expanded' : ''}`}
           onKeyDown={keyboard}>
           <header className="consultation-header">
-            <img src={mascot} alt="" width={52} height={52} className="consultation-avatar" />
+            <span className="consultation-avatar consultation-avatar--header">
+              <img src={consultantAvatar} alt="" width={40} height={40} />
+            </span>
             <div className="consultation-heading">
               <h2 id="consultation-title">Консультант</h2>
               <p>
@@ -202,7 +204,9 @@ function Chat({ scope, company }: { scope: Scope; company?: { id: number; name: 
             className="consultation-dialog">
             <div className="consultation-intro">
               <div className="consultation-reply">
-                <img src={mascot} alt="" width={28} height={28} className="consultation-avatar" />
+                <span className="consultation-avatar consultation-avatar--reply">
+                  <img src={consultantAvatar} alt="" width={32} height={32} />
+                </span>
                 <div className="consultation-message consultation-message--answer">
                   <p>{intro.welcome}</p>
                 </div>
@@ -226,7 +230,9 @@ function Chat({ scope, company }: { scope: Scope; company?: { id: number; name: 
               <div key={index} className="consultation-turn">
                 <p className="consultation-message consultation-message--user">{question}</p>
                 <div className="consultation-reply">
-                  <img src={mascot} alt="" width={28} height={28} className="consultation-avatar" />
+                  <span className="consultation-avatar consultation-avatar--reply">
+                    <img src={consultantAvatar} alt="" width={32} height={32} />
+                  </span>
                   <div className="consultation-message consultation-message--answer">
                     <p>{answer.text}</p>
                     {answer.sources.length > 0 && (

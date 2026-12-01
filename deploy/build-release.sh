@@ -39,6 +39,7 @@ build_image backend backend
 build_image frontend frontend
 build_image caddy deploy
 build_image ai ai-service
+build_image postgres deploy/postgres
 
 mkdir "$stage/deploy"
 cp "$root/docker-compose.yml" "$stage/"
@@ -46,6 +47,8 @@ cp "$root/deploy/Caddyfile" "$root/deploy/deploy.sh" "$stage/deploy/"
 printf '%s\n' "$sha" > "$stage/commit"
 cat > "$stage/compose.release.yml" <<YAML
 services:
+  postgres:
+    image: $(image postgres)
   migrate:
     image: $(image backend)
   frontend:
@@ -60,18 +63,8 @@ sed -e '1d' \
   "$root/docker-compose.ai.yml" >> "$stage/compose.release.yml"
 files=(commit docker-compose.yml compose.release.yml deploy)
 if [[ -z ${RELEASE_IMAGE_REPOSITORY:-} ]]; then
-  postgres=$(docker compose -f "$stage/docker-compose.yml" -f "$stage/compose.release.yml" config --images postgres)
-  [[ $postgres =~ @sha256:([0-9a-f]{64})$ ]] || {
-    printf 'Release PostgreSQL image must be pinned by digest\n' >&2
-    exit 2
-  }
-  postgres_archive="postpremium-postgres:sha256-${BASH_REMATCH[1]}"
-  docker pull --platform linux/amd64 "$postgres"
-  docker tag "$postgres" "$postgres_archive"
-  # docker load restores tags, but may not restore the source registry digest.
-  sed -i "/^services:$/a\  postgres:\\n    image: $postgres_archive" "$stage/compose.release.yml"
   docker image save --platform linux/amd64 \
-    "$(image backend)" "$(image frontend)" "$(image caddy)" "$(image ai)" "$postgres_archive" |
+    "$(image backend)" "$(image frontend)" "$(image caddy)" "$(image ai)" "$(image postgres)" |
     gzip -1 > "$stage/images.tar.gz"
   files+=(images.tar.gz)
 fi

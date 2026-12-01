@@ -138,7 +138,12 @@ build:release:
       bash deploy/build-release.sh "$CI_COMMIT_SHA" "$CI_PROJECT_DIR/release.tar"
       bash deploy/check-release.sh "$CI_PROJECT_DIR/release.tar" "$RELEASE_IMAGE_REPOSITORY" "$CI_COMMIT_SHA"
       if [ "${CI_COMMIT_BRANCH:-}" = main ]; then
-        export DOCKER_CONFIG
+        # A temporary Docker config must still use the runner's rootless daemon.
+        if [ -n "${DOCKER_CONTEXT:-}" ] || [ -z "${DOCKER_HOST:-}" ]; then
+          DOCKER_HOST=$(docker context inspect "$(docker context show)" --format '{{.Endpoints.docker.Host}}')
+        fi
+        unset DOCKER_CONTEXT
+        export DOCKER_HOST DOCKER_CONFIG
         DOCKER_CONFIG=$(mktemp -d)
         trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
         printf '%s' "$CI_REGISTRY_PASSWORD" | docker login --username "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"

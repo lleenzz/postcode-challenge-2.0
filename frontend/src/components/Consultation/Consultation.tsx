@@ -26,7 +26,13 @@ interface Answer {
 interface Turn {
   scope: Scope
   question: string
-  answer: Answer
+  answer?: Answer
+}
+
+interface Submission {
+  scope: Scope
+  question: string
+  draft?: string
 }
 
 const INTRO_BY_MODE = {
@@ -72,20 +78,20 @@ function Chat({ scope, company }: { scope: Scope; company?: { id: number; name: 
   const conversation = useRef<HTMLDivElement>(null)
 
   const intro = scope === 'business' ? INTRO_BY_MODE.business : INTRO_BY_MODE.default
-  const last = [...turns].reverse().find(turn => turn.scope === scope)?.answer
+  const last = [...turns].reverse().find(turn => turn.scope === scope && turn.answer)?.answer
   const previousTopic = last?.topic && ['price', 'report', 'operations', 'invoices', 'points', 'benefits', 'calculator'].includes(last.topic)
     ? last.topic : undefined
 
   const mutation = useMutation({
-    mutationFn: async (text: string) => {
+    mutationFn: async ({ question: sentQuestion, scope: sentScope }: Submission) => {
       const { token } = await getCsrf()
       const response = await fetch('/api/consultation', {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token },
         body: JSON.stringify({
-          question: text,
-          context: scope,
+          question: sentQuestion,
+          context: sentScope,
           company_id: company?.id,
           previous_topic: previousTopic,
           previous_service: previousTopic === 'calculator' ? last?.service : undefined,
@@ -101,9 +107,12 @@ function Chat({ scope, company }: { scope: Scope; company?: { id: number; name: 
       }
       return readJson<Answer>(response)
     },
-    onSuccess: (answer, sentQuestion) => {
-      setTurns(previous => [...previous, { question: sentQuestion, answer, scope }])
-      setQuestion(current => current.trim() === sentQuestion ? '' : current)
+    onSuccess: (answer, { question: sentQuestion, scope: sentScope }) => {
+      setTurns(previous => [...previous.slice(0, -1), { question: sentQuestion, answer, scope: sentScope }])
+    },
+    onError: (_error, { draft }) => {
+      setTurns(previous => previous.slice(0, -1))
+      if (draft !== undefined) setQuestion(draft)
     },
   })
 
@@ -153,20 +162,23 @@ function Chat({ scope, company }: { scope: Scope; company?: { id: number; name: 
     launcher.current?.focus()
   }
 
-  function send(raw: string) {
+  function send(raw: string, fromComposer = false) {
     const text = raw.trim()
-    if (text && !mutation.isPending) mutation.mutate(text)
+    if (!text || mutation.isPending) return
+    if (fromComposer) setQuestion('')
+    setTurns(previous => [...previous, { question: text, scope }])
+    mutation.mutate({ question: text, scope, draft: fromComposer ? raw : undefined })
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    send(question)
+    send(question, true)
   }
 
   function handleComposeKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault()
-      send(question)
+      send(question, true)
     }
   }
 
@@ -229,19 +241,21 @@ function Chat({ scope, company }: { scope: Scope; company?: { id: number; name: 
             {turns.map(({ question, answer }, index) => (
               <div key={index} className="consultation-turn">
                 <p className="consultation-message consultation-message--user">{question}</p>
-                <div className="consultation-reply">
-                  <span className="consultation-avatar consultation-avatar--reply">
-                    <img src={consultantAvatar} alt="" width={32} height={32} />
-                  </span>
-                  <div className="consultation-message consultation-message--answer">
-                    <p>{answer.text}</p>
-                    {answer.sources.length > 0 && (
-                      <ul className="consultation-sources">{answer.sources.map(source => (
-                        <li key={source.id}><Link to={source.url} onClick={close}>{source.title}<ArrowUpRight size={14} aria-hidden="true" /></Link></li>
-                      ))}</ul>
-                    )}
+                {answer && (
+                  <div className="consultation-reply">
+                    <span className="consultation-avatar consultation-avatar--reply">
+                      <img src={consultantAvatar} alt="" width={32} height={32} />
+                    </span>
+                    <div className="consultation-message consultation-message--answer">
+                      <p>{answer.text}</p>
+                      {answer.sources.length > 0 && (
+                        <ul className="consultation-sources">{answer.sources.map(source => (
+                          <li key={source.id}><Link to={source.url} onClick={close}>{source.title}<ArrowUpRight size={14} aria-hidden="true" /></Link></li>
+                        ))}</ul>
+                      )}
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
             ))}
           </div>

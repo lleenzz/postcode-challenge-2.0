@@ -6,6 +6,7 @@ services:
 
   ai-service:
     profiles: [ai]
+    restart: unless-stopped
     build: ./ai-service
     environment:
       GIGACHAT_AUTH_KEY: ${GIGACHAT_AUTH_KEY:-}
